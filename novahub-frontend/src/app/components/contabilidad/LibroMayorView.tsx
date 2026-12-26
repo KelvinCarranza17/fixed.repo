@@ -370,7 +370,7 @@ export function LibroMayorView() {
           <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-1 lg:col-span-3">
             <label className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Cuenta contable</label>
             <Combobox
-              options={accountOptions}
+              options={[{ label: 'Todas las cuentas', value: '' }, ...accountOptions]}
               value={filterAccountId}
               onChange={setFilterAccountId}
               placeholder="Todas las cuentas"

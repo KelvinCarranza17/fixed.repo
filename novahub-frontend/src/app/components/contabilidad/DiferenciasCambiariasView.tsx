@@ -211,17 +211,17 @@ export function DiferenciasCambiariasView() {
         <CardHeader className="pb-3">
           <CardTitle className="text-sm font-black uppercase tracking-wider">Parámetros de valoración</CardTitle>
         </CardHeader>
-        <CardContent className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+        <CardContent className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-start">
           <div className="min-w-0 space-y-2">
             <Label htmlFor="exchange-differences-date">Fecha de corte</Label>
-            <DateField id="exchange-differences-date" value={asOfDate} onChange={setAsOfDate} />
+            <DateField id="exchange-differences-date" value={asOfDate} onChange={setAsOfDate} className="h-9 w-full" />
           </div>
           <div className="min-w-0 space-y-2">
             <Label htmlFor="exchange-differences-rate">Tasa de corte opcional</Label>
-            <Input id="exchange-differences-rate" type="number" min="0.00000001" step="0.00000001" placeholder="Usar configuración actual" value={rateInput} onChange={event => setRateInput(event.target.value)} className="max-w-full" />
+            <Input id="exchange-differences-rate" type="number" min="0.00000001" step="0.00000001" placeholder="Usar configuración actual" value={rateInput} onChange={event => setRateInput(event.target.value)} className="h-9 max-w-full" />
             <p className="text-[11px] text-muted-foreground">1 $ = tasa en moneda base cuando la base es C$.</p>
           </div>
-          <Button type="button" onClick={applyFilters} disabled={!asOfDate || loading} className="gap-2 rounded-xl font-bold">
+          <Button type="button" onClick={applyFilters} disabled={!asOfDate || loading} className="h-9 gap-2 rounded-xl font-bold lg:mt-[22px]">
             {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
             Actualizar vista
           </Button>

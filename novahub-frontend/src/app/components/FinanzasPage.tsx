@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   DollarSign, TrendingUp, TrendingDown, BarChart3, CircleDollarSign,
   CalendarClock, Landmark, RotateCcw, Wallet,
-  AlertTriangle, Calendar, CalendarDays, X,
+  AlertTriangle, Calendar, CalendarDays,
 } from 'lucide-react';
 import { Tabs, TabsContent } from './ui/tabs';
 import { ModuleSubnavigation } from './ui/ModuleSubnavigation';
@@ -782,14 +782,13 @@ export function FinanzasPage({ activeSubModule, onSubModuleChange, isSidebarColl
             {(dateFrom || dateTo || activePreset) && (
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
+                variant="outline"
+                size="sm"
                 onClick={clearFilters}
-                className="size-8 shrink-0 rounded-lg text-muted-foreground"
-                title="Limpiar filtros"
+                className="h-8 shrink-0 text-xs font-bold"
                 aria-label="Limpiar filtros de Finanzas"
               >
-                <X className="size-4" />
+                Limpiar
               </Button>
             )}
             <BranchScopeFilter
@@ -955,12 +954,12 @@ export function FinanzasPage({ activeSubModule, onSubModuleChange, isSidebarColl
                         <p className="text-xs text-muted-foreground">Plantillas de compromisos programados. No afectan totales hasta generar el movimiento real.</p>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 gap-6 [&>div]:min-w-0">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600 mb-2">Ingresos Recurrentes ({fRecurringIncomes.length})</p>
                         <FinanceTableView 
                           key={`finance-recurring-income-${globalDateRangeKey}`}
-                          title=""
+                          fitContent title=""
                           globalDateRange={globalDateRange}
                           onClearGlobalDateRange={clearFilters}
                           data={fRecurringIncomes}
@@ -992,7 +991,7 @@ export function FinanzasPage({ activeSubModule, onSubModuleChange, isSidebarColl
                         <p className="text-[10px] font-black uppercase tracking-widest text-rose-600 mb-2">Gastos Recurrentes ({fRecurringExpenses.length})</p>
                         <FinanceTableView 
                           key={`finance-recurring-expense-${globalDateRangeKey}`}
-                          title=""
+                          fitContent title=""
                           globalDateRange={globalDateRange}
                           onClearGlobalDateRange={clearFilters}
                           data={fRecurringExpenses}
@@ -1087,7 +1086,7 @@ export function FinanzasPage({ activeSubModule, onSubModuleChange, isSidebarColl
 
               <TabsContent value="perdidas" className="m-0" asChild>
                 <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                  <FinanceLossesView key={`finance-losses-${globalDateRangeKey}`} globalDateRange={globalDateRange} onClearGlobalDateRange={clearFilters} />
+                  <FinanceLossesView key={`finance-losses-${globalDateRangeKey}`} globalDateRange={globalDateRange} />
                 </motion.div>
               </TabsContent>
             </>

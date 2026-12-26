@@ -180,7 +180,7 @@ const ACCOUNT_DETAIL_TYPES: { value: AccountDetailType; label: string }[] = [
   { value: 'INCOME_STATEMENT', label: 'Estado de Resultados' },
 ];
 
-function buildTree(accounts: AccountNode[]): AccountNode[] {
+function buildTree(accounts: AccountNode[], displayParents?: Map<string, string | null>): AccountNode[] {
   const map = new Map<string, AccountNode>();
   const roots: AccountNode[] = [];
 
@@ -190,8 +190,10 @@ function buildTree(accounts: AccountNode[]): AccountNode[] {
 
   for (const acc of accounts) {
     const node = map.get(acc.id)!;
-    if (acc.parentId && map.has(acc.parentId)) {
-      map.get(acc.parentId)!.children.push(node);
+    // Solo cambia dónde se dibuja la cuenta; node.parentId sigue siendo el real.
+    const parentId = displayParents?.has(acc.id) ? displayParents.get(acc.id) : acc.parentId;
+    if (parentId && map.has(parentId)) {
+      map.get(parentId)!.children.push(node);
     } else {
       roots.push(node);
     }
@@ -450,6 +452,10 @@ export function PlanCuentasView({ isSidebarCollapsed = true, helpTrigger, onOpen
     const matchesStatus = (account: AccountNode) => (
       statusFilter === 'ALL' || (statusFilter === 'ACTIVE' ? account.isActive : !account.isActive)
     );
+    // Una cuenta padre que no cumple el estado elegido no se muestra, ni siquiera para armar el árbol.
+    const hasSelectedStatus = (account: AccountNode) => (
+      matchesStatus(account) && (selectedStatuses.length === 0 || selectedStatuses.includes(account.isActive ? 'ACTIVE' : 'INACTIVE'))
+    );
     const matchesColumns = (account: AccountNode) => {
       if (selectedTypes.length > 0 && !selectedTypes.includes(account.type)) return false;
       if (selectedSubtypes.length > 0 && !selectedSubtypes.includes(account.subtype)) return false;
@@ -467,7 +473,7 @@ export function PlanCuentasView({ isSidebarCollapsed = true, helpTrigger, onOpen
     for (const a of byNameOrCode) {
       matched.add(a.id);
       let parent = flatList.find(p => p.id === a.parentId);
-      while (parent) { matched.add(parent.id); parent = flatList.find(p => p.id === parent!.parentId); }
+      while (parent) { if (hasSelectedStatus(parent)) matched.add(parent.id); parent = flatList.find(p => p.id === parent!.parentId); }
     }
     const addChildren = (id: string) => {
       const children = flatList.filter(c => c.parentId === id && matchesStatus(c) && matchesColumns(c));
@@ -477,7 +483,17 @@ export function PlanCuentasView({ isSidebarCollapsed = true, helpTrigger, onOpen
     return flatList.filter(a => matched.has(a.id));
   }, [flatList, searchTerm, statusFilter, colFilters.state]);
 
-  const filteredTree = useMemo(() => buildTree(filteredList), [filteredList]);
+  const filteredTree = useMemo(() => {
+    const visible = new Set(filteredList.map((account) => account.id));
+    const byId = new Map(flatList.map((account) => [account.id, account]));
+    // Si el padre quedó oculto, la cuenta se dibuja bajo el antecesor visible más cercano.
+    const displayParents = new Map(filteredList.map((account) => {
+      let parentId = account.parentId;
+      while (parentId && !visible.has(parentId)) parentId = byId.get(parentId)?.parentId ?? null;
+      return [account.id, parentId ?? null] as const;
+    }));
+    return buildTree(filteredList, displayParents);
+  }, [filteredList, flatList]);
 
   const mergeCandidates = useMemo(() => {
     if (!mergeSource) return [];

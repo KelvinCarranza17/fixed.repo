@@ -108,21 +108,20 @@ export function DashboardHRView({ stats, employees, departments, leaveRequests, 
         <HRViewTutorial label="Cómo consultar el resumen de RR. HH." targetPrefix="hr-dashboard" stepKeys={['title', 'data', 'items']} copy={{ data: { title: 'Indicadores principales', description: 'Consulta empleados activos, costo de nómina, ausencias pendientes y departamentos.' }, items: { title: 'Paneles de gestión', description: 'Revisa distribución por departamento, contrataciones recientes y desempeño.' } }} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" data-tour="hr-dashboard-data">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" data-tour="hr-dashboard-data">
         {statCards.map((stat, i) => (
-          <motion.div key={i} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-            <Card className={`border ${stat.border} hover:shadow-lg transition-all`}>
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-[11px] font-black uppercase tracking-widest text-muted-foreground">{stat.label}</p>
-                    <p className="text-3xl font-black mt-1">{stat.value}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{stat.sub}</p>
-                  </div>
+          <motion.div key={i} className="min-w-0" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
+            <Card className={`h-full border ${stat.border} hover:shadow-lg transition-all`}>
+              <CardContent className="@container p-5">
+                <div className="flex min-h-10 items-center justify-between gap-2">
+                  <p className="min-w-0 text-[11px] font-black uppercase tracking-widest text-muted-foreground">{stat.label}</p>
                   <div className={`size-10 rounded-2xl ${stat.bg} flex items-center justify-center flex-shrink-0`}>
                     <stat.icon className={`size-5 ${stat.color}`} />
                   </div>
                 </div>
+                {/* El tamaño sigue al ancho de la tarjeta para que el monto nunca se parta. */}
+                <p className="mt-2 whitespace-nowrap text-[clamp(1.125rem,10.5cqi,1.875rem)] font-black leading-tight tabular-nums">{stat.value}</p>
+                <p className="text-xs text-muted-foreground mt-1">{stat.sub}</p>
               </CardContent>
             </Card>
           </motion.div>

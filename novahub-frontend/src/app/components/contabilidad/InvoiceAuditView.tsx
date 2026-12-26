@@ -374,7 +374,7 @@ export function InvoiceAuditView() {
               <button onClick={() => changeKind('SALE')} className={cn('rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest transition-colors', kind === 'SALE' ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:text-foreground')}>Facturas de venta</button>
               <button onClick={() => changeKind('PURCHASE')} className={cn('rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-widest transition-colors', kind === 'PURCHASE' ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:text-foreground')}>Facturas de compra</button>
             </div>
-            <div className="relative min-w-44 flex-1 sm:max-w-xs">
+            <div className="relative w-full sm:w-52 sm:shrink-0">
               <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder={kind === 'SALE' ? 'Número o cliente…' : 'Número o proveedor…'} className="h-9 rounded-xl pl-9 text-xs" />
             </div>
@@ -387,34 +387,47 @@ export function InvoiceAuditView() {
                 <SelectItem value="ISSUES" className="text-xs">Con anomalías</SelectItem>
               </SelectContent>
             </Select>
-            <DateField
-              value={dateFrom}
-              onChange={(v) => {
-                if (dateTo && v && v > dateTo) {
-                  toast.error('No se puede filtrar a una fecha anterior a la fecha inicial');
+            <div className="w-36">
+              <DateField
+                value={dateFrom}
+                onChange={(v) => {
+                  if (dateTo && v && v > dateTo) {
+                    toast.error('No se puede filtrar a una fecha anterior a la fecha inicial');
+                    setDateTo(v);
+                  }
+                  setDateFrom(v);
+                  setPage(1);
+                }}
+                maxDate={dateTo || undefined}
+                placeholder="Desde"
+                className="w-full"
+              />
+            </div>
+            <div className="w-36">
+              <DateField
+                value={dateTo}
+                onChange={(v) => {
+                  if (dateFrom && v && v < dateFrom) {
+                    toast.error('No se puede filtrar a una fecha anterior a la fecha inicial');
+                    return;
+                  }
                   setDateTo(v);
-                }
-                setDateFrom(v);
-                setPage(1);
-              }}
-              maxDate={dateTo || undefined}
-              placeholder="Desde"
-              className="w-36"
-            />
-            <DateField
-              value={dateTo}
-              onChange={(v) => {
-                if (dateFrom && v && v < dateFrom) {
-                  toast.error('No se puede filtrar a una fecha anterior a la fecha inicial');
-                  return;
-                }
-                setDateTo(v);
-                setPage(1);
-              }}
-              minDate={dateFrom || undefined}
-              placeholder="Hasta"
-              className="w-36"
-            />
+                  setPage(1);
+                }}
+                minDate={dateFrom || undefined}
+                placeholder="Hasta"
+                className="w-full"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-xl text-xs font-bold"
+              disabled={!search && auditStatus === 'ALL' && !dateFrom && !dateTo}
+              onClick={() => { setSearch(''); setAuditStatus('ALL'); setDateFrom(''); setDateTo(''); setPage(1); setSelected(new Set()); }}
+            >
+              Limpiar
+            </Button>
             <Button variant="outline" size="icon" className="size-9 rounded-xl" onClick={() => { refreshAll(); listQuery.refetch(); }} title="Actualizar">
               <RefreshCw className={cn('size-4', listQuery.isFetching && 'animate-spin')} />
             </Button>
