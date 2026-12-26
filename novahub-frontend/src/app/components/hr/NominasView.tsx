@@ -3,7 +3,7 @@ import React from 'react';
 import { EMPLOYEE_STATUS_SUFFIX, sortEmployees } from './employeeOrder';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DollarSign, Calculator, CheckCircle, Building2, ChevronDown, ChevronUp, Trash2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Wallet, Receipt, Send, Pencil, CalendarDays, Settings2, RotateCcw, Landmark, CircleDollarSign, Plus, Check, LayoutList, Rows3, MoreHorizontal, Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { DollarSign, Calculator, CheckCircle, Eye, MailCheck, Building2, ChevronDown, ChevronUp, Trash2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Wallet, Receipt, Send, Pencil, CalendarDays, Settings2, RotateCcw, Landmark, CircleDollarSign, Plus, Check, LayoutList, Rows3, MoreHorizontal, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Badge } from '../ui/badge';
@@ -1118,9 +1118,9 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                           {payroll.employee?.firstName?.[0]}{payroll.employee?.lastName?.[0]}
                         </div>
                         <div>
-                          <button type="button" onClick={(event) => { event.stopPropagation(); setPayrollDetail(payroll); }} className="break-words text-left text-sm font-medium text-primary underline-offset-2 hover:underline">
+                          <p className="break-words text-sm font-medium">
                             {payroll.employee?.firstName} {payroll.employee?.lastName}
-                          </button>
+                          </p>
                           <p className="text-xs text-muted-foreground">
                             {payroll.employee?.employeeNumber}
                           </p>
@@ -1179,7 +1179,6 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                                 Solicitar pago
                               </Button>
                             )}
-                            {effectiveStatus === 'REQUESTED' && <span className="px-2 text-[10px] font-black uppercase text-warning">Solicitud enviada</span>}
                             {effectiveStatus === 'PENDING' && !payroll.hasPaymentRequest && canPerform('HR_PAYROLL', 'edit') && (
                               <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void handleReopenPayroll(payroll); }} className="h-7 px-2 text-xs font-semibold text-muted-foreground" title="Volver a Por revisar" aria-label="Volver a Por revisar">
                                 <RotateCcw className="size-3.5" />
@@ -1187,18 +1186,6 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                             )}
                             {effectiveStatus === 'APPROVED' && <span className="px-2 text-[10px] font-black uppercase text-info">Aprobada en Contabilidad</span>}
                             {effectiveStatus === 'PARTIAL' && <span className="px-2 text-[10px] font-black uppercase text-orange-600">Pago parcial · saldo en Contabilidad</span>}
-                            {canPerform('HR_PAYROLL', 'edit') && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={(e) => { e.stopPropagation(); handleOpenEditPayroll(payroll); }}
-                                className="h-7 px-3 text-xs text-primary hover:text-primary hover:bg-primary/10 font-semibold"
-                                title="Editar nómina"
-                              >
-                                <Pencil className="size-3.5 mr-1" />
-                                Editar
-                              </Button>
-                            )}
                             {effectiveStatus !== 'PARTIAL' && !payroll.hasPaymentRequest && !payroll.isHistorical && canPerform('HR_PAYROLL', 'delete') && (
                               <Button
                                 size="sm"
@@ -1212,9 +1199,25 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                             )}
                           </>
                         )}
-                        <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setExpandedRow(expandedRow === payroll.id ? null : payroll.id); }}>
-                          {expandedRow === payroll.id ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-                        </Button>
+                        {/* Editar, ver detalle y desglose van juntos en la misma línea. */}
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                          {effectiveStatus === 'REQUESTED' && (
+                            <span role="img" title="Solicitud enviada" aria-label="Solicitud enviada" className="inline-flex size-7 items-center justify-center rounded-md bg-warning/10 text-warning">
+                              <MailCheck className="size-3.5" />
+                            </span>
+                          )}
+                          {effectiveStatus !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && (
+                            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleOpenEditPayroll(payroll); }} className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10" title="Editar nómina" aria-label={`Editar nómina de ${payrollEmployeeName(payroll)}`}>
+                              <Pencil className="size-3.5" />
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setPayrollDetail(payroll); }} className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`}>
+                            <Eye className="size-3.5" />
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setExpandedRow(expandedRow === payroll.id ? null : payroll.id); }}>
+                            {expandedRow === payroll.id ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                          </Button>
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -1281,7 +1284,7 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                       {payroll.employee?.firstName?.[0]}{payroll.employee?.lastName?.[0]}
                     </div>
                     <div className="min-w-0">
-                      <button type="button" onClick={() => setPayrollDetail(payroll)} className="break-words text-left text-sm font-bold tracking-tight text-primary underline-offset-2 hover:underline">{payroll.employee?.firstName} {payroll.employee?.lastName}</button>
+                      <p className="break-words text-sm font-bold tracking-tight">{payroll.employee?.firstName} {payroll.employee?.lastName}</p>
                       <p className="text-[10px] text-muted-foreground uppercase">{payroll.employee?.employeeNumber}</p>
                       <p className="mt-0.5 max-w-full break-words text-[10px] text-muted-foreground">{employeePaymentMethodLabel(payroll.employee?.preferredPaymentMethod)}{employeePaymentAccount ? ` · ${employeePaymentAccount.bankName} · ${employeePaymentAccount.accountNumber} · ${employeePaymentAccount.currency}` : payroll.employee?.preferredPaymentMethod === 'TRANSFER' ? ' · Falta cuenta destino' : ''}</p>
                     </div>
@@ -1325,6 +1328,9 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                 <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/50 pt-3">
                   <Button size="sm" variant="outline" className="min-w-[calc(50%-0.25rem)] flex-1 rounded-xl text-[11px] h-8" onClick={() => setExpandedRow(expandedRow === payroll.id ? null : payroll.id)}>
                     {expandedRow === payroll.id ? <><ChevronUp className="size-3 mr-1"/>Desglose</> : <><ChevronDown className="size-3 mr-1"/>Desglose</>}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setPayrollDetail(payroll)} className="h-8 rounded-xl border-primary/30 px-3 text-primary hover:bg-primary/10" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`}>
+                    <Eye className="size-3.5" />
                   </Button>
                   {effectiveStatus !== 'PAID' && (
                     <>
@@ -1435,7 +1441,8 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                       {status === 'REVIEW' && canPerform('HR_PAYROLL', 'process') && <Button type="button" size="sm" onClick={() => openPayrollReview(payroll)}>Revisar</Button>}
                       {status === 'PENDING' && canPerform('HR_PAYROLL', 'requestPayment') && <Button type="button" size="sm" onClick={() => handleRequestPayment(payroll.id)}>Solicitar pago</Button>}
                       {status === 'PENDING' && !payroll.hasPaymentRequest && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" aria-label="Reabrir nómina" onClick={() => void handleReopenPayroll(payroll)}><RotateCcw className="size-3.5" /></Button>}
-                      {status !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" aria-label="Editar nómina" onClick={() => handleOpenEditPayroll(payroll)}><Pencil className="size-3.5" /></Button>}
+                      {status !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" title="Editar nómina" aria-label="Editar nómina" onClick={() => handleOpenEditPayroll(payroll)}><Pencil className="size-3.5" /></Button>}
+                      <Button type="button" size="icon" variant="outline" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`} onClick={() => setPayrollDetail(payroll)}><Eye className="size-3.5" /></Button>
                       {isBulkDeleteEligible(payroll) && canPerform('HR_PAYROLL', 'delete') && <Button type="button" size="icon" variant="outline" aria-label="Eliminar nómina" onClick={() => setPendingDeleteId(payroll.id)}><Trash2 className="size-3.5" /></Button>}
                     </div>
                   </article>;
