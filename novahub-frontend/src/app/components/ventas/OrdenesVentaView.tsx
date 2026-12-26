@@ -135,6 +135,8 @@ const getOrderWorkflowIssues = (order: SalesOrder | null | undefined): string[] 
 export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryError, loading, onRefresh, onGenerateInvoice, targetOrderId, onClearTargetOrderId, customers = [], products = [], productsLoading = false, productsError = false, warehouses = [], employees = [], pagination, onSearchChange, dateFrom = '', dateTo = '', onDateRangeChange, selectedBranchId = '', statusFilter: controlledStatusFilter, onStatusFilterChange, salesAlert }: OrdenesVentaViewProps) {
   const guard = useSingleFlight();
   const destinationPricingEnabled = useEnabledTenantFeatures().has('SALES_LOCK_CUSTOMER_PRICE_LIST');
+  // Solo DINICO puede facturar órdenes sin productos ni servicios, con únicamente cargos (p. ej. un flete).
+  const chargesOnlyAllowed = useEnabledTenantFeatures().has('SALES_DINICO_CASH_FORMS');
   const { exchangeRate: globalRate, displayCurrency, baseCurrency, displayMode, formatConvertedAmount, formatExplicitAmount, toBaseAmount, formatAmount } = useCurrency();
   const { user, canPerform } = useAuth();
   const hideSeller = useEnabledTenantFeatures().has('SALES_ORDER_HIDE_SELLER');
@@ -331,16 +333,17 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
       toast.error('El cliente de la orden no está activo');
       return;
     }
-    if (!orderForConversion.items?.length) {
+    // Caja siempre exige líneas; sin ellas solo factura quien lo tiene permitido y con algún cargo.
+    if (!orderForConversion.items?.length && (toCash || !chargesOnlyAllowed || additionalChargesTotal(orderForConversion) <= 0)) {
       toast.error('La orden debe contener al menos un producto o servicio');
       return;
     }
-    const priceMessage = getMissingSalesPriceMessage(orderForConversion.items);
+    const priceMessage = getMissingSalesPriceMessage(orderForConversion.items || []);
     if (priceMessage) {
       toast.error(priceMessage);
       return;
     }
-    for (const item of orderForConversion.items) {
+    for (const item of orderForConversion.items || []) {
       if (!item.description?.trim() || Number(item.quantity) <= 0 || Number(item.unitPrice) < 0) {
         toast.error('La orden contiene productos o servicios con datos inválidos');
         return;
@@ -639,6 +642,11 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
     if (!localDoc) return false;
     const sendToCash = options?.sendToCash === true;
     const saveStatus: OrderWorkflowStatus = sendToCash ? 'DRAFT' : status;
+    // «Crear factura» aplica la misma regla que Facturar, antes de guardar nada.
+    if (options?.onPersisted && !(localDoc.items || []).length && (!chargesOnlyAllowed || additionalChargesTotal(localDoc) <= 0)) {
+      toast.error('La orden debe contener al menos un producto o servicio');
+      return false;
+    }
     if (sendToCash && !canPerform('SALES_ORDERS', 'convert')) {
       toast.error('No tienes permiso para enviar órdenes a Caja');
       return false;
@@ -693,7 +701,10 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
       let savedOrderId = String(localDoc.id);
       let persistedOrder: SalesOrder = { ...localDoc, status: saveStatus } as SalesOrder;
       if (String(localDoc.id).startsWith('local-')) {
-        const created = await salesOrdersService.create({ ...buildOrderStatusPayload(saveStatus), number: undefined } as any);
+        // Sin productos ni servicios, el servidor suma los cargos (coste extra y delivery) al total recibido:
+        // se le manda la base en cero para que no queden sumados dos veces.
+        const onlyCharges = !(localDoc.items || []).length;
+        const created = await salesOrdersService.create({ ...buildOrderStatusPayload(saveStatus), number: undefined, ...(onlyCharges ? { subtotal: 0, discountAmount: 0, taxAmount: 0, total: 0 } : {}) } as any);
         savedOrderId = String(created?.id || '');
         persistedOrder = created as SalesOrder;
         const pendingTrip = pendingTripRef.current;
