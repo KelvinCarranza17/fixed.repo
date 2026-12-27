@@ -21,6 +21,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
 import { KpiSummaryNotice } from '../ui/KpiSummaryNotice';
 import { ModuleSubnavigation } from '../ui/ModuleSubnavigation';
+import { SalesKpiCard } from '../ventas/SalesKpiCard';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'Todos', icon: LifeBuoy },
@@ -149,32 +150,29 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-6 p-4 animate-in fade-in duration-500 sm:p-6 md:px-10 md:pb-10 md:pt-4">
       <div className="flex justify-end">
-        {canCreateSupport && <Button data-testid="support-tech-new-ticket" onClick={() => setShowCreateModal(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase tracking-widest text-xs px-6 py-6 rounded-2xl shadow-lg shadow-primary/20 border-b-4 border-primary/50 active:border-b-0 active:translate-y-1 transition-all">
-          <Plus className="size-5 mr-2" /> Nuevo Ticket
+        {canCreateSupport && <Button data-testid="support-tech-new-ticket" onClick={() => setShowCreateModal(true)} className="h-10 shrink-0 gap-2 rounded-xl border border-primary/20 bg-primary px-4 text-[10px] font-black uppercase tracking-widest !text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90">
+          <Plus className="size-4" /> Nuevo Ticket
         </Button>}
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Total', value: kpiRows.length, gradient: 'from-primary/10' },
-          { label: 'Abiertos', value: kpiRows.filter(t => t.status === 'OPEN').length, gradient: 'from-blue-500/10' },
-          { label: 'En Progreso', value: kpiRows.filter(t => t.status === 'IN_PROGRESS').length, gradient: 'from-amber-500/10' },
-          { label: 'Resueltos', value: kpiRows.filter(t => t.status === 'RESOLVED').length, gradient: 'from-emerald-500/10' },
+          { label: 'Total', value: kpiRows.length, icon: LifeBuoy },
+          { label: 'Abiertos', value: kpiRows.filter(t => t.status === 'OPEN').length, icon: Clock },
+          { label: 'En Progreso', value: kpiRows.filter(t => t.status === 'IN_PROGRESS').length, icon: Loader2 },
+          { label: 'Resueltos', value: kpiRows.filter(t => t.status === 'RESOLVED').length, icon: CheckCircle2 },
         ].map(s => (
-          <div key={s.label} className={cn("bg-gradient-to-br to-transparent p-4 rounded-3xl border border-border/30 shadow-sm", s.gradient)}>
-            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 mb-1">{s.label}</p>
-            <p className="text-3xl font-black tracking-tighter italic">{loading || ticketsQuery.isError ? '—' : s.value}</p>
-          </div>
+          <SalesKpiCard key={s.label} title={s.label} value={loading || ticketsQuery.isError ? '—' : s.value} icon={s.icon} />
         ))}
       </div>
       <KpiSummaryNotice loading={loading} error={ticketsQuery.isError} />
 
       {/* Search & Filters */}
-      <div className="flex flex-col md:flex-row gap-4 items-center bg-muted/30 p-2 rounded-3xl border border-border/40 backdrop-blur-md">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input placeholder="Buscar por asunto o número..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-11 bg-background/50 border-transparent focus:bg-background rounded-2xl h-12 text-sm font-bold shadow-none" />
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="relative w-full flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input placeholder="Buscar por asunto o número..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-10 !pl-9 text-sm" />
         </div>
         <ModuleSubnavigation
           items={CATEGORIES.map((category) => ({ id: category.id, label: category.label, icon: <category.icon className="size-4" /> }))}
@@ -188,7 +186,7 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
 
       {/* Tickets List */}
       {loading ? (
-        <div className="grid grid-cols-1 gap-4">{[1,2,3].map(i => <div key={i} className="h-28 rounded-3xl bg-muted animate-pulse border border-border/40" />)}</div>
+        <div className="grid grid-cols-1 gap-4">{[1,2,3].map(i => <div key={i} className="h-16 rounded-lg bg-muted animate-pulse border border-border/40" />)}</div>
       ) : filtered.length > 0 ? (
         <div className="space-y-3">
           {filtered.map((ticket, idx) => {
@@ -198,18 +196,18 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
             const CatIcon = catInfo?.icon || LifeBuoy;
             return (
               <motion.div key={ticket.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: idx * 0.03 }}>
-                <Card className="group overflow-hidden rounded-2xl border-border/40 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5 transition-all cursor-pointer" onClick={() => setSelectedTicket(ticket)}>
-                  <CardContent className="p-5 flex flex-col lg:flex-row lg:items-center gap-4">
-                    <div className="flex items-center gap-4 flex-1 min-w-0">
-                      <div className="p-2.5 rounded-xl bg-primary/10 shrink-0"><CatIcon className="size-5 text-primary" /></div>
+                <Card className="group overflow-hidden rounded-lg border-border/60 hover:border-primary/40 transition-colors cursor-pointer" onClick={() => setSelectedTicket(ticket)}>
+                  <CardContent className="!p-3 flex flex-col lg:flex-row lg:items-center gap-3">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <div className="p-2 rounded-lg bg-primary/10 shrink-0"><CatIcon className="size-4 text-primary" /></div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/50">{ticket.number}</span>
                           <Badge variant="outline" className={cn("text-[9px] font-black uppercase tracking-widest", statusInfo.color)}><StatusIcon className="size-3 mr-1" />{statusInfo.label}</Badge>
                           {getPriorityBadge(ticket.priority)}
                         </div>
-                        <h3 className="font-bold text-sm break-words group-hover:text-primary transition-colors">{ticket.subject}</h3>
-                        <p className="text-xs text-muted-foreground truncate mt-0.5">{ticket.description}</p>
+                        <p className="mt-0.5 break-words text-sm font-semibold group-hover:text-primary transition-colors">{ticket.subject}</p>
+                        <p className="text-xs text-muted-foreground truncate">{ticket.description}</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
@@ -225,10 +223,10 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
           })}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center py-20 text-center bg-muted/10 rounded-[40px] border-2 border-dashed border-border/40">
-          <div className="size-24 rounded-full bg-muted flex items-center justify-center mb-6 shadow-inner"><LifeBuoy className="size-12 text-muted-foreground/30" /></div>
-          <h2 className="nh-module-title">No hay tickets</h2>
-          {canCreateSupport && <Button variant="outline" onClick={() => setShowCreateModal(true)} className="mt-6 rounded-2xl font-black uppercase tracking-widest text-[10px]"><Plus className="size-4 mr-2" /> Crear Ticket</Button>}
+        <div className="flex flex-col items-center justify-center rounded-lg border px-4 py-10 text-center">
+          <LifeBuoy className="size-10 mb-3 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">No hay tickets</p>
+          {canCreateSupport && <Button variant="outline" onClick={() => setShowCreateModal(true)} className="mt-4 h-9 rounded-lg text-[10px] font-black uppercase tracking-widest"><Plus className="size-4 mr-2" /> Crear Ticket</Button>}
         </div>
       )}
 
@@ -316,9 +314,9 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
                 </div>
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Categoría</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {CATEGORIES.filter(c => c.id !== 'ALL').map(cat => (
-                      <button key={cat.id} onClick={() => setForm({ ...form, category: cat.id })} className={cn("px-3 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all border flex items-center gap-1.5 justify-center", form.category === cat.id ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20" : "bg-muted/30 text-muted-foreground border-transparent hover:bg-muted/50")}><cat.icon className="size-3.5" />{cat.label}</button>
+                      <button key={cat.id} onClick={() => setForm({ ...form, category: cat.id })} className={cn("h-8 px-3 rounded-lg text-[10px] font-black uppercase tracking-wide transition-all border flex items-center gap-1.5 justify-center whitespace-nowrap", form.category === cat.id ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20" : "bg-muted/30 text-muted-foreground border-transparent hover:bg-muted/50")}><cat.icon className="size-3.5" />{cat.label}</button>
                     ))}
                   </div>
                 </div>
@@ -326,7 +324,7 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground ml-1">Prioridad</label>
                   <div className="grid grid-cols-4 gap-2">
                     {PRIORITY_OPTIONS.map(p => (
-                      <button key={p.id} onClick={() => setForm({ ...form, priority: p.id })} className={cn("px-3 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all border", form.priority === p.id ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20" : "bg-muted/30 text-muted-foreground border-transparent hover:bg-muted/50")}>{p.label}</button>
+                      <button key={p.id} onClick={() => setForm({ ...form, priority: p.id })} className={cn("h-8 px-2 rounded-lg text-[10px] font-black uppercase tracking-wide transition-all border", form.priority === p.id ? "bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20" : "bg-muted/30 text-muted-foreground border-transparent hover:bg-muted/50")}>{p.label}</button>
                     ))}
                   </div>
                 </div>
@@ -350,9 +348,9 @@ export function SoporteTecnicoView({ activeSubModule, onSubModuleChange, isSideb
                     )}
                   </div>
                 </div>
-                <div className="nh-modal-footer mt-4 border-t border-border/50 pt-4">
-                <Button data-testid="support-tech-submit" onClick={handleCreate} disabled={saving || !form.subject.trim() || !form.description.trim()} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase tracking-widest h-14 rounded-2xl shadow-xl shadow-primary/20 border-b-4 border-primary/50 active:border-b-0 active:translate-y-1 transition-all disabled:opacity-50">
-                  {saving ? <Loader2 className="size-5 animate-spin" /> : <><Send className="size-5 mr-2" />Enviar Ticket</>}
+                <div className="nh-modal-footer mt-4 flex justify-end border-t border-border/50 pt-4">
+                <Button data-testid="support-tech-submit" onClick={handleCreate} disabled={saving || !form.subject.trim() || !form.description.trim()} className="h-10 w-full gap-2 rounded-xl bg-primary px-6 text-[10px] font-black uppercase tracking-widest text-primary-foreground hover:bg-primary/90 disabled:opacity-50 sm:w-auto">
+                  {saving ? <Loader2 className="size-5 animate-spin" /> : <><Send className="size-4" />Enviar Ticket</>}
                 </Button>
                 </div>
               </div>

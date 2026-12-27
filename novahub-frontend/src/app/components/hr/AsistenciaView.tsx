@@ -413,7 +413,8 @@ export function AsistenciaView({ attendance, employees, onRefresh }: any) {
         <div className="bg-muted/50 px-4 py-3 border-b">
           <h3 className="font-semibold">Registros de Asistencia</h3>
         </div>
-        <div className="overflow-x-auto hidden md:block">
+        {/* Sin filas, el cuadro no conserva la altura mínima de las tablas. */}
+        <div className="overflow-x-auto hidden md:block" data-table-content-sized={colFilteredAttendance.length === 0 ? 'true' : undefined}>
           <Table bare responsiveCards={false} copyableCells={false} className="w-full min-w-[900px]">
             <thead className="bg-muted/30">
               <tr>
@@ -475,8 +476,15 @@ export function AsistenciaView({ attendance, employees, onRefresh }: any) {
           </Table>
         </div>
 
+        {colFilteredAttendance.length === 0 && (
+          <div className="border-t px-4 py-10 text-center">
+            <Clock className="size-10 mx-auto text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">No hay registros de asistencia</p>
+          </div>
+        )}
+
         {/* Mobile View */}
-        <div className="block md:hidden space-y-4 p-4 bg-muted/10">
+        <div className={`${colFilteredAttendance.length === 0 ? 'hidden' : 'block'} md:hidden space-y-4 p-4 bg-muted/10`}>
           {paginatedAttendance.map((record: any) => (
             <div key={record.id} className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card to-background p-5 shadow-sm">
               <div className="flex items-center justify-between mb-4 border-b border-primary/10 pb-3">
@@ -565,12 +573,6 @@ export function AsistenciaView({ attendance, employees, onRefresh }: any) {
         </div>
       )}
 
-      {attendance.length === 0 && (
-        <div className="text-center py-12">
-          <Clock className="size-12 mx-auto text-muted-foreground mb-4" />
-          <p className="text-muted-foreground">No hay registros de asistencia</p>
-        </div>
-      )}
       <Dialog open={importOpen && !importing} onOpenChange={setImportOpen}>
         <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] !max-w-[min(92vw,680px)] overflow-y-auto rounded-3xl">
           <DialogHeader data-tour="hr-attendance-import-title">

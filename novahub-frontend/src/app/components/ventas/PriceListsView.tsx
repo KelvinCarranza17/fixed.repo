@@ -994,7 +994,7 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
 
   const priceMatrix = (
     <Card className="min-w-0 rounded-2xl" data-tour="price-lists-matrix">
-      <CardHeader className="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-6">
+      <CardHeader className="flex flex-col items-start justify-between gap-2 px-4 pb-2 pt-3 sm:flex-row sm:items-center sm:px-6">
         <div className="min-w-0">
           <CardTitle>Matriz de precios · {itemLabel}</CardTitle>
           <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">Selecciona {itemLabel.toLowerCase()} para descargar una plantilla. La carga identifica cada registro por su código o SKU{activeItemType === 'PRODUCT' ? '. El costo permanece en Inventario.' : '.'}</p>
@@ -1002,7 +1002,7 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
         </div>
         <Badge variant="outline" className="shrink-0">{selectedCount} seleccionados</Badge>
       </CardHeader>
-      <CardContent className="min-w-0 p-3 sm:p-6">
+      <CardContent className="min-w-0 p-3 sm:px-6 sm:pb-4 sm:pt-0">
         <div className={`hidden min-w-0 ${!loading && !displayedProducts.length ? '' : 'lg:block'}`}>
           <HorizontalTableScroller
             verticalScroll
@@ -1170,7 +1170,7 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
     </Card>
   );
 
-  return <div className="space-y-5">
+  return <div className="space-y-3">
     {customersDialogOpen && <PriceListCustomersDialog open onOpenChange={setCustomersDialogOpen} lists={lists} products={catalogProducts} items={matrixItems} canEdit={canEditPriceList} baseCurrency={baseCurrency} onSaved={refreshMatrix} onHistory={setAuditHistoryList} tariffProducts={matrixQuery.data?.tariffProducts} onVariants={priceVariantsEnabled ? openVariantCell : undefined} variantsForAll onEdit={canEditPriceList ? beginEditListName : undefined} onCreateList={canCreatePriceList ? () => setNewListOpen(true) : undefined} />}
     {variantList && variantProduct && <PriceVariantsDialog key={variantList.id + variantProduct.id} list={variantList} product={variantProduct} items={matrixQuery.data?.items || []} onClose={() => setVariantCell(undefined)} />}
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1206,12 +1206,12 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
     {rowsView
       ? <PriceListRowsTable lists={lists} products={catalogProducts} items={matrixItems} canEdit={canEditPriceList} baseCurrency={baseCurrency} onSaved={refreshMatrix} onHistory={setAuditHistoryList} tariffProducts={matrixQuery.data?.tariffProducts} onVariants={priceVariantsEnabled ? openVariantCell : undefined} onEdit={canEditPriceList ? beginEditListName : undefined} />
       : <>
-    <div className="flex min-w-0 flex-col gap-3" data-tour="price-lists-filters">
-      <div className="relative w-full min-w-0 sm:w-80" data-tour="price-lists-search"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setPage(1); }} placeholder={`Buscar ${itemLabelSingular}, código o SKU...`} aria-label={`Buscar ${itemLabelSingular}, código o SKU`} className="h-10 w-full rounded-xl pl-9 pr-9" />{productSearch && <button type="button" onClick={() => { setProductSearch(''); setPage(1); }} className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground" aria-label="Limpiar búsqueda"><X className="size-4" /></button>}</div>
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-stretch lg:justify-end">
-        <div className="flex min-w-0 w-full items-center gap-2 rounded-xl border px-3 py-1.5 sm:flex-1 lg:w-auto lg:flex-none" data-tour="price-lists-currency"><span className="shrink-0 text-xs font-bold text-muted-foreground">Moneda</span><span className="min-w-0 flex-1 truncate px-2 text-sm font-bold text-foreground">{currencyLabel(displayCurrency)}</span><span className="shrink-0 text-[10px] text-muted-foreground">Topbar · Tasa {formatExchangeRate(exchangeRate)}</span></div>
-        <div className="flex min-w-0 w-full items-center gap-2 rounded-xl border px-3 py-1.5 sm:flex-1 lg:w-[18rem] lg:flex-none" data-tour="price-lists-pagination"><span className="shrink-0 text-xs font-bold text-muted-foreground">Paginación</span><Select value={paginationEnabled ? 'on' : 'off'} onValueChange={(value) => { setPaginationEnabled(value === 'on'); setPage(1); }}><SelectTrigger className="h-8 min-w-0 flex-1 border-0 px-2 shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">Desactivada</SelectItem><SelectItem value="on">Activada</SelectItem></SelectContent></Select>{paginationEnabled && <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setPage(1); }}><SelectTrigger className="h-8 w-20 shrink-0 border-0 px-2 shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="25">25</SelectItem><SelectItem value="50">50</SelectItem><SelectItem value="100">100</SelectItem></SelectContent></Select>}</div>
-        <Button variant="outline" className="h-auto min-h-10 w-full justify-center rounded-xl px-3 sm:flex-1 lg:w-[18rem] lg:flex-none" onClick={() => setColumnConfigOpen(true)} data-tour="price-lists-columns"><Settings2 className="mr-2 size-4" /> Configurar columnas <Badge variant="secondary" className="ml-2">{visibleLists.length}</Badge></Button>
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-tour="price-lists-filters">
+      <div className="relative w-full min-w-0 sm:w-auto sm:min-w-[15rem] sm:flex-1" data-tour="price-lists-search"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setPage(1); }} placeholder={`Buscar ${itemLabelSingular}, código o SKU...`} aria-label={`Buscar ${itemLabelSingular}, código o SKU`} className="h-10 w-full !rounded-none pl-9 pr-9" />{productSearch && <button type="button" onClick={() => { setProductSearch(''); setPage(1); }} className="absolute right-2 top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground" aria-label="Limpiar búsqueda"><X className="size-4" /></button>}</div>
+      <div className="flex min-w-0 max-w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex h-10 min-w-0 w-full items-center gap-2 border px-3 sm:w-auto" data-tour="price-lists-currency"><span className="shrink-0 text-xs font-bold text-muted-foreground">Moneda</span><span className="flex-1 whitespace-nowrap text-sm font-bold text-foreground">{currencyLabel(displayCurrency)}</span><span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground">Topbar · Tasa {formatExchangeRate(exchangeRate)}</span></div>
+        <div className="flex h-10 min-w-0 w-full items-center gap-2 border px-3 sm:w-auto" data-tour="price-lists-pagination"><span className="shrink-0 text-xs font-bold text-muted-foreground">Paginación</span><Select value={paginationEnabled ? 'on' : 'off'} onValueChange={(value) => { setPaginationEnabled(value === 'on'); setPage(1); }}><SelectTrigger aria-label="Paginación" className="h-8 min-w-0 flex-1 border-0 px-2 shadow-none sm:w-36 sm:flex-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="off">Desactivada</SelectItem><SelectItem value="on">Activada</SelectItem></SelectContent></Select>{paginationEnabled && <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setPage(1); }}><SelectTrigger aria-label="Productos por página" className="h-8 w-20 shrink-0 border-0 px-2 shadow-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="25">25</SelectItem><SelectItem value="50">50</SelectItem><SelectItem value="100">100</SelectItem></SelectContent></Select>}</div>
+        <Button variant="outline" className="h-10 w-full justify-center px-4 sm:w-auto" onClick={() => setColumnConfigOpen(true)} data-tour="price-lists-columns"><Settings2 className="mr-2 size-4" /> Configurar columnas <Badge variant="secondary" className="ml-2">{visibleLists.length}</Badge></Button>
       </div>
     </div>
 

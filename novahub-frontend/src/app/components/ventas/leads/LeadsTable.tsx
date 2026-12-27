@@ -57,6 +57,7 @@ export function LeadsTable({ items, filtered, canEdit, onStageChange, onOpen, on
     { key: 'nextAction', header: 'Siguiente paso', editable: canEdit, type: 'text', width: '170px' },
     { key: 'nextActionAt', header: 'Cuándo', editable: canEdit, type: 'date', width: '120px' },
     { key: 'website', header: 'Sitio o red social', editable: canEdit, type: 'text', width: '160px' },
+    { key: 'comments', header: 'Comentarios', editable: canEdit, type: 'text', width: '220px' },
   ];
 
   return (

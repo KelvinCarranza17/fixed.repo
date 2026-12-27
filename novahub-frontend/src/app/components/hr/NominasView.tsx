@@ -1109,7 +1109,8 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
 
       {/* Payroll Table */}
       <div data-tour="hr-payroll-data" className={`${viewMode === 'table' ? '' : 'hidden'} flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border`}>
-        <div className="overflow-x-auto hidden md:block">
+        {/* Sin filas, el cuadro no conserva la altura mínima de las tablas. */}
+        <div className="overflow-x-auto hidden md:block" data-table-content-sized={colFilteredPayrolls.length === 0 ? 'true' : undefined}>
           <Table bare responsiveCards={false} copyableCells={false} className="w-full min-w-[1100px]">
             <thead className="bg-muted/50">
               <tr>
@@ -1292,8 +1293,15 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
           </Table>
         </div>
 
+        {colFilteredPayrolls.length === 0 && (
+          <div className="border-t px-4 py-10 text-center">
+            <DollarSign className="size-10 mx-auto text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">No se encontraron registros de nómina</p>
+          </div>
+        )}
+
         {/* Mobile View */}
-        <div className="block md:hidden space-y-4 p-4 bg-muted/10">
+        <div className={`${colFilteredPayrolls.length === 0 ? 'hidden' : 'block'} md:hidden space-y-4 p-4 bg-muted/10`}>
           {paginatedPayrolls.map((payroll: any) => {
             const effectiveStatus = payrollEffectiveStatus(payroll);
             const employeePaymentAccount = payroll.employee?.primaryPaymentAccount;
@@ -1590,7 +1598,7 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
         </div>
       )}
 
-      {filteredPayrolls.length === 0 && (
+      {viewMode !== 'table' && filteredPayrolls.length === 0 && (
         <div className="text-center py-12">
           <DollarSign className="size-12 mx-auto text-muted-foreground mb-4" />
           <p className="text-muted-foreground">No se encontraron registros de nómina</p>
