@@ -1,6 +1,9 @@
 import { ledgerReceiptLabel } from './receiptNumber';
 /** Historial completo de un cliente: cada factura (cargo) y cada recibo (abono), con saldo corrido por moneda. */
-export type LedgerLine = { date: string; number: string; detail: string; charge: number; credit: number; balance: number; invoice?: string; settled?: number; products?: string[] };
+/** Origen y destino de la remisión de la orden de venta (o lo anotado en la factura). */
+export type StatementRoute = { origin: string | null; destination: string | null };
+export type RouteFilter = { origin: string; destination: string };
+export type LedgerLine = { date: string; number: string; detail: string; charge: number; credit: number; balance: number; invoice?: string; settled?: number; products?: string[]; routes?: StatementRoute[] };
 export type ClosingDetail = { pending: { date: string; number: string; total: number; paid: number; open: number }[]; invoices: number; advances: number; balance: number };
 export type LedgerGroup = { currency: string; lines: LedgerLine[]; charged: number; credited: number; balance: number };
 
@@ -171,7 +174,11 @@ export function buildCustomerLedger(invoices: any[], payments: any[], fuelByProd
   moves.sort((a, b) => a.date.localeCompare(b.date) || a.kind - b.kind || a.number.localeCompare(b.number, 'es', { numeric: true }));
   markReceipts(moves, valid, payments);
   const productsByInvoice = new Map<string, string[]>(valid.map((invoice) => [String(invoice.number || ''), invoiceProducts(invoice, fuelByProductId)]));
-  for (const move of moves) if (move.invoice) move.products = productsByInvoice.get(move.invoice) || [];
+  const routesByInvoice = new Map<string, StatementRoute[]>(valid.map((invoice) => [String(invoice.number || ''), invoice.routes || []]));
+  for (const move of moves) if (move.invoice) {
+    move.products = productsByInvoice.get(move.invoice) || [];
+    move.routes = routesByInvoice.get(move.invoice) || [];
+  }
   const groups = new Map<string, LedgerGroup>();
   for (const { currency, kind: _kind, ...move } of moves) {
     const group = groups.get(currency) || { currency, lines: [], charged: 0, credited: 0, balance: 0 };
@@ -209,9 +216,35 @@ export const ledgerLineKind = (line: LedgerLine): Exclude<LedgerDocKind, 'all'> 
 /** Deja solo las facturas de un combustible y sus recibos; el saldo corrido se recalcula con esas líneas (lo que se debe de ese producto). */
 export function filterLedgerProduct(groups: LedgerGroup[], product: LedgerProduct = 'all'): LedgerGroup[] {
   if (product === 'all') return groups;
+  return keepLedgerLines(groups, (line) => !!line.products?.includes(product));
+}
+
+/** Sin filtro pasa todo; origen y destino deben coincidir en el mismo viaje. */
+export const matchesRoute = (routes: StatementRoute[] | undefined, { origin, destination }: RouteFilter) => {
+  if (!origin && !destination) return true;
+  const same = (value: string | null, wanted: string) => !wanted || String(value || '').trim().toLowerCase() === wanted.toLowerCase();
+  return !!routes?.some((route) => same(route.origin, origin) && same(route.destination, destination));
+};
+
+/** Deja solo las facturas de ese origen y destino, y sus recibos. */
+export function filterLedgerRoute(groups: LedgerGroup[], filter: RouteFilter): LedgerGroup[] {
+  if (!filter.origin && !filter.destination) return groups;
+  return keepLedgerLines(groups, (line) => matchesRoute(line.routes, filter));
+}
+
+/** Orígenes y destinos que aparecen en las facturas del cliente. */
+export function ledgerRoutePlaces(groups: LedgerGroup[]) {
+  const routes = groups.flatMap((group) => group.lines.flatMap((line) => line.routes || []));
+  const places = (key: keyof StatementRoute) => [...new Map(routes.map((route) => String(route[key] || '').trim()).filter(Boolean).map((place) => [place.toLowerCase(), place])).values()]
+    .sort((a, b) => a.localeCompare(b, 'es'));
+  return { origins: places('origin'), destinations: places('destination') };
+}
+
+/** Deja las líneas que cumplen y recalcula el saldo corrido solo con ellas. */
+function keepLedgerLines(groups: LedgerGroup[], keep: (line: LedgerLine) => boolean): LedgerGroup[] {
   return groups.map((group) => {
     let balance = 0;
-    const lines = group.lines.filter((line) => line.products?.includes(product)).map((line) => {
+    const lines = group.lines.filter(keep).map((line) => {
       // El anticipo aplicado a una factura cuenta como abono de esa factura (el recibo del anticipo no pertenece a ningún producto).
       const credit = line.detail.startsWith('Anticipo aplicado') ? round(line.credit + (line.settled || 0)) : line.credit;
       balance = round(balance + line.charge - credit);

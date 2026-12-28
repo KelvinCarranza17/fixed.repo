@@ -383,6 +383,8 @@ export interface SalesNumberingSettings {
 export interface SalesGeneralSettings {
   /** Descuento por producto y contabilidad propia de descuentos, cupones y aumentos de precio. Apagado por defecto. */
   creditNoteDetailEnabled?: boolean;
+  /** Filtro de origen y destino en el estado de cuenta del cliente. Apagado por defecto. */
+  statementRouteFilterEnabled?: boolean;
   allowCreditWithoutCustomerLimit: boolean;
   /** Habilita las retenciones del cliente (DGI / IMI) en los formularios de cobro. Apagado por defecto. */
   paymentWithholdingsEnabled: boolean;
