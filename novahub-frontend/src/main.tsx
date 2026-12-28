@@ -9,6 +9,7 @@ import { queryClient } from './app/services/query-client';
 import { flushPendingChunkIncident } from './app/utils/chunk-recovery';
 import { reportChunkLoadIncident } from './app/utils/chunk-telemetry';
 import { AuthProvider } from './app/contexts/AuthContext';
+import { keepSelectPickerScrollable } from './app/utils/selectPickerScroll';
 
 Sentry.init({
   dsn:
@@ -35,6 +36,7 @@ Sentry.init({
 });
 
 flushPendingChunkIncident(reportChunkLoadIncident);
+keepSelectPickerScrollable();
 
 // Test trigger: visit /?sentry-test to send a metric + force a captured error
 if (new URLSearchParams(window.location.search).has('sentry-test')) {
