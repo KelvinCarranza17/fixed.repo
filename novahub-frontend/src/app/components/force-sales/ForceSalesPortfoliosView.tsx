@@ -786,7 +786,7 @@ export function ForceSalesPortfoliosView({
               row,
               customer,
               active,
-              canOfferLocate: canLocate && active,
+              canOfferLocate: canLocate && active && !row.hasMapLocation,
               canOfferTransfer: canTransfer && active && targets.length > 0,
               targets,
               statusLabel,
