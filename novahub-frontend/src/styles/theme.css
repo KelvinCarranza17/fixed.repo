@@ -310,7 +310,10 @@ html[data-theme-transition="active"]::view-transition-new(root) {
       min-width: anchor-size(width);
       margin-block: 0.35rem;
       padding: 0.375rem;
-      overflow: hidden;
+      max-height: min(20rem, 60vh);
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
       border: 1px solid var(--border);
       border-radius: 0.375rem;
       background: color-mix(in srgb, var(--popover) 96%, transparent);
