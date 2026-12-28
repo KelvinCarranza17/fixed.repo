@@ -189,6 +189,7 @@ export type PortfolioPointDetails = {
 
 export const forceSalesPortfoliosService = {
   list: (includeHistory = true) => api.get<ForceSalesPortfolio[]>('/force-sales/portfolios', { params: { includeHistory } }),
+  customerAccount: (customerId: string) => api.get<PortfolioCustomerAccount>(`/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/account`),
   receivablesSummary: () => api.get<ForceSalesPortfolioReceivablesSummary>('/force-sales/portfolios/receivables-summary'),
   customerHistory: (customerId: string, page = 1, pageSize = 10) => api.get<PortfolioCustomerHistory>(
     `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/history`,
@@ -244,3 +245,23 @@ export const forceSalesPortfoliosService = {
     );
   },
 };
+
+export interface PortfolioAccountDocument {
+  id: string;
+  number?: string;
+  total: number;
+  balance: number;
+  currency: string;
+  exchangeRate: number;
+  dueDate?: string | null;
+  nextInstallment?: { remainingAmount?: number; installmentNumber?: number; dueDate?: string } | null;
+}
+
+export interface PortfolioCustomerAccount {
+  linked: boolean;
+  customer?: { id: string; name: string };
+  generalBalances?: Array<{ currency: string; balance: number; exchangeRate: number }>;
+  invoices?: PortfolioAccountDocument[];
+  credits?: PortfolioAccountDocument[];
+  loans?: PortfolioAccountDocument[];
+}

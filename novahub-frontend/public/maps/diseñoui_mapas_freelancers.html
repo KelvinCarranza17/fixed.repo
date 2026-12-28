@@ -7859,7 +7859,9 @@ async function startRouteFromPortfolio(request={}){
   try{
     const existingById=new Map(businesses.filter(business=>String(stateOf(business).remoteId||'')).map(business=>[String(stateOf(business).remoteId),business]));
     const missingIds=prospectIds.filter(id=>!existingById.has(id));
-    const fetched=missingIds.length?await Promise.all(missingIds.map(id=>forceSalesRequest(`/force-sales/prospects/${encodeURIComponent(id)}`))):[];
+    // Un punto que no se pueda cargar no impide armar la ruta con los demás.
+    const settled=await Promise.allSettled(missingIds.map(id=>forceSalesRequest(`/force-sales/prospects/${encodeURIComponent(id)}`)));
+    const fetched=settled.filter(result=>result.status==='fulfilled').map(result=>result.value);
     fetched.forEach(prospect=>{
       if(!prospect?.id)return;
       const lat=Number(prospect.lat),lng=Number(prospect.lng);
@@ -7871,8 +7873,9 @@ async function startRouteFromPortfolio(request={}){
     if(fetched.length){mergeBusinesses();populateFilters();render()}
     const byRemoteId=new Map(businesses.map(business=>[String(stateOf(business).remoteId||''),business]).filter(([id])=>id));
     const resolved=prospectIds.map(id=>byRemoteId.get(id)).filter(business=>business&&routePointCoordinates(business));
-    if(resolved.length!==prospectIds.length){
-      toast(`No se pudieron cargar todos los puntos ubicados (${resolved.length} de ${prospectIds.length}). Actualiza la cartera e inténtalo de nuevo.`);
+    const omitted=prospectIds.length-resolved.length;
+    if(!resolved.length){
+      toast('No se pudo cargar ningún punto ubicado de la cartera. Actualízala e inténtalo de nuevo.');
       return;
     }
     openRoutePlanner(resolved.map(business=>business.id));
@@ -7884,6 +7887,7 @@ async function startRouteFromPortfolio(request={}){
     markRouteDraftChanged();renderRoutePlanner();
     if(routeBusinesses.length>=3)optimizeRoute();
     else toast(`Borrador preparado con ${routeBusinesses.length} parada${routeBusinesses.length===1?'':'s'}. Revisa los datos antes de guardar.`);
+    if(omitted)toast(`El borrador quedó sin ${omitted} punto${omitted===1?'':'s'} que no se pudo cargar. Podrás sumarlo con “Actualizar ruta”.`);
   }catch(error){
     console.warn('No se pudo preparar la ruta desde la cartera',error);
     toast(error?.message||'No se pudo cargar la cartera en el planificador de rutas.');

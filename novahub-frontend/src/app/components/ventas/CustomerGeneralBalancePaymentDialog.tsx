@@ -23,7 +23,7 @@ import { buildGeneralBalancePaymentPayload, isValidGeneralBalancePaymentAmount }
 import { favorTerms } from '../../utils/favorTerminology';
 
 export interface CustomerGeneralBalancePaymentTarget {
-  prospectId: string;
+  prospectId?: string;
   customerId: string;
   customerName: string;
   balance: number;
@@ -77,7 +77,7 @@ function CustomerGeneralBalancePaymentForm({ target, open, onOpenChange, onPaid 
       reference: hasReference ? reference : undefined,
       bankAccountId: (accountingRequired || financeEnabled) && isBankMethod ? bankAccountId : undefined,
       date: new Date(),
-      notes: 'Abono registrado desde punto de Fuerza Comercial',
+      notes: 'Abono registrado desde Fuerza Comercial',
     });
     setSaving(true);
     let registeredPayment: PaymentReceived | null = null;

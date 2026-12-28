@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowLeftRight, Check, ChevronDown, Download, FileSpreadsheet, History, LocateFixed, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Route, Search, Upload, UserRound, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Download, FileSpreadsheet, History, LocateFixed, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Route, Search, Upload, UserRound, Wallet, X } from 'lucide-react';
 import { forceSalesPortfoliosService, type AvailablePortfolioCustomer, type ForceSalesPortfolio, type ForceSalesPortfolioImportResult, type ForceSalesRouteSummary, type PortfolioCustomer, type PortfolioCustomerCandidate, type PortfolioLocationRequest, type UnlinkedForceSalesProspect } from '../../services/force-sales-portfolios.service';
 import { getForceSalesImportErrorMessages, validateNicaraguanCustomerTaxId } from '../../utils/forceSalesPortfolioImportValidation';
 import { ForceSalesPortfolioImportPreview, type ForceSalesImportManager, type ForceSalesImportRow } from './ForceSalesPortfolioImportPreview';
+import { ForceSalesCustomerAccountDialog } from './ForceSalesCustomerAccountDialog';
 import { ForceSalesPortfolioCustomerHistoryDialog } from './ForceSalesPortfolioCustomerHistoryDialog';
 import { ForceSalesUnlocatedCustomersDialog } from './ForceSalesUnlocatedCustomersDialog';
 import { toast } from '../../services/toast';
@@ -166,6 +167,8 @@ export function ForceSalesPortfoliosView({
   const { canPerform } = useAuth();
   const { baseCurrency } = useCurrency();
   const canReadCustomerBalances = canPerform('SALES_CLIENTS', 'view');
+  const canRegisterPayments = canPerform('SALES_PAYMENTS', 'pay') || canPerform('SALES_CREDIT_NOTES', 'pay');
+  const [accountTarget, setAccountTarget] = useState<{ id: string; name: string; balance?: number } | null>(null);
   const [portfolios, setPortfolios] = useState<ForceSalesPortfolio[]>([]);
   const [unlocatedCustomersOpen, setUnlocatedCustomersOpen] = useState(false);
   const [customerHistoryTarget, setCustomerHistoryTarget] = useState<{ id: string; name: string } | null>(null);
@@ -758,6 +761,8 @@ export function ForceSalesPortfoliosView({
           const openRouteId = portfolioRoute && ['PLANNED', 'IN_PROGRESS'].includes(portfolioRoute.status) ? portfolioRoute.id : undefined;
           const routeStopIds = new Set(portfolioRoute?.stops?.map((stop) => String(stop.prospectId)) || []);
           const canBuildRoute = canCreateRoute && !routeLoadError && !portfolioRoute && portfolio.status === 'ACTIVE' && locatedRows.length > 0;
+          // Clientes ya ubicados que la ruta abierta todavía no tiene como parada.
+          const newStopCount = openRouteId ? prospectIds.filter((id) => !routeStopIds.has(id)).length : 0;
           const routeReadinessMessage = !activeRows.length
             ? 'Esta cartera no tiene clientes activos.'
             : !locatedRows.length
@@ -791,6 +796,7 @@ export function ForceSalesPortfoliosView({
           const renderCustomerActions = (record: (typeof customerRows)[number]) => (
             <>
               {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`Ver historial de ${getCustomerDisplayName(record.customer)}`} onClick={() => setCustomerHistoryTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer) })}><History className="mr-1.5 size-4" />Historial</Button>}
+              {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`${canRegisterPayments ? 'Ver saldo y abonar' : 'Ver saldo'} de ${getCustomerDisplayName(record.customer)}`} onClick={() => setAccountTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer), balance: Number(record.customer.balanceDue ?? record.customer.balance ?? 0) })}><Wallet className="mr-1.5 size-4" />{canRegisterPayments ? 'Saldo y abono' : 'Saldo'}</Button>}
               {record.canOfferLocate && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" onClick={() => void openLocateDialog(portfolio, record.row, openRouteId)}><MapPin className="mr-1.5 size-4" />Ubicar</Button>}
               {openRouteId && canUpdateRoute && record.active && record.row.hasMapLocation && record.row.mapPointId && !routeStopIds.has(String(record.row.mapPointId)) && (
                 <Button size="sm" variant="outline" className="col-span-2 h-9 w-full min-w-0 sm:col-span-1 sm:w-auto sm:shrink-0" disabled={addingRouteCustomerId !== null || refreshingRouteId !== null}
@@ -844,12 +850,13 @@ export function ForceSalesPortfoliosView({
                       : routeLoadError
                         ? 'No se pudo consultar si ya existe una ruta para hoy. Actualiza la cartera antes de crear otra.'
                         : portfolioRoute
-                          ? `${portfolioRoute.name} · ${portfolioRoute.stops?.length || 0} paradas asignadas a ${portfolio.assignedTo?.name || 'este gestor'}${(portfolioRoute.pendingPortfolioCustomers?.length ?? pendingLocations) ? ` · ${portfolioRoute.pendingPortfolioCustomers?.length ?? pendingLocations} pendientes de ubicación` : ''}.`
+                          ? `${portfolioRoute.name} · ${portfolioRoute.stops?.length || 0} paradas asignadas a ${portfolio.assignedTo?.name || 'este gestor'}${(portfolioRoute.pendingPortfolioCustomers?.length ?? pendingLocations) ? ` · ${portfolioRoute.pendingPortfolioCustomers?.length ?? pendingLocations} pendientes de ubicación` : ''}.${newStopCount ? ` ${newStopCount === 1 ? 'Hay 1 cliente ubicado que todavía no está' : `Hay ${newStopCount} clientes ubicados que todavía no están`} en la ruta.` : ''}`
                           : `${locatedRows.length} de ${activeRows.length} clientes activos tienen ubicación. ${routeReadinessMessage}`}</p>
                   </div>
                   {portfolioRoute && openRouteId && <div className="flex flex-wrap gap-2">
-                    {canUpdateRoute && <Button variant="outline" disabled={refreshingRouteId !== null || addingRouteCustomerId !== null} onClick={() => void refreshPortfolioRoute(portfolio.id, openRouteId)}>
-                      {refreshingRouteId === openRouteId ? 'Actualizando…' : 'Actualizar ruta'}
+                    {canUpdateRoute && <Button variant={newStopCount ? 'default' : 'outline'} disabled={refreshingRouteId !== null || addingRouteCustomerId !== null} onClick={() => void refreshPortfolioRoute(portfolio.id, openRouteId)}>
+                      <RefreshCw className={`mr-2 size-4 ${refreshingRouteId === openRouteId ? 'animate-spin' : ''}`} />
+                      {refreshingRouteId === openRouteId ? 'Actualizando…' : newStopCount ? `Actualizar ruta (${newStopCount} ${newStopCount === 1 ? 'nuevo' : 'nuevos'})` : 'Actualizar ruta'}
                     </Button>}
                     <Button disabled={refreshingRouteId === openRouteId || addingRouteCustomerId !== null} onClick={() => onOpenRoute(openRouteId, portfolioRoute.status === 'PLANNED')}>
                       <Route className="mr-2 size-4" />{portfolioRoute.status === 'IN_PROGRESS' ? 'Continuar ruta' : 'Iniciar ruta'}
@@ -861,7 +868,7 @@ export function ForceSalesPortfoliosView({
                     assignedToId: portfolio.assignedTo?.id || null,
                     prospectIds,
                   })} disabled={!canBuildRoute} title={!locatedRows.length ? 'Ubica al menos un cliente' : undefined}>
-                    <Route className="mr-2 size-4" />Armar ruta
+                    <Route className="mr-2 size-4" />{pendingLocations && locatedRows.length ? `Armar ruta (${locatedRows.length} de ${activeRows.length})` : 'Armar ruta'}
                   </Button>}
                 </div>}
                 {portfolio.status === 'ACTIVE' && canManage && canTransfer && addingToPortfolioId === portfolio.id && <section className="mb-4 min-w-0 max-w-full space-y-3 rounded-xl border border-border bg-muted/20 p-3 sm:p-4" aria-label={`Buscar clientes para ${portfolio.name}`}>
@@ -1139,6 +1146,14 @@ export function ForceSalesPortfoliosView({
         customerName={customerHistoryTarget?.name || ''}
         open={Boolean(customerHistoryTarget)}
         onOpenChange={(open) => { if (!open) setCustomerHistoryTarget(null); }}
+      />
+      <ForceSalesCustomerAccountDialog
+        key={accountTarget?.id || 'closed'}
+        customerId={accountTarget?.id || null}
+        customerName={accountTarget?.name || ''}
+        totalLabel={formatBalance(portfolios.flatMap((portfolio) => portfolio.customers).find((row) => row.customer.id === accountTarget?.id)?.customer.balanceDue ?? accountTarget?.balance)}
+        onOpenChange={(open) => { if (!open) setAccountTarget(null); }}
+        onPaid={() => void reload()}
       />
     </div>
   );

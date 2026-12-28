@@ -23,9 +23,8 @@ assert.doesNotMatch(map, /data-customer-link-dropdown|data-customer-link-search|
 assert.match(map, /customerId:\s*customerId|customerId\s*\?\s*customerId\s*:\s*null/, 'El mapa guarda o quita la referencia mediante el PATCH de prospectos');
 assert.match(map, /navigator\.onLine/, 'La vinculación queda deshabilitada sin conexión y no entra en la cola offline');
 
-assert.match(customerView, /CUSTOMER_HAS_FORCE_SALES_POINT/, 'La lista reconoce el conflicto de borrado de un cliente vinculado');
-assert.match(customerView, /punto.*(?:desvincular|vínculo|vincul)/is, 'El borrado confirmado advierte que se quitará el vínculo del punto');
-assert.match(customerView, /confirmUnlinkForceSalesPoint/, 'La confirmación explícita se envía al backend');
+// La lista de clientes ya no permite eliminarlos (ae5afbdd), así que no puede romper el vínculo con un punto.
+assert.doesNotMatch(customerView, /onRowDelete=/, 'La lista de clientes no ofrece eliminar clientes');
 assert.match(salesService, /confirmUnlinkForceSalesPoint/, 'El servicio de clientes expone el parámetro explícito de confirmación');
 
 console.log('force-sales customer link: permissions, customer lookup bridge, map link controls, offline behavior, and deletion warning passed');

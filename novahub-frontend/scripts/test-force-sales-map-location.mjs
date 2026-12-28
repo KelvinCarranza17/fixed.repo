@@ -165,6 +165,7 @@ const markerSandbox = {
   NOVAHUB_ISOTIPO_URL: 'https://example.test/isotipo.svg',
   stateClass: () => 'new',
   stateOf: () => ({}),
+  historyFocusedBusinessId: null,
   assignees: [],
   userInitials: name => String(name || '').slice(0, 2).toUpperCase(),
   svgDataUrl: svg => svg,
@@ -211,8 +212,8 @@ assert.doesNotMatch(html, /En línea · ubicación actualizada/, 'La presencia e
 const completeRouteStop = html.match(/async function completeCurrentRouteStop\(\)\{([\s\S]*?)\n\}/)?.[1] || '';
 assert.match(completeRouteStop, /freshRouteLocation[\s\S]*isFreshLocationTimestamp/, 'Completar una parada no envía una coordenada almacenada que ya sea antigua');
 
-const candidates = Array.from({ length: 320 }, (_, index) => ({ id: `point-${index}` }));
-const focusedPoint = { id: 'just-created' };
+const candidates = Array.from({ length: 320 }, (_, index) => ({ id: `point-${index}`, lat: 12.1, lng: -86.2 }));
+const focusedPoint = { id: 'just-created', lat: 12.2, lng: -86.3 };
 const visible = locationCore.selectMapBusinesses({
   filteredBusinesses: [...candidates, { id: 'invalid', lat: null, lng: undefined }],
   allBusinesses: [...candidates, focusedPoint],

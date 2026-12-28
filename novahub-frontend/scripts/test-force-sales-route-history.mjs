@@ -64,7 +64,8 @@ assert.match(realtimeMapScript, /idempotencyKey:routeSaveAttemptKey/, 'La clave 
 assert.match(realtimeMapScript, /routeSaveAttemptKey=draft\.idempotencyKey\|\|null/, 'Un reintento tras recargar conserva la clave de idempotencia');
 assert.doesNotMatch(realtimeMapScript, /if\(active&&!routeDraftDirty&&!hasStoredRouteDraft\(\)\)hydrateRemoteRoute\(active\)/, 'La carga de rutas no abre automáticamente una ruta arbitraria sobre el borrador');
 assert.match(realtimeMapScript, /route-stop-selected/, 'Las paradas del borrador tienen una marca visual de alto contraste');
-assert.match(realtimeMapScript, /routePlanningMode\|\|mapLayers\.plannedRoutes\?googleMap:null/, 'Las paradas del borrador permanecen visibles aunque la capa de rutas esté apagada');
+assert.match(realtimeMapScript, /shouldShowRouteMarkers\(\{planningMode:routePlanningMode,plannedRoutes:Boolean\(mapLayers\.plannedRoutes\)/, 'La visibilidad de las paradas considera el modo de planificación y la capa de rutas');
+assert.match(html, /return Boolean\(planningMode\|\|plannedRoutes\|\|executingRoute\)/, 'Las paradas del borrador permanecen visibles aunque la capa de rutas esté apagada');
 assert.match(realtimeMapScript, /routeStopKeys=new Set\(routeBusinesses\.map\(keyOf\)\)/, 'Las paradas seleccionadas se excluyen del agrupamiento de puntos comerciales');
 assert.match(realtimeMapScript, /activeRouteCount=userId=>\{\s*if\(assigneesLoadState!=='ready'\)return null;[\s\S]*?rawCount===null\|\|rawCount===undefined[\s\S]*?return null/, 'El selector muestra el número de rutas activas que informa el servidor sin interpretar una consulta fallida como cero');
 assert.match(html, /id="routeAssigneeHistory" hidden/, 'El historial de rutas queda plegado inicialmente');
@@ -128,14 +129,14 @@ assert.ok(/toggleRouteVicinityCandidate\(checkbox\.dataset\.vicinityKey,true\)/.
 assert.ok(/marker\.addEventListener\('gmp-click',toggle\)/.test(html), 'Los marcadores del mapa también permiten incluir o excluir candidatos');
 assert.ok(/addButton\.disabled=!includedMatches\.length/.test(html), 'Guardar puntos cercanos exige al menos un candidato marcado');
 assert.match(html, /activeSavedRouteAssigneeId[\s\S]*?String\(assigneeId\|\|''\)!==String\(activeSavedRouteAssigneeId\|\|''\)/, 'La reasignación compara con el responsable persistido de la ruta');
-assert.match(html, /class="route-transfer-destination">A: <b id="routeTransferAssigneeName"/, 'La transferencia identifica dinámicamente al responsable elegido');
-assert.match(html, /class="route-transfer-checkbox"/, 'La transferencia usa una casilla personalizada');
-assert.match(html, /class="route-transfer-title"[\s\S]*class="route-transfer-count"[\s\S]*class="route-transfer-destination"/, 'La opción de transferencia separa título, usuario destino y cantidad');
+// La transferencia pasó de casilla a lista desplegable (7189db53).
+assert.match(html, /<select class="route-transfer-select" id="routeTransferOwnership" aria-describedby="routeTransferHelp"><option value="KEEP">[^<]+<\/option><option value="TRANSFER">/, 'La transferencia se elige en una lista que por defecto conserva los responsables');
+assert.match(html, /class="route-transfer-title"[\s\S]*?class="route-transfer-count"[\s\S]*?id="routeTransferOwnership"/, 'La opción de transferencia separa título, cantidad y elección');
+assert.match(html, /Se asignarán \$\{pendingTransferCount\}[\s\S]*?a \$\{transferRecipientName\}/, 'La transferencia identifica dinámicamente al responsable elegido');
 assert.match(html, /id="routeTransferUnit"/, 'El conteo muestra punto o puntos en singular/plural');
 assert.match(html, /id="routeTransferHelp"[\s\S]*transferHelp\.textContent=transferEnabled\?/, 'La ayuda explica el efecto real de activar o dejar desactivada la transferencia');
-assert.match(html, /route-transfer-checkbox:checked::after[\s\S]*route-transfer-checkbox:focus-visible/, 'La casilla personalizada muestra confirmación y foco accesible');
-assert.match(html, /route-transfer-option:has\(\.route-transfer-checkbox:checked\)/, 'La tarjeta cambia de estado visual al activar la transferencia');
-assert.match(html, /<b>Responsable del punto<\/b>[\s\S]*?<b>Responsable de la ruta actual<\/b>/, 'La ficha separa al responsable comercial del responsable de la ruta');
+assert.match(html, /<span>Responsable de la ruta actual<\/span>/, 'La ficha muestra aparte al responsable de la ruta');
+assert.match(html, /<label for="point-assignee-\$\{sid\}">Responsable del punto<\/label>/, 'La ficha separa al responsable comercial del responsable de la ruta');
 assert.doesNotMatch(html, /id="owner-[^"]+"|<label>Dueño o decisor<\/label>/, 'La ficha ya no expone el dueño o decisor como asignación');
 assert.match(html, /c\.contactName=contactName;c\.contactPhone=contactPhone;[\s\S]*?body\.notes=note/, 'Guardar el seguimiento no borra el dueño histórico y conserva contacto/notas');
 
