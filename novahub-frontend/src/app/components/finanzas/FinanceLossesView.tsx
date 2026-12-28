@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { TrendingDown, PackageX, BookOpenCheck, LayoutGrid, List, Settings2 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
-import { DateField } from '../ui/DateField';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
@@ -62,13 +61,14 @@ interface FinanceLossesViewProps {
   onClearGlobalDateRange?: () => void;
 }
 
-export function FinanceLossesView({ globalDateRange, onClearGlobalDateRange }: FinanceLossesViewProps) {
+export function FinanceLossesView({ globalDateRange }: FinanceLossesViewProps) {
   const { user, canPerform } = useAuth();
   const canViewInventory = canPerform('INVENTORY', 'view');
   const { baseCurrency, displayMode, formatExplicitAmount, formatConvertedAmount } = useCurrency();
   const tenantKey = user?.tenantId || user?.clientTenantId || 'current';
-  const [dateFrom, setDateFrom] = useState(globalDateRange?.start || '');
-  const [dateTo, setDateTo] = useState(globalDateRange?.end || '');
+  // Las fechas salen del filtro general de Finanzas; la vista se vuelve a montar cuando cambian.
+  const dateFrom = globalDateRange?.start || '';
+  const dateTo = globalDateRange?.end || '';
   const [page, setPage] = useState(1);
   const viewLayout = useUserViewLayoutMode('finance.inventory-losses');
   const savedView = useUserViewPreferences('finance.inventory-losses');
@@ -137,25 +137,6 @@ export function FinanceLossesView({ globalDateRange, onClearGlobalDateRange }: F
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <DateField
-            value={dateFrom}
-            onChange={(value) => { setDateFrom(value); setPage(1); }}
-            maxDate={dateTo || undefined}
-            className="h-9 w-36 text-[10px]"
-            placeholder="Desde"
-            title="Desde"
-          />
-          <DateField
-            value={dateTo}
-            onChange={(value) => { setDateTo(value); setPage(1); }}
-            minDate={dateFrom || undefined}
-            className="h-9 w-36 text-[10px]"
-            placeholder="Hasta"
-            title="Hasta"
-          />
-          <Button variant="outline" size="sm" className="h-8 text-[10px] font-bold" onClick={() => { setDateFrom(''); setDateTo(''); setPage(1); if (globalDateRange?.start || globalDateRange?.end) onClearGlobalDateRange?.(); }}>
-            Limpiar
-          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="h-8 gap-1.5 text-[10px] font-bold" disabled={savedView.isLoading || savedView.loadError}>

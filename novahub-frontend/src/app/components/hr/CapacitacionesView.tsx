@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GraduationCap, Plus, Calendar, CheckCircle2, PlayCircle, Users, ChevronDown, ChevronUp, Search, XCircle, UserPlus, Send } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -43,10 +43,11 @@ const ENROLLMENT_STATUS_LABELS: Record<string, string> = {
 
 const PAGE_SIZE_OPTIONS = [6, 9, 12, 18, 24];
 
-export function CapacitacionesView({ trainings, employees, onRefresh }: any) {
+export function CapacitacionesView({ trainings, employees, onRefresh, headerActions, onFormOpenChange }: any & { headerActions?: ReactNode; onFormOpenChange?: (open: boolean) => void }) {
   const { canPerform } = useAuth();
   const { displayCurrency } = useCurrency();
   const [showNewForm, setShowNewForm] = useState(false);
+  useEffect(() => { onFormOpenChange?.(showNewForm); }, [showNewForm, onFormOpenChange]);
   const [isCreating, setIsCreating] = useState(false);
   const createInFlightRef = useRef(false);
   const [newTraining, setNewTraining] = useState({
@@ -361,6 +362,7 @@ export function CapacitacionesView({ trainings, employees, onRefresh }: any) {
           title="Nueva capacitación"
           description="Programa la capacitación, define su costo y selecciona las personas que participarán."
           onBack={() => setShowNewForm(false)}
+          actions={headerActions}
         >
         <div className="space-y-1" data-tour="hr-training-form-shell">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2" data-tour="hr-training-form-title">
@@ -434,14 +436,14 @@ export function CapacitacionesView({ trainings, employees, onRefresh }: any) {
             <div>
               <label className="text-sm font-medium mb-1 block">Costo</label>
               <div className="relative">
-                <span className="absolute left-2.5 top-2 text-xs text-muted-foreground font-medium">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-[13px] text-muted-foreground font-medium">
                   {newTraining.currency === 'USD' ? '$' : 'C$'}
                 </span>
                 <Input
                   type="number"
                   value={newTraining.cost}
                   onChange={(e) => setNewTraining({ ...newTraining, cost: parseFloat(e.target.value) })}
-                  className="bg-background pl-7" currencyPrecision />
+                  className="bg-background !pl-10 text-sm" currencyPrecision />
               </div>
             </div>
             <div>

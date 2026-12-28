@@ -1536,7 +1536,7 @@ export function PagosRecibidosView({ data, summaryData, summaryLoading, summaryE
         </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2" data-testid="payment-quick-dates">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-4" data-testid="payment-quick-dates">
         {(() => {
           const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
           const now = new Date();
@@ -1551,10 +1551,10 @@ export function PagosRecibidosView({ data, summaryData, summaryLoading, summaryE
           ];
           return ranges.map(([label, from, to]) => {
             const active = dateFrom === from && dateTo === to;
-            return <button key={label} type="button" onClick={() => (onDateRangeChange || (() => undefined))(active ? '' : from, active ? '' : to)} className={`h-9 rounded-xl border px-3 text-[11px] font-black uppercase tracking-widest transition-colors ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border/50 bg-background/60 text-muted-foreground hover:bg-muted'}`}>{label}</button>;
+            return <button key={label} type="button" onClick={() => (onDateRangeChange || (() => undefined))(active ? '' : from, active ? '' : to)} className={`h-9 max-sm:!flex-auto !whitespace-nowrap rounded-xl border px-3 text-[11px] font-black uppercase tracking-widest transition-colors ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border/50 bg-background/60 text-muted-foreground hover:bg-muted'}`}>{label}</button>;
           });
         })()}
-        <div className="ml-1"><SalesDateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={onDateRangeChange || (() => undefined)} /></div>
+        <div className="min-w-0 max-w-full max-sm:w-full"><SalesDateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={onDateRangeChange || (() => undefined)} /></div>
       </div>
       <div className="flex flex-col gap-4">
         <SalesListToolbar
@@ -1570,7 +1570,8 @@ export function PagosRecibidosView({ data, summaryData, summaryLoading, summaryE
           notificationAction={salesAlert && <PurchaseAlertsButton alert={salesAlert} sectionLabel="ventas" storageNamespace="erp-sales-alerts" onItemSelect={setHighlightedAlertId} showLabel buttonLabel="Novedades" />}
           preferenceKey="sales.received-payments"
           columnOptions={columns.map((column) => ({ key: String(column.key), label: column.header }))}
-          filterActive={paymentSource !== 'ALL' || Boolean(dateFrom || dateTo) || layoutMode !== 'table'}
+          filterActive={paymentSource !== 'ALL' || Boolean(dateFrom || dateTo)}
+          viewControl={<ViewLayoutSelect preferenceKey="sales.received-payments" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de pagos recibidos" className="!h-10 !rounded-none" />}
           filters={<>
             <label className="min-w-0 space-y-1.5">
               <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Origen del pago</span>
@@ -1583,12 +1584,8 @@ export function PagosRecibidosView({ data, summaryData, summaryLoading, summaryE
               <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Fecha de pago</span>
               <SalesDateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={onDateRangeChange || (() => undefined)} />
             </div>
-            <label className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Vista</span>
-              <ViewLayoutSelect preferenceKey="sales.received-payments" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de pagos recibidos" className="w-full" />
-            </label>
           </>}
-          createAction={canPerform('SALES_PAYMENTS', 'pay') && (<div className="flex flex-wrap items-center gap-2">
+          createAction={canPerform('SALES_PAYMENTS', 'pay') && (<div className="flex flex-wrap items-center justify-end gap-2">
               {(user?.isTenantAdmin || canPerform('SALES_INVOICES', 'editNumber')) && <Button type="button" variant="outline" onClick={() => setUnifyOpen(true)} className="h-10 gap-2 rounded-xl px-4 text-[10px] font-black uppercase tracking-widest"><Layers className="size-4" /> Unificar recibos</Button>}
               <Button onClick={startNew} data-toolbar-role="primary" className="bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase text-[10px] tracking-widest px-4 h-10 rounded-xl gap-2 shadow-xl shadow-primary/20 border border-primary/20">
                 <Plus className="size-4" /> Registrar Pago</Button></div>
@@ -1625,7 +1622,7 @@ export function PagosRecibidosView({ data, summaryData, summaryLoading, summaryE
           } : undefined}
           bulkAction="cancel"
           bulkActions={canPerform('SALES_PAYMENTS', 'cancel') ? () => null : undefined}
-          layoutMode={layoutMode === 'cards' ? 'cards' : 'responsive'}
+          layoutMode={layoutMode === 'cards' ? 'cards' : 'table'}
           verticalScroll
           highlightedRowId={highlightedAlertId}
           actions={(row) => (

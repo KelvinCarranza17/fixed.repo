@@ -510,7 +510,8 @@ export function AusenciasView({ leaveRequests, employees, onRefresh }: any) {
 
       {/* Leave Requests Table */}
       <div className={cn('border rounded-lg overflow-hidden flex flex-col', showNewForm && 'hidden')} data-tour="hr-leaves-data">
-        <div className="overflow-x-auto hidden md:block">
+        {/* Sin filas, el cuadro no conserva la altura mínima de las tablas. */}
+        <div className="overflow-x-auto hidden md:block" data-table-content-sized={colFilteredRequests.length === 0 ? 'true' : undefined}>
           <Table bare responsiveCards={false} copyableCells={false} className="w-full min-w-[900px]">
             <thead className="bg-muted/50">
               <tr>
@@ -612,8 +613,15 @@ export function AusenciasView({ leaveRequests, employees, onRefresh }: any) {
           </Table>
         </div>
 
+        {colFilteredRequests.length === 0 && (
+          <div className="border-t px-4 py-10 text-center">
+            <CalendarRange className="size-10 mx-auto text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">No hay solicitudes de ausencia</p>
+          </div>
+        )}
+
         {/* Mobile View */}
-        <div className="block md:hidden space-y-4 p-4 bg-muted/10">
+        <div className={`${colFilteredRequests.length === 0 ? 'hidden' : 'block'} md:hidden space-y-4 p-4 bg-muted/10`}>
           {paginatedRequests.map((request: any) => (
             <div key={request.id} className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card to-background p-5 shadow-sm">
               <div className="flex items-center justify-between mb-4 border-b border-primary/10 pb-3">
@@ -712,12 +720,6 @@ export function AusenciasView({ leaveRequests, employees, onRefresh }: any) {
         </div>
       )}
 
-      {leaveRequests.length === 0 && (
-        <div className="text-center py-12">
-          <CalendarRange className="size-12 mx-auto text-muted-foreground mb-4" />
-          <p className="text-muted-foreground">No hay solicitudes de ausencia</p>
-        </div>
-      )}
       <PromptDialog
         open={Boolean(pendingRejectId)}
         onOpenChange={open => { if (!open) setPendingRejectId(null); }}

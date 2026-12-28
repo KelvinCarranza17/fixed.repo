@@ -994,6 +994,9 @@ export function EstimacionesView({ data, summaryData, summaryLoading, summaryErr
   const approvedCount = hasColumnValueFilters
     ? summaryRowsWithoutStatusFilter.filter((estimate) => String(estimate.status || '').toUpperCase() === 'APPROVED').length
     : summaryGroups.filter((group) => group.status === 'APPROVED').reduce((total, group) => total + group.count, 0);
+  const cancelledCount = hasColumnValueFilters
+    ? summaryRowsWithoutStatusFilter.filter((estimate) => normalizeEstimateStatus(estimate.status) === 'CANCELLED').length
+    : summaryGroups.filter((group) => normalizeEstimateStatus(group.status) === 'CANCELLED').reduce((total, group) => total + group.count, 0);
   const draftCount = hasColumnValueFilters
     ? summaryRowsWithoutStatusFilter.filter((estimate) => normalizeEstimateStatus(estimate.status) === 'DRAFT').length
     : summaryGroups.filter((group) => normalizeEstimateStatus(group.status) === 'DRAFT').reduce((total, group) => total + group.count, 0);
@@ -1654,6 +1657,7 @@ export function EstimacionesView({ data, summaryData, summaryLoading, summaryErr
         <SalesKpiCard title="Tasa Conversión" value={summaryAvailable ? `${((approvedCount / (summaryTotal || 1)) * 100).toFixed(0)}%` : '—'} icon={TrendingUp} color="text-primary" bg="bg-primary/10" />
         <SalesKpiCard title="Borradores" value={summaryAvailable ? draftCount : '—'} icon={Clock} color="text-primary" bg="bg-primary/10" active={statusFilter === 'DRAFT'} onClick={() => setStatusFilter(statusFilter === 'DRAFT' ? 'ALL' : 'DRAFT')} />
         <SalesKpiCard title="Aprobadas" value={summaryAvailable ? approvedCount : '—'} icon={CheckCircle2} color="text-primary" bg="bg-primary/10" active={statusFilter === 'APPROVED'} onClick={() => setStatusFilter(statusFilter === 'APPROVED' ? 'ALL' : 'APPROVED')} />
+        <SalesKpiCard title="Canceladas" value={summaryAvailable ? cancelledCount : '—'} icon={Ban} color="text-primary" bg="bg-primary/10" active={statusFilter === 'CANCELLED'} onClick={() => setStatusFilter(statusFilter === 'CANCELLED' ? 'ALL' : 'CANCELLED')} />
         <SalesKpiCard title="Todas las cotizaciones" value={summaryAvailable ? summaryTotal : '—'} icon={FileText} active={statusFilter === 'ALL'} onClick={() => setStatusFilter('ALL')} />
         </div>
       </div>
@@ -1667,23 +1671,11 @@ export function EstimacionesView({ data, summaryData, summaryLoading, summaryErr
           notificationAction={salesAlert && <PurchaseAlertsButton alert={salesAlert} sectionLabel="ventas" storageNamespace="erp-sales-alerts" onItemSelect={setHighlightedAlertId} showLabel buttonLabel="Novedades" />}
           preferenceKey="sales.estimates"
           columnOptions={columns.map((column) => ({ key: String(column.key), label: column.header }))}
-          filterActive={statusFilter !== 'ALL' || Boolean(dateFrom || dateTo) || kanbanMode || layoutMode !== 'table'}
-          filters={<>
-            <label className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estado</span>
-              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
-                <SelectTrigger aria-label="Filtrar cotizaciones por estado" className="h-10 w-full rounded-xl border-border/50 bg-background/50 px-3 text-xs font-bold uppercase tracking-widest"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="ALL">Todos los estados</SelectItem>{statusOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
-              </Select>
-            </label>
-            <div className="min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-2">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Fecha de cotización</span>
+          inlineFilters={<>
+            <div className="min-w-0 max-md:w-full [&_button]:!h-10 [&_button]:!rounded-none">
               <SalesDateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={onDateRangeChange || (() => undefined)} />
             </div>
-            <label className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Vista</span>
-              <ViewLayoutSelect preferenceKey="sales.estimates" value={kanbanMode ? 'kanban' : layoutMode} onChange={(mode) => { setLayoutMode(mode); setKanbanMode(mode === 'kanban'); }} showKanban ariaLabel="Elegir distribución de cotizaciones" className="w-full" />
-            </label>
+            <ViewLayoutSelect preferenceKey="sales.estimates" value={kanbanMode ? 'kanban' : layoutMode} onChange={(mode) => { setLayoutMode(mode); setKanbanMode(mode === 'kanban'); }} showKanban ariaLabel="Elegir distribución de cotizaciones" className="!h-10 !rounded-none" />
           </>}
           createAction={canPerform('SALES_QUOTES', 'create') && (
               <Button onClick={handleAddEstimate} data-toolbar-role="primary" className="bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase text-[10px] tracking-widest px-4 h-10 rounded-xl gap-2 shadow-xl shadow-primary/20 border border-primary/20">

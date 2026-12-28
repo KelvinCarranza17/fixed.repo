@@ -23,7 +23,11 @@ export interface SalesListToolbarProps {
   searchPlaceholder: string;
   searchValue: string;
   onSearchChange: (value: string) => void;
-  filters: ReactNode;
+  filters?: ReactNode;
+  /** Filtros siempre visibles en la barra; reemplazan al botón «Filtros» y su panel. */
+  inlineFilters?: ReactNode;
+  /** Selector de vista a la par de «Más»; la barra pasa a una sola fila que se acomoda al ancho. */
+  viewControl?: ReactNode;
   filterActive?: boolean;
   moreLabel: string;
   moreOptions?: ReactNode;
@@ -40,6 +44,8 @@ export function SalesListToolbar({
   searchValue,
   onSearchChange,
   filters,
+  inlineFilters,
+  viewControl,
   filterActive = false,
   moreLabel,
   moreOptions,
@@ -49,6 +55,7 @@ export function SalesListToolbar({
   createAction,
   dataTourId = 'sales-list-actions',
 }: SalesListToolbarProps) {
+  const flat = Boolean(inlineFilters || viewControl);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [columnConfigOpen, setColumnConfigOpen] = useState(false);
   const savedView = useUserViewPreferences(preferenceKey);
@@ -67,19 +74,19 @@ export function SalesListToolbar({
   return (
     <>
       <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen} className="min-w-0 space-y-3">
-        <div className="erp-list-toolbar flex min-w-0 flex-wrap items-center gap-2 py-2" data-tour={dataTourId}>
-        <div className="relative min-w-0 w-full flex-1 sm:min-w-[16rem] sm:max-w-[22rem]">
+        <div className={`erp-list-toolbar flex min-w-0 flex-wrap items-center gap-2 py-2 ${inlineFilters ? 'pt-4' : ''} ${flat ? 'max-md:!flex' : ''}`} data-tour={dataTourId}>
+        <div className={`relative min-w-0 w-full flex-1 ${flat ? '!order-first max-md:!basis-full sm:min-w-[13rem] sm:max-w-[18rem]' : 'sm:min-w-[16rem] sm:max-w-[22rem]'}`}>
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/50" />
           <Input
             aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
-            className="h-10 w-full rounded-xl border-border/50 bg-background/50 pl-9 text-xs font-bold tracking-wide"
+            className={`h-10 w-full rounded-xl border-border/50 bg-background/50 pl-9 text-xs font-bold tracking-wide ${flat ? '!rounded-none' : ''}`}
             value={searchValue}
             onChange={(event) => onSearchChange(event.target.value)}
           />
         </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <CollapsibleTrigger asChild>
+        <div className={flat ? 'contents max-md:[&>button]:flex-1' : 'flex min-w-0 flex-1 flex-wrap items-center gap-2'}>
+          {!inlineFilters && <CollapsibleTrigger asChild>
             <Button
               type="button"
               variant={filterActive ? 'secondary' : 'outline'}
@@ -88,7 +95,7 @@ export function SalesListToolbar({
             >
               <SlidersHorizontal className="size-4" /> Filtros
             </Button>
-          </CollapsibleTrigger>
+          </CollapsibleTrigger>}
           {notificationAction}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -118,7 +125,9 @@ export function SalesListToolbar({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {createAction && <div className="ml-auto flex shrink-0">{createAction}</div>}
+          {inlineFilters}
+          {viewControl}
+          {createAction && <div className={`ml-auto flex max-w-full shrink-0 justify-end ${flat ? 'max-md:w-full max-md:[&>button]:w-full max-md:[&>div]:w-full max-md:[&>div>button]:flex-1' : ''}`}>{createAction}</div>}
         </div>
         </div>
         <CollapsibleContent className="min-w-0 rounded-xl border border-border/50 bg-card/40 p-3 sm:p-4">

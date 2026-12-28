@@ -487,12 +487,12 @@ export function BeneficiosView({ benefits, employees, onRefresh }: any) {
       {/* New / Edit Dialog */}
       <Dialog open={showForm} onOpenChange={(open) => { if (!open) { setShowForm(false); setEditingId(null); } }}>
         <DialogContent className="max-w-2xl">
-          <DialogHeader data-tour="hr-benefit-form-title">
+          <DialogHeader data-tour="hr-benefit-form-title" className="flex-row items-center justify-between gap-3 pr-7 text-left">
             <DialogTitle className="flex items-center gap-2 text-lg font-black">
               <HandHeart className="size-5 text-primary" />
               {editingId ? 'Editar Beneficio' : 'Nuevo Beneficio'}
             </DialogTitle>
-            <HRViewTutorial label={editingId ? 'Cómo editar beneficio' : 'Cómo crear beneficio'} targetPrefix="hr-benefit-form" stepKeys={['title', 'data', 'items', 'actions']} copy={{ data: { description: 'Completa nombre, tipo, costo, moneda, proveedor, descripción y estado.' }, items: { title: 'Empleados asignados', description: 'Marca los empleados que recibirán este beneficio.' }, actions: { description: 'Guarda el beneficio y sus asignaciones.' } }} />
+            <HRViewTutorial className="-translate-y-1.5" label={editingId ? 'Cómo editar beneficio' : 'Cómo crear beneficio'} targetPrefix="hr-benefit-form" stepKeys={['title', 'data', 'items', 'actions']} copy={{ data: { description: 'Completa nombre, tipo, costo, moneda, proveedor, descripción y estado.' }, items: { title: 'Empleados asignados', description: 'Marca los empleados que recibirán este beneficio.' }, actions: { description: 'Guarda el beneficio y sus asignaciones.' } }} />
           </DialogHeader>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 py-2" data-tour="hr-benefit-form-data">
             <div className="space-y-1 md:col-span-2">

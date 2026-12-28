@@ -145,6 +145,7 @@ export function RecursosHumanosPage({ activeSubModule, onSubModuleChange, isSide
     'solicitudes-pago-interno': 'solicitudes-pago-interno',
   }), []);
   
+  const [trainingFormOpen, setTrainingFormOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(() => 
     activeSubModule ? (subModuleToTab[activeSubModule] || 'dashboard') : 'dashboard'
   );
@@ -501,6 +502,17 @@ export function RecursosHumanosPage({ activeSubModule, onSubModuleChange, isSide
     });
   };
 
+  // En el alta de capacitación, Exportar va junto a Cancelar y no en el encabezado.
+  const exportMenu = canExportActiveHr ? (
+    <ExportMenu
+      onPdf={(paperFormat) => void exportHr('pdf', paperFormat)}
+      onExcel={() => void exportHr('xlsx')}
+      className="shrink-0"
+      pdfDescription="Plantilla configurada para esta vista"
+      excelDescription="Todos los registros autorizados"
+    />
+  ) : null;
+
   return (
     <div className="hr-module mx-auto w-full max-w-[1700px] min-w-0 space-y-6 overflow-x-hidden p-4 pb-20 sm:p-6 md:px-10 md:pb-20 md:pt-4">
 
@@ -512,15 +524,7 @@ export function RecursosHumanosPage({ activeSubModule, onSubModuleChange, isSide
           <h2 className="nh-module-title" data-tour="hr-page-title">{visibleHrTabs.find((tab) => tab.id === resolvedActiveTab)?.label || 'Recursos humanos'}</h2>
           {resolvedActiveTab === 'nominas' && <HRViewTutorial label="Cómo procesar nómina" targetPrefix="hr-payroll" stepKeys={['title', 'data', 'actions']} copy={{ data: { title: 'Listado de nóminas', description: 'Consulta empleados, períodos, montos, estados y el desglose de cada nómina.' }, actions: { description: 'Filtra, exporta, solicita pagos o genera nóminas de períodos cerrados.' } }} />}
         </div>
-        {canExportActiveHr && (
-            <ExportMenu
-              onPdf={(paperFormat) => void exportHr('pdf', paperFormat)}
-              onExcel={() => void exportHr('xlsx')}
-              className="shrink-0"
-              pdfDescription="Plantilla configurada para esta vista"
-              excelDescription="Todos los registros autorizados"
-            />
-          )}
+        {!(resolvedActiveTab === 'capacitaciones' && trainingFormOpen) && exportMenu}
       </div>
 
       <Tabs value={resolvedActiveTab} className="w-full" onValueChange={handleTabChange}>
@@ -659,6 +663,8 @@ export function RecursosHumanosPage({ activeSubModule, onSubModuleChange, isSide
                   trainings={data.trainings}
                   employees={data.employees}
                   onRefresh={refreshData}
+                  headerActions={exportMenu}
+                  onFormOpenChange={setTrainingFormOpen}
                 />
               </TabsContent>
 

@@ -30,6 +30,7 @@ const COLUMNS: Array<{ field: keyof LeadInput; header: string; width: number; he
   { field: 'nextActionAt', header: 'Fecha siguiente paso', width: 20, help: 'dd/mm/aaaa' },
   { field: 'expectedCloseDate', header: 'Cierre estimado', width: 18, help: 'dd/mm/aaaa' },
   { field: 'strategy', header: 'Estrategia', width: 40, help: 'Notas de cómo entrarle.' },
+  { field: 'comments', header: 'Comentarios', width: 40, help: 'Cualquier observación sobre el lead.' },
 ];
 
 const DATE_FIELDS: Array<keyof LeadInput> = ['nextActionAt', 'expectedCloseDate'];

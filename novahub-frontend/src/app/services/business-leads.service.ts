@@ -16,7 +16,7 @@ export interface LeadRow {
   nextAction: string | null; nextActionAt: string | null; lostReason: string | null; ownerUserId: string | null; ownerName: string | null; createdById: string | null;
   introducedByContactId: string | null; introducedBy?: { id: string; name: string } | null; health: LeadHealth; lastActivityAt: string; createdAt: string; closedAt: string | null;
   industry: string | null; audienceSize: number | null; signals: string[]; sourceUrl: string | null; reviewStatus: ReviewStatus; fitScore: number | null; fitReason: string | null;
-  budgetEstimate: number | null; budgetSource: 'ESTIMATED' | 'MANUAL' | null;
+  budgetEstimate: number | null; budgetSource: 'ESTIMATED' | 'MANUAL' | null; comments: string | null;
 }
 export interface LeadActivity { id: string; kind: ActivityKind; message: string; createdAt: string; userName: string }
 export interface LeadDetail extends LeadRow { strategy: string | null; activities: LeadActivity[]; introducedBy: NetworkContactRow | null }
@@ -32,7 +32,7 @@ export interface LeadInput {
   company?: string; contactName?: string | null; contactRole?: string | null; phone?: string | null; email?: string | null; businessLine?: string | null; country?: string | null; website?: string | null; source?: LeadSource;
   estimatedValue?: number | null; currency?: string; probability?: number; expectedCloseDate?: string | null; nextAction?: string | null; nextActionAt?: string | null;
   strategy?: string | null; ownerUserId?: string | null; introducedByContactId?: string | null; stage?: LeadStage;
-  industry?: string | null; audienceSize?: number | null; signals?: string[]; sourceUrl?: string | null; budgetEstimate?: number | null; allowDuplicate?: boolean;
+  industry?: string | null; audienceSize?: number | null; signals?: string[]; sourceUrl?: string | null; budgetEstimate?: number | null; comments?: string | null; allowDuplicate?: boolean;
 }
 
 export interface LeadOffer {

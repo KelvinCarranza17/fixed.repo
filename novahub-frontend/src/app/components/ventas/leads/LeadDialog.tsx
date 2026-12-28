@@ -25,19 +25,19 @@ const when = (iso: string) => new Date(iso).toLocaleString('es-NI', { dateStyle:
 interface FormState {
   company: string; contactName: string; contactRole: string; phone: string; email: string; businessLine: string; source: LeadSource; estimatedValue: string; currency: string;
   probability: string; expectedCloseDate: string; nextAction: string; nextActionAt: string; strategy: string; introducedByContactId: string;
-  country: string; website: string; industry: string; audienceSize: string; budgetEstimate: string; signals: string[];
+  country: string; website: string; industry: string; audienceSize: string; budgetEstimate: string; comments: string; signals: string[];
 }
 const blank: FormState = {
   company: '', contactName: '', contactRole: '', phone: '', email: '', businessLine: '', source: 'OTHER', estimatedValue: '', currency: 'USD', probability: '', expectedCloseDate: '',
   nextAction: '', nextActionAt: '', strategy: '', introducedByContactId: '',
-  country: '', website: '', industry: '', audienceSize: '', budgetEstimate: '', signals: [],
+  country: '', website: '', industry: '', audienceSize: '', budgetEstimate: '', comments: '', signals: [],
 };
 const fromLead = (lead: LeadDetail): FormState => ({
   company: lead.company, contactName: lead.contactName ?? '', contactRole: lead.contactRole ?? '', phone: lead.phone ?? '', email: lead.email ?? '', businessLine: lead.businessLine ?? '',
   source: lead.source, estimatedValue: lead.estimatedValue === null ? '' : String(lead.estimatedValue), currency: lead.currency, probability: String(lead.probability),
   expectedCloseDate: dateOnly(lead.expectedCloseDate), nextAction: lead.nextAction ?? '', nextActionAt: dateOnly(lead.nextActionAt), strategy: lead.strategy ?? '', introducedByContactId: lead.introducedByContactId ?? '',
   country: lead.country ?? '', website: lead.website ?? '', industry: lead.industry ?? '', audienceSize: lead.audienceSize === null ? '' : String(lead.audienceSize),
-  budgetEstimate: lead.budgetSource === 'MANUAL' && lead.budgetEstimate !== null ? String(lead.budgetEstimate) : '', signals: lead.signals ?? [],
+  budgetEstimate: lead.budgetSource === 'MANUAL' && lead.budgetEstimate !== null ? String(lead.budgetEstimate) : '', comments: lead.comments ?? '', signals: lead.signals ?? [],
 });
 const toInput = (form: FormState, withStage?: LeadStage): LeadInput => ({
   company: form.company.trim(), contactName: form.contactName.trim() || null, contactRole: form.contactRole.trim() || null, phone: form.phone.trim() || null, email: form.email.trim() || null,
@@ -45,7 +45,7 @@ const toInput = (form: FormState, withStage?: LeadStage): LeadInput => ({
   ...(form.probability !== '' ? { probability: Number(form.probability) } : {}), expectedCloseDate: form.expectedCloseDate || null, nextAction: form.nextAction.trim() || null,
   nextActionAt: form.nextActionAt || null, strategy: form.strategy.trim() || null, introducedByContactId: form.introducedByContactId || null, ...(withStage ? { stage: withStage } : {}),
   country: form.country.trim() || null, website: form.website.trim() || null, industry: form.industry.trim() || null, audienceSize: form.audienceSize === '' ? null : Number(form.audienceSize),
-  budgetEstimate: form.budgetEstimate === '' ? null : Number(form.budgetEstimate), signals: form.signals,
+  budgetEstimate: form.budgetEstimate === '' ? null : Number(form.budgetEstimate), signals: form.signals, comments: form.comments.trim() || null,
 });
 
 /** Crear un lead (rápido, pensado para cargar varios al día) o abrir uno para trabajarlo: datos, estrategia, bitácora y etapa. */
@@ -136,6 +136,7 @@ function LeadForm({ lead, businessLines, initial, onClose }: { lead: LeadDetail 
           <div className="space-y-1.5"><Label htmlFor="ld-next">Siguiente paso</Label><Input id="ld-next" value={form.nextAction} maxLength={200} onChange={(e) => set('nextAction', e.target.value)} placeholder="Llamar para agendar reunión" /></div>
           <div className="space-y-1.5"><Label htmlFor="ld-nextat">¿Para cuándo?</Label><Input id="ld-nextat" type="date" value={form.nextActionAt} onChange={(e) => set('nextActionAt', e.target.value)} /></div>
           <div className="space-y-1.5"><Label htmlFor="ld-budget">Presupuesto que tiene (si lo sabes)</Label><Input id="ld-budget" type="number" min="0" step="0.01" value={form.budgetEstimate} onChange={(e) => set('budgetEstimate', e.target.value)} placeholder={lead?.budgetEstimate != null ? `Estimado: ${lead.budgetEstimate}` : 'Se estima por las señales'} currencyPrecision /></div>
+          <div className="space-y-1.5"><Label htmlFor="ld-comments">Comentarios</Label><Input id="ld-comments" value={form.comments} maxLength={1000} onChange={(e) => set('comments', e.target.value)} placeholder="Algo a tener en cuenta" /></div>
           <fieldset className="space-y-1.5 sm:col-span-2"><legend className="text-sm font-medium">¿Qué sabemos de este prospecto?</legend><div className="flex flex-wrap gap-1.5">{Object.entries(SIGNAL_LABEL).map(([key, label]) => <label key={key} className={cn('cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold', form.signals.includes(key) ? 'border-primary bg-primary/10 text-primary' : 'border-border/60 text-muted-foreground')}><input type="checkbox" className="sr-only" checked={form.signals.includes(key)} onChange={() => set('signals', form.signals.includes(key) ? form.signals.filter((item) => item !== key) : [...form.signals, key])} />{label}</label>)}</div></fieldset>
           <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ld-strategy">Estrategia: ¿cómo le entramos?</Label><Textarea id="ld-strategy" rows={3} value={form.strategy} maxLength={4000} onChange={(e) => set('strategy', e.target.value)} placeholder="Quién lo conoce, qué le duele, con qué ejemplo entrarle, si hay que activar un contacto…" /></div>
         </fieldset>

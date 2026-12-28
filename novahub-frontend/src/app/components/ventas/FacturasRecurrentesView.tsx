@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { 
-  RotateCcw, Plus, TrendingUp, Clock, Calendar, Play, Pause, Trash2, ChevronLeft, Ban, Eye, Save
+  RotateCcw, Plus, TrendingUp, Clock, Calendar, Play, Pause, Trash2, ChevronLeft, Ban, Eye, Save, FileText
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
@@ -155,6 +155,8 @@ export function FacturasRecurrentesView({ data, summaryData, summaryLoading, sum
   const [searchTerm, setSearchTerm] = useState('');
   const [layoutMode, setLayoutMode] = useState<'table' | 'cards'>('table');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE'>('ALL');
+  // Al entrar, los montos son solo de las activas; la tarjeta «Todas» suma además las demás.
+  const [showAllTotals, setShowAllTotals] = useState(false);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[] | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -274,9 +276,9 @@ export function FacturasRecurrentesView({ data, summaryData, summaryLoading, sum
   );
   const summaryAvailable = summaryData !== undefined;
   const summaryGroups = summaryData?.groups || [];
-  const activeRecurringGroups = statusFilter === 'ALL' || statusFilter === 'ACTIVE'
-    ? summaryGroups.filter((group) => group.status === 'ACTIVE')
-    : [];
+  const activeRecurringGroups = showAllTotals
+    ? summaryGroups
+    : summaryGroups.filter((group) => group.status === 'ACTIVE');
 
   const handleUpdate = async (id: string | number, updates: Partial<RecurringInvoice>) => {
     try {
@@ -969,10 +971,11 @@ export function FacturasRecurrentesView({ data, summaryData, summaryLoading, sum
       </div>
       <div className="space-y-2" data-tour="sales-list-kpis" aria-busy={Boolean(summaryLoading)}>
         <KpiSummaryNotice loading={summaryLoading} error={summaryError} />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {summaryAvailable ? recurringMoneyKpis.map((kpi) => <SalesKpiCard key={`mrr-${kpi.currency}`} title={`MRR Activo (${kpi.currency})`} value={kpi.mrr} icon={RotateCcw} color="text-primary" bg="bg-primary/10" />) : <SalesKpiCard title="MRR Activo" value="—" icon={RotateCcw} color="text-primary" bg="bg-primary/10" />}
+        <div className="quotes-kpis grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {summaryAvailable ? recurringMoneyKpis.map((kpi) => <SalesKpiCard key={`mrr-${kpi.currency}`} title={`${showAllTotals ? 'MRR Total' : 'MRR Activo'} (${kpi.currency})`} value={kpi.mrr} icon={RotateCcw} color="text-primary" bg="bg-primary/10" />) : <SalesKpiCard title="MRR Activo" value="—" icon={RotateCcw} color="text-primary" bg="bg-primary/10" />}
         <SalesKpiCard title="Próximas 7 días" value={summaryAvailable ? upcomingIn7Days : '—'} icon={Calendar} color="text-primary" bg="bg-primary/10" />
-        <SalesKpiCard title="Activas" value={summaryAvailable ? summaryGroups.filter((group) => group.status === 'ACTIVE').reduce((sum, group) => sum + group.count, 0) : '—'} icon={Clock} color="text-primary" bg="bg-primary/10" active={statusFilter === 'ACTIVE'} onClick={() => setStatusFilter(statusFilter === 'ACTIVE' ? 'ALL' : 'ACTIVE')} />
+        <SalesKpiCard title="Activas" value={summaryAvailable ? summaryGroups.filter((group) => group.status === 'ACTIVE').reduce((sum, group) => sum + group.count, 0) : '—'} icon={Clock} color="text-primary" bg="bg-primary/10" active={statusFilter === 'ACTIVE'} onClick={() => { setShowAllTotals(false); setStatusFilter(statusFilter === 'ACTIVE' ? 'ALL' : 'ACTIVE'); }} />
+        <SalesKpiCard title="Todas" value={summaryAvailable ? summaryGroups.reduce((sum, group) => sum + group.count, 0) : '—'} icon={FileText} color="text-primary" bg="bg-primary/10" active={showAllTotals} onClick={() => { setStatusFilter('ALL'); setShowAllTotals(!showAllTotals); }} />
         {summaryAvailable ? recurringMoneyKpis.map((kpi) => <SalesKpiCard key={`arr-${kpi.currency}`} title={`ARR (${kpi.currency})`} value={kpi.arr} icon={TrendingUp} color="text-primary" bg="bg-primary/10" />) : <SalesKpiCard title="ARR" value="—" icon={TrendingUp} color="text-primary" bg="bg-primary/10" />}
         </div>
       </div>
@@ -985,23 +988,11 @@ export function FacturasRecurrentesView({ data, summaryData, summaryLoading, sum
           notificationAction={salesAlert && <PurchaseAlertsButton alert={salesAlert} sectionLabel="ventas" storageNamespace="erp-sales-alerts" onItemSelect={setHighlightedAlertId} showLabel buttonLabel="Novedades" />}
           preferenceKey="sales.recurring-invoices"
           columnOptions={columns.map((column) => ({ key: String(column.key), label: column.header }))}
-          filterActive={statusFilter !== 'ALL' || Boolean(dateFrom || dateTo) || layoutMode !== 'table'}
-          filters={<>
-            <label className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estado</span>
-              <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
-                <SelectTrigger aria-label="Filtrar facturas recurrentes por estado" className="h-10 w-full rounded-xl border-border/50 bg-background/50 px-3 text-xs font-bold uppercase tracking-widest"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="ALL">Todas</SelectItem><SelectItem value="ACTIVE">Activas</SelectItem></SelectContent>
-              </Select>
-            </label>
-            <div className="min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-2">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Fecha de creación</span>
+          inlineFilters={<>
+            <div className="min-w-0 max-md:w-full [&_button]:!h-10 [&_button]:!rounded-none">
               <SalesDateRangeFilter dateFrom={dateFrom} dateTo={dateTo} onChange={onDateRangeChange || (() => undefined)} />
             </div>
-            <label className="min-w-0 space-y-1.5">
-              <span className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">Vista</span>
-              <ViewLayoutSelect preferenceKey="sales.recurring-invoices" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de facturas recurrentes" className="w-full" />
-            </label>
+            <ViewLayoutSelect preferenceKey="sales.recurring-invoices" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de facturas recurrentes" className="!h-10 !rounded-none" />
           </>}
           createAction={canPerform('SALES_RECURRING', 'create') && (
               <Button onClick={startNew} data-toolbar-role="primary" className="bg-primary hover:bg-primary/90 text-primary-foreground font-black uppercase text-[10px] tracking-widest px-4 h-10 rounded-xl gap-2 shadow-xl shadow-primary/20 border border-primary/20">

@@ -221,7 +221,7 @@ export function DataTableViewport({
       )}
       {splitTable && (
         <div
-          className="data-table-viewport__sticky-header sticky z-20 min-w-0 overflow-hidden border-b border-border/50 bg-card [&_[data-slot='table-container']]:!min-h-0 [&_[data-slot='table-container']]:!max-h-none [&_[data-slot='table-container']]:!overflow-y-visible"
+          className="data-table-viewport__sticky-header sticky z-20 min-w-0 shrink-0 overflow-hidden border-b border-border/50 bg-card [&_[data-slot='table-container']]:!min-h-0 [&_[data-slot='table-container']]:!max-h-none [&_[data-slot='table-container']]:!overflow-y-visible"
           style={{ top: 'var(--table-sticky-top, 0px)', backgroundColor: 'var(--card)', backgroundClip: 'padding-box' }}
           data-sticky-table-header="true"
         >

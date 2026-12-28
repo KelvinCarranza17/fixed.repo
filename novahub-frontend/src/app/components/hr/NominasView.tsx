@@ -3,9 +3,9 @@ import React from 'react';
 import { EMPLOYEE_STATUS_SUFFIX, sortEmployees } from './employeeOrder';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DollarSign, Calculator, CheckCircle, Building2, ChevronDown, ChevronUp, Trash2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Wallet, Receipt, Send, Pencil, CalendarDays, Settings2, RotateCcw, Landmark, CircleDollarSign, Plus, Check, LayoutList, Rows3, MoreHorizontal, Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { DollarSign, Calculator, CheckCircle, Eye, MailCheck, Building2, ChevronDown, ChevronUp, Trash2, ClipboardCheck, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Wallet, Receipt, Send, Pencil, CalendarDays, Settings2, RotateCcw, Landmark, CircleDollarSign, Plus, Check, LayoutList, Rows3, MoreHorizontal, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import { Button } from '../ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -133,7 +133,9 @@ const payrollGroupingPeriod = (value: string, grouping: 'WEEKLY' | 'BIWEEKLY' | 
 const toLocalDateInput = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const payrollCivilDateKey = (value: string | number | Date | null | undefined) => {
   if (!value) return '';
-  const datePart = typeof value === 'string' ? value.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] : undefined;
+  // Solo una fecha sin hora se toma tal cual. Con hora, se usa el día local, el mismo que muestra la tabla:
+  // un cierre «2026-12-01T05:59Z» es el 30/11 en Nicaragua y antes contaba como diciembre.
+  const datePart = typeof value === 'string' ? value.match(/^(\d{4}-\d{2}-\d{2})$/)?.[1] : undefined;
   if (datePart) return datePart;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? '' : toLocalDateInput(date);
@@ -467,6 +469,8 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
 
   const processCandidates = (processPeriodCandidatesQuery.data?.employees || []) as Array<{ id: string; firstName: string; lastName: string; employeeNumber?: string; payFrequency: string; pendingPeriodCount: number }>;
   const processCandidateIds = new Set(processCandidates.map((employee) => employee.id));
+  // La lista de empleados no trae la cuenta bancaria; las nóminas sí, con los datos actuales del empleado.
+  const processAccountNumbers = new Map<string, string>(payrolls.filter((payroll: any) => payroll.employee && 'primaryPaymentAccount' in payroll.employee).map((payroll: any) => [payroll.employeeId, payroll.employee.primaryPaymentAccount?.accountNumber || '']));
   const selectedProcessEmployeeIds = processEmployeeIds.filter((id) => processCandidateIds.has(id));
   const filteredProcessCandidates = processCandidates.filter((employee) => {
     const text = `${employee.firstName || ''} ${employee.lastName || ''} ${employee.employeeNumber || ''}`.toLocaleLowerCase();
@@ -838,6 +842,17 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
   }).length;
   const pendingToRequestCount = summaryPayrolls.filter((p: any) => payrollEffectiveStatus(p) === 'PENDING').length;
   const payrollMetrics = obligationSummary?.metrics || {};
+  // Con un mes o un rango elegido, «Nóminas pendientes» y «Neto por pagar» salen de las nóminas filtradas,
+  // con la misma regla del resumen del servidor. Aportes y comisiones solo existen como total general.
+  const dateFilterActive = viewMode !== 'calendar' && (periodFilterMode === 'month'
+    || (periodFilterMode === 'range' && Boolean(customDateRange.from || customDateRange.to)));
+  const pendingInDateFilter = summaryPayrolls.filter((p: any) => !p.isHistorical && ['REVIEW', 'PENDING'].includes(String(p.status || '').toUpperCase()));
+  const dateFilterMetrics: Record<string, number> = {
+    pendingPayrolls: pendingInDateFilter.length,
+    netPayable: pendingInDateFilter
+      .filter((p: any) => String(p.paymentStatus || '').toUpperCase() !== 'PAID')
+      .reduce((sum: number, p: any) => sum + Number(p.netPayBase ?? p.netPay ?? 0), 0),
+  };
   const openKpiSettings = () => {
     setKpiDraftKeys([...savedKpiKeys]);
     setKpiSettingsOpen(true);
@@ -926,9 +941,12 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-4">
         {displayedKpiOptions.map((option) => {
           const Icon = option.icon;
-          const metricValue = option.key === 'pendingPayrolls'
-            ? Number(payrollMetrics.pendingPayrolls ?? pendingPayrollsCount)
-            : Number(payrollMetrics[option.key] || 0);
+          const followsDateFilter = dateFilterActive && option.key in dateFilterMetrics;
+          const metricValue = followsDateFilter
+            ? dateFilterMetrics[option.key]
+            : option.key === 'pendingPayrolls'
+              ? Number(payrollMetrics.pendingPayrolls ?? pendingPayrollsCount)
+              : Number(payrollMetrics[option.key] || 0);
           return (
             <StatCard
               key={option.key}
@@ -936,7 +954,7 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
               value={option.format === 'count' ? metricValue.toLocaleString('es-NI') : formatExplicitAmount(metricValue, obligationSummary?.baseCurrency || baseCurrency)}
               icon={Icon}
               tone={option.key === 'pendingPayrolls' ? 'amber' : option.key === 'commissions' ? 'blue' : 'primary'}
-              sub={option.format === 'money' ? `Moneda base: ${obligationSummary?.baseCurrency || baseCurrency}` : 'Por revisar o por pagar'}
+              sub={followsDateFilter ? 'Del período seleccionado' : dateFilterActive ? 'Total general (sin filtrar)' : option.format === 'money' ? `Moneda base: ${obligationSummary?.baseCurrency || baseCurrency}` : 'Por revisar o por pagar'}
               onClick={() => setActiveKpiKey(option.key)}
             />
           );
@@ -1040,33 +1058,35 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
           )}
           {(canPerform('HR_PAYROLL', 'view') || canPerform('HR_PAYROLL', 'process') || canPerform('HR_PAYROLL', 'edit') || canPerform('HR_PAYROLL', 'export')) && (
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="shrink-0"><MoreHorizontal className="mr-2 size-4" />Más acciones</Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="w-44 shrink-0"><MoreHorizontal className="mr-2 size-4" />Más acciones</Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-[min(80vh,34rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-1.5">
                 {canPerform('HR_PAYROLL', 'view') && <DropdownMenuItem onSelect={openKpiSettings}><Settings2 className="mr-2 size-4" />Configurar indicadores</DropdownMenuItem>}
-                {canPerform('HR_PAYROLL', 'export') && <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><Download className="mr-2 size-4 text-primary" />Exportar</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="max-h-[min(80vh,34rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-1.5">
-                    <DropdownMenuLabel className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">PDF · tamaño de página</DropdownMenuLabel>
-                    {PDF_DOWNLOAD_OPTIONS.filter((option) => option.group === 'standard').map((option) => <DropdownMenuItem key={option.value} onSelect={() => { beginPdfBrowserPreview(`Reporte PDF · ${option.name}`); void handleExportPDF(option.value); }} className="gap-2">
-                      <FileText className="size-4 text-primary" /><span className="min-w-0 flex-1">{option.name}</span><span className="shrink-0 text-xs text-muted-foreground">{option.dimensions}</span>
-                    </DropdownMenuItem>)}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">Rollo / Voucher</DropdownMenuLabel>
-                    {PDF_DOWNLOAD_OPTIONS.filter((option) => option.group === 'roll').map((option) => <DropdownMenuItem key={option.value} onSelect={() => { beginPdfBrowserPreview(`Reporte PDF · ${option.name}`); void handleExportPDF(option.value); }} className="gap-2">
-                      <FileText className="size-4 text-primary" /><span className="min-w-0 flex-1">{option.name}</span><span className="shrink-0 text-xs text-muted-foreground">{option.dimensions}</span>
-                    </DropdownMenuItem>)}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => void handleExportExcel()} className="gap-2"><FileSpreadsheet className="size-4 text-primary" />Exportar Excel</DropdownMenuItem>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>}
                 {(canPerform('HR_PAYROLL', 'process') || canPerform('HR_PAYROLL', 'edit')) && <DropdownMenuSeparator />}
                 {canPerform('HR_PAYROLL', 'process') && <DropdownMenuItem onSelect={() => setHistoricalOpen(true)}><History className="mr-2 size-4" />Cargar nóminas pagadas</DropdownMenuItem>}
                 {canPerform('HR_PAYROLL', 'edit') && <DropdownMenuItem onSelect={() => setOpeningBalanceOpen(true)}><Plus className="mr-2 size-4" />Saldos anteriores</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {canPerform('HR_PAYROLL', 'export') && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="w-44 shrink-0"><Download className="mr-2 size-4" />Exportar</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-[min(80vh,34rem)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-1.5">
+            <DropdownMenuLabel className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">PDF · tamaño de página</DropdownMenuLabel>
+            {PDF_DOWNLOAD_OPTIONS.filter((option) => option.group === 'standard').map((option) => <DropdownMenuItem key={option.value} onSelect={() => { beginPdfBrowserPreview(`Reporte PDF · ${option.name}`); void handleExportPDF(option.value); }} className="gap-2">
+              <FileText className="size-4 text-primary" /><span className="min-w-0 flex-1">{option.name}</span><span className="shrink-0 text-xs text-muted-foreground">{option.dimensions}</span>
+            </DropdownMenuItem>)}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="px-2 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">Rollo / Voucher</DropdownMenuLabel>
+            {PDF_DOWNLOAD_OPTIONS.filter((option) => option.group === 'roll').map((option) => <DropdownMenuItem key={option.value} onSelect={() => { beginPdfBrowserPreview(`Reporte PDF · ${option.name}`); void handleExportPDF(option.value); }} className="gap-2">
+              <FileText className="size-4 text-primary" /><span className="min-w-0 flex-1">{option.name}</span><span className="shrink-0 text-xs text-muted-foreground">{option.dimensions}</span>
+            </DropdownMenuItem>)}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void handleExportExcel()} className="gap-2"><FileSpreadsheet className="size-4 text-primary" />Exportar Excel</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {canPerform('HR_PAYROLL', 'process') && (
-            <Button size="sm" onClick={handleOpenProcessPayroll} data-toolbar-role="primary" className="bg-primary hover:bg-primary/90 !text-primary-foreground" data-tour="nominas-process">
+            <Button size="sm" onClick={handleOpenProcessPayroll} data-toolbar-role="primary" className="w-44 bg-primary hover:bg-primary/90 !text-primary-foreground" data-tour="nominas-process">
               <Calculator className="size-4 mr-2" />
               Generar nóminas
             </Button>
@@ -1089,18 +1109,19 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
 
       {/* Payroll Table */}
       <div data-tour="hr-payroll-data" className={`${viewMode === 'table' ? '' : 'hidden'} flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border`}>
-        <div className="overflow-x-auto hidden md:block">
+        {/* Sin filas, el cuadro no conserva la altura mínima de las tablas. */}
+        <div className="overflow-x-auto hidden md:block" data-table-content-sized={colFilteredPayrolls.length === 0 ? 'true' : undefined}>
           <Table bare responsiveCards={false} copyableCells={false} className="w-full min-w-[1100px]">
             <thead className="bg-muted/50">
               <tr>
                 {canPerform('HR_PAYROLL', 'delete') && <th className="w-12 px-3 py-3 text-center"><Checkbox checked={allEligiblePayrollsSelected ? true : someEligiblePayrollsSelected ? 'indeterminate' : false} disabled={eligiblePayrollIds.length === 0 || deleteLoading} aria-label="Seleccionar todas las nóminas elegibles" onCheckedChange={toggleAllEligiblePayrolls} /></th>}
                 <th className="px-4 py-3 text-left text-xs font-semibold"><span className="inline-flex items-center gap-1">Empleado<ColumnFilterMenu label="Empleado" options={employeeNameOptions} selected={colFilters.state.employee?.values || []} onSelect={(values) => colFilters.setValues('employee', values)} sort={colFilters.state.employee?.sort || null} onSort={(sort) => colFilters.setSort('employee', sort)} /></span></th>
-                <th className="px-4 py-3 text-left text-xs font-semibold"><span className="inline-flex items-center gap-1">Período<ColumnFilterMenu label="Período" sort={colFilters.state.periodStart?.sort || null} onSort={(sort) => colFilters.setSort('periodStart', sort)} sortOptions={[{ value: 'desc', label: 'Más recientes' }, { value: 'asc', label: 'Más antiguos' }]} /></span></th>
-                <th className="px-4 py-3 text-left text-xs font-semibold">Periodicidad</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold"><span className="inline-flex items-center gap-1 justify-end">Salario Bruto<ColumnFilterMenu label="Salario Bruto" sort={colFilters.state.gross?.sort || null} onSort={(sort) => colFilters.setSort('gross', sort)} /></span></th>
-                <th className="px-4 py-3 text-right text-xs font-semibold"><span className="inline-flex items-center gap-1 justify-end">Neto a Pagar<ColumnFilterMenu label="Neto a Pagar" sort={colFilters.state.net?.sort || null} onSort={(sort) => colFilters.setSort('net', sort)} /></span></th>
-                <th className="px-4 py-3 text-right text-xs font-semibold"><span className="inline-flex items-center gap-1 justify-end">Costo Total Empresa<ColumnFilterMenu label="Costo Total Empresa" sort={colFilters.state.cost?.sort || null} onSort={(sort) => colFilters.setSort('cost', sort)} /></span></th>
-                <th className="px-4 py-3 text-left text-xs font-semibold"><span className="inline-flex items-center gap-1">Estado<ColumnFilterMenu label="Estado" options={statusOptionsForFilter} selected={colFilters.state.status?.values || []} onSelect={(values) => colFilters.setValues('status', values)} sort={colFilters.state.status?.sort || null} onSort={(sort) => colFilters.setSort('status', sort)} /></span></th>
+                <th className="px-3 py-3 text-center text-xs font-semibold"><span className="inline-flex items-center justify-center gap-1 pl-5">Período<ColumnFilterMenu label="Período" sort={colFilters.state.periodStart?.sort || null} onSort={(sort) => colFilters.setSort('periodStart', sort)} sortOptions={[{ value: 'desc', label: 'Más recientes' }, { value: 'asc', label: 'Más antiguos' }]} /></span></th>
+                <th className="px-3 py-3 text-center text-xs font-semibold">Periodicidad</th>
+                <th className="px-3 py-3 text-center text-xs font-semibold"><span className="inline-flex items-center justify-center gap-1 pl-5">Salario Bruto<ColumnFilterMenu label="Salario Bruto" sort={colFilters.state.gross?.sort || null} onSort={(sort) => colFilters.setSort('gross', sort)} /></span></th>
+                <th className="px-3 py-3 text-center text-xs font-semibold"><span className="inline-flex items-center justify-center gap-1 pl-5">Neto a Pagar<ColumnFilterMenu label="Neto a Pagar" sort={colFilters.state.net?.sort || null} onSort={(sort) => colFilters.setSort('net', sort)} /></span></th>
+                <th className="px-3 py-3 text-center text-xs font-semibold"><span className="inline-flex items-center justify-center gap-1 pl-5">Costo Total Empresa<ColumnFilterMenu label="Costo Total Empresa" sort={colFilters.state.cost?.sort || null} onSort={(sort) => colFilters.setSort('cost', sort)} /></span></th>
+                <th className="px-3 py-3 text-center text-xs font-semibold"><span className="inline-flex items-center justify-center gap-1 pl-5">Estado<ColumnFilterMenu label="Estado" options={statusOptionsForFilter} selected={colFilters.state.status?.values || []} onSelect={(values) => colFilters.setValues('status', values)} sort={colFilters.state.status?.sort || null} onSort={(sort) => colFilters.setSort('status', sort)} /></span></th>
                 <th className="px-4 py-3 text-right text-xs font-semibold">Acciones</th>
               </tr>
             </thead>
@@ -1118,9 +1139,9 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                           {payroll.employee?.firstName?.[0]}{payroll.employee?.lastName?.[0]}
                         </div>
                         <div>
-                          <button type="button" onClick={(event) => { event.stopPropagation(); setPayrollDetail(payroll); }} className="break-words text-left text-sm font-medium text-primary underline-offset-2 hover:underline">
+                          <p className="break-words text-sm font-medium">
                             {payroll.employee?.firstName} {payroll.employee?.lastName}
-                          </button>
+                          </p>
                           <p className="text-xs text-muted-foreground">
                             {payroll.employee?.employeeNumber}
                           </p>
@@ -1128,24 +1149,24 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm">
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-sm">
                       {formatDateEs(payroll.periodStart)} - {formatDateEs(payroll.periodEnd)}
                     </td>
-                    <td className="px-4 py-3 text-sm">
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-sm">
                       <span className="inline-flex rounded-lg border border-primary/20 bg-primary/10 px-2 py-1 text-[10px] font-black uppercase tracking-wide text-primary">
                         {payrollFrequencyLabel(payroll.frequency || payroll.employee?.payFrequency)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right text-sm font-semibold">
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-sm tabular-nums font-semibold">
                       {payrollDisplay(payroll, 'grossPay', 'grossPayBase')}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm font-bold text-primary">
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-sm tabular-nums font-bold text-primary">
                       {payrollDisplay(payroll, 'netPay', 'netPayBase')}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm font-bold text-warning dark:text-warning">
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-sm tabular-nums font-bold text-warning dark:text-warning">
                       {payrollDisplay(payroll, 'costoTotalEmpresa', 'costoTotalEmpresaBase')}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 text-center">
                       <span className={`text-xs px-2 py-1 rounded-lg font-bold ${
                         effectiveStatus === 'PAID' ? 'bg-success/10 text-success dark:bg-success/30 dark:text-success' :
                         effectiveStatus === 'PARTIAL' ? 'bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-500' :
@@ -1160,12 +1181,12 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                       {payroll.isHistorical && <p className="mt-1 text-[10px] text-muted-foreground">Histórica{payroll.paymentReference ? ` · ${payroll.paymentReference}` : ''}</p>}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+                      <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1">
                         {effectiveStatus !== 'PAID' && (
                           <>
                             {effectiveStatus === 'REVIEW' && canPerform('HR_PAYROLL', 'process') && (
-                              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openPayrollReview(payroll); }} className="h-7 px-3 text-xs font-semibold text-primary hover:bg-primary/10">
-                                <Check className="mr-1 size-3.5" /> Revisar
+                              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); openPayrollReview(payroll); }} className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10" title="Revisar" aria-label={`Revisar nómina de ${payrollEmployeeName(payroll)}`}>
+                                <ClipboardCheck className="size-3.5" />
                               </Button>
                             )}
                             {effectiveStatus === 'PENDING' && canPerform('HR_PAYROLL', 'requestPayment') && (
@@ -1173,48 +1194,53 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                                 size="sm"
                                 variant="ghost"
                                 onClick={(e) => { e.stopPropagation(); handleRequestPayment(payroll.id); }}
-                                className="h-7 px-3 text-xs text-primary hover:text-primary hover:bg-primary/10 font-semibold"
+                                className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10"
+                              title="Solicitar pago"
+                              aria-label={`Solicitar pago de ${payrollEmployeeName(payroll)}`}
                               >
-                                <Send className="size-3.5 mr-1" />
-                                Solicitar pago
+                                <Send className="size-3.5" />
                               </Button>
                             )}
-                            {effectiveStatus === 'REQUESTED' && <span className="px-2 text-[10px] font-black uppercase text-warning">Solicitud enviada</span>}
                             {effectiveStatus === 'PENDING' && !payroll.hasPaymentRequest && canPerform('HR_PAYROLL', 'edit') && (
-                              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void handleReopenPayroll(payroll); }} className="h-7 px-2 text-xs font-semibold text-muted-foreground" title="Volver a Por revisar" aria-label="Volver a Por revisar">
+                              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); void handleReopenPayroll(payroll); }} className="h-7 w-7 p-0 text-muted-foreground" title="Volver a Por revisar" aria-label="Volver a Por revisar">
                                 <RotateCcw className="size-3.5" />
                               </Button>
                             )}
                             {effectiveStatus === 'APPROVED' && <span className="px-2 text-[10px] font-black uppercase text-info">Aprobada en Contabilidad</span>}
                             {effectiveStatus === 'PARTIAL' && <span className="px-2 text-[10px] font-black uppercase text-orange-600">Pago parcial · saldo en Contabilidad</span>}
-                            {canPerform('HR_PAYROLL', 'edit') && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={(e) => { e.stopPropagation(); handleOpenEditPayroll(payroll); }}
-                                className="h-7 px-3 text-xs text-primary hover:text-primary hover:bg-primary/10 font-semibold"
-                                title="Editar nómina"
-                              >
-                                <Pencil className="size-3.5 mr-1" />
-                                Editar
-                              </Button>
-                            )}
-                            {effectiveStatus !== 'PARTIAL' && !payroll.hasPaymentRequest && !payroll.isHistorical && canPerform('HR_PAYROLL', 'delete') && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={(e) => { e.stopPropagation(); setPendingDeleteId(payroll.id); }}
-                                className="h-7 px-3 text-xs text-destructive hover:text-destructive-foreground hover:bg-destructive/10 font-semibold"
-                              >
-                                <Trash2 className="size-3.5 mr-1" />
-                                Eliminar
-                              </Button>
-                            )}
                           </>
                         )}
-                        <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setExpandedRow(expandedRow === payroll.id ? null : payroll.id); }}>
-                          {expandedRow === payroll.id ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-                        </Button>
+                        {/* Editar, ver detalle y desglose van juntos en la misma línea. */}
+                        <span className="inline-flex shrink-0 items-center gap-1">
+                          {effectiveStatus === 'REQUESTED' && (
+                            <span role="img" title="Solicitud enviada" aria-label="Solicitud enviada" className="inline-flex size-7 items-center justify-center rounded-md bg-warning/10 text-warning">
+                              <MailCheck className="size-3.5" />
+                            </span>
+                          )}
+                          {effectiveStatus !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && (
+                            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleOpenEditPayroll(payroll); }} className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10" title="Editar nómina" aria-label={`Editar nómina de ${payrollEmployeeName(payroll)}`}>
+                              <Pencil className="size-3.5" />
+                            </Button>
+                          )}
+                          {effectiveStatus !== 'PAID' && effectiveStatus !== 'PARTIAL' && !payroll.hasPaymentRequest && !payroll.isHistorical && canPerform('HR_PAYROLL', 'delete') && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => { e.stopPropagation(); setPendingDeleteId(payroll.id); }}
+                              className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              title="Eliminar"
+                              aria-label={`Eliminar nómina de ${payrollEmployeeName(payroll)}`}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setPayrollDetail(payroll); }} className="h-7 w-7 p-0 text-primary hover:text-primary hover:bg-primary/10" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`}>
+                            <Eye className="size-3.5" />
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setExpandedRow(expandedRow === payroll.id ? null : payroll.id); }}>
+                            {expandedRow === payroll.id ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+                          </Button>
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -1267,8 +1293,15 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
           </Table>
         </div>
 
+        {colFilteredPayrolls.length === 0 && (
+          <div className="border-t px-4 py-10 text-center">
+            <DollarSign className="size-10 mx-auto text-muted-foreground mb-3" />
+            <p className="text-sm text-muted-foreground">No se encontraron registros de nómina</p>
+          </div>
+        )}
+
         {/* Mobile View */}
-        <div className="block md:hidden space-y-4 p-4 bg-muted/10">
+        <div className={`${colFilteredPayrolls.length === 0 ? 'hidden' : 'block'} md:hidden space-y-4 p-4 bg-muted/10`}>
           {paginatedPayrolls.map((payroll: any) => {
             const effectiveStatus = payrollEffectiveStatus(payroll);
             const employeePaymentAccount = payroll.employee?.primaryPaymentAccount;
@@ -1281,7 +1314,7 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                       {payroll.employee?.firstName?.[0]}{payroll.employee?.lastName?.[0]}
                     </div>
                     <div className="min-w-0">
-                      <button type="button" onClick={() => setPayrollDetail(payroll)} className="break-words text-left text-sm font-bold tracking-tight text-primary underline-offset-2 hover:underline">{payroll.employee?.firstName} {payroll.employee?.lastName}</button>
+                      <p className="break-words text-sm font-bold tracking-tight">{payroll.employee?.firstName} {payroll.employee?.lastName}</p>
                       <p className="text-[10px] text-muted-foreground uppercase">{payroll.employee?.employeeNumber}</p>
                       <p className="mt-0.5 max-w-full break-words text-[10px] text-muted-foreground">{employeePaymentMethodLabel(payroll.employee?.preferredPaymentMethod)}{employeePaymentAccount ? ` · ${employeePaymentAccount.bankName} · ${employeePaymentAccount.accountNumber} · ${employeePaymentAccount.currency}` : payroll.employee?.preferredPaymentMethod === 'TRANSFER' ? ' · Falta cuenta destino' : ''}</p>
                     </div>
@@ -1325,6 +1358,9 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                 <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border/50 pt-3">
                   <Button size="sm" variant="outline" className="min-w-[calc(50%-0.25rem)] flex-1 rounded-xl text-[11px] h-8" onClick={() => setExpandedRow(expandedRow === payroll.id ? null : payroll.id)}>
                     {expandedRow === payroll.id ? <><ChevronUp className="size-3 mr-1"/>Desglose</> : <><ChevronDown className="size-3 mr-1"/>Desglose</>}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setPayrollDetail(payroll)} className="h-8 rounded-xl border-primary/30 px-3 text-primary hover:bg-primary/10" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`}>
+                    <Eye className="size-3.5" />
                   </Button>
                   {effectiveStatus !== 'PAID' && (
                     <>
@@ -1432,10 +1468,11 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
                       <span className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-primary"><Receipt className="size-3.5" />Ver detalle del pago</span>
                     </button>
                     <div className="mt-3 flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border/50 pt-3">
-                      {status === 'REVIEW' && canPerform('HR_PAYROLL', 'process') && <Button type="button" size="sm" onClick={() => openPayrollReview(payroll)}>Revisar</Button>}
-                      {status === 'PENDING' && canPerform('HR_PAYROLL', 'requestPayment') && <Button type="button" size="sm" onClick={() => handleRequestPayment(payroll.id)}>Solicitar pago</Button>}
-                      {status === 'PENDING' && !payroll.hasPaymentRequest && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" aria-label="Reabrir nómina" onClick={() => void handleReopenPayroll(payroll)}><RotateCcw className="size-3.5" /></Button>}
-                      {status !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" aria-label="Editar nómina" onClick={() => handleOpenEditPayroll(payroll)}><Pencil className="size-3.5" /></Button>}
+                      {status === 'REVIEW' && canPerform('HR_PAYROLL', 'process') && <Button type="button" size="icon" variant="outline" title="Revisar" aria-label="Revisar nómina" onClick={() => openPayrollReview(payroll)}><ClipboardCheck className="size-3.5" /></Button>}
+                      {status === 'PENDING' && canPerform('HR_PAYROLL', 'requestPayment') && <Button type="button" size="icon" variant="outline" title="Solicitar pago" aria-label="Solicitar pago" onClick={() => handleRequestPayment(payroll.id)}><Send className="size-3.5" /></Button>}
+                      {status === 'PENDING' && !payroll.hasPaymentRequest && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" title="Volver a Por revisar" aria-label="Reabrir nómina" onClick={() => void handleReopenPayroll(payroll)}><RotateCcw className="size-3.5" /></Button>}
+                      {status !== 'PAID' && canPerform('HR_PAYROLL', 'edit') && <Button type="button" size="icon" variant="outline" title="Editar nómina" aria-label="Editar nómina" onClick={() => handleOpenEditPayroll(payroll)}><Pencil className="size-3.5" /></Button>}
+                      <Button type="button" size="icon" variant="outline" title="Ver detalle de pago" aria-label={`Ver detalle de pago de ${payrollEmployeeName(payroll)}`} onClick={() => setPayrollDetail(payroll)}><Eye className="size-3.5" /></Button>
                       {isBulkDeleteEligible(payroll) && canPerform('HR_PAYROLL', 'delete') && <Button type="button" size="icon" variant="outline" aria-label="Eliminar nómina" onClick={() => setPendingDeleteId(payroll.id)}><Trash2 className="size-3.5" /></Button>}
                     </div>
                   </article>;
@@ -1561,7 +1598,7 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
         </div>
       )}
 
-      {filteredPayrolls.length === 0 && (
+      {viewMode !== 'table' && filteredPayrolls.length === 0 && (
         <div className="text-center py-12">
           <DollarSign className="size-12 mx-auto text-muted-foreground mb-4" />
           <p className="text-muted-foreground">No se encontraron registros de nómina</p>
@@ -1724,11 +1761,18 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-bold">Empleados seleccionados ({selectedProcessEmployeeIds.length})</p><Button type="button" size="sm" variant="outline" disabled={processCandidates.length === 0 || processLoading || processPeriodCandidatesQuery.isLoading} onClick={() => setProcessEmployeeIds(processCandidates.map((employee) => employee.id))}>Seleccionar todas las pendientes ({processCandidates.length})</Button></div>
               <Input value={processEmployeeSearch} onChange={(event) => setProcessEmployeeSearch(event.target.value)} placeholder="Buscar empleado por nombre o código" aria-label="Buscar empleados para generar nóminas" />
               <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border/50 p-2">
+                {filteredProcessCandidates.length > 0 && <div className="hidden items-center gap-2 px-2 text-xs font-semibold text-muted-foreground sm:flex">
+                  <span className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_11rem_10rem]"><span>Empleado</span><span>No. Cuenta</span><span className="text-right">Períodos</span></span>
+                </div>}
                 {processPeriodCandidatesQuery.isLoading && <p className="py-3 text-center text-xs text-muted-foreground">Buscando períodos cerrados pendientes…</p>}
                 {filteredProcessCandidates.map((employee) => <label key={employee.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50">
                   <Checkbox checked={processEmployeeIds.includes(employee.id)} disabled={processLoading} onCheckedChange={(checked) => setProcessEmployeeIds((current) => checked ? [...new Set([...current, employee.id])] : current.filter((id) => id !== employee.id))} aria-label={`Seleccionar ${employee.firstName} ${employee.lastName}`} />
-                  <span className="min-w-0 flex-1 truncate">{employee.firstName} {employee.lastName} <span className="text-xs text-muted-foreground">{employee.employeeNumber}</span></span>
-                  <span className="shrink-0 text-right text-xs text-muted-foreground">{payrollFrequencyLabel(employee.payFrequency)} · {employee.pendingPeriodCount} períodos</span>
+                  <span className="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_11rem_10rem]">
+                    <span className="min-w-0 truncate">{employee.firstName} {employee.lastName} <span className="text-xs text-muted-foreground">{employee.employeeNumber}</span></span>
+                    <span className="min-w-0 truncate text-xs tabular-nums"><span className="text-muted-foreground sm:hidden">No. Cuenta: </span>{processAccountNumbers.has(employee.id) ? processAccountNumbers.get(employee.id) || <span className="text-muted-foreground">No registrado</span> : <span className="text-muted-foreground" title="Aún no tiene nóminas: revisa la cuenta en su ficha">—</span>}</span>
+                  <span className="text-xs sm:text-right text-muted-foreground">{payrollFrequencyLabel(employee.payFrequency)} · {employee.pendingPeriodCount} períodos</span>
+                  </span>
                 </label>)}
                 {!processPeriodCandidatesQuery.isLoading && filteredProcessCandidates.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">No hay períodos disponibles para este rango y búsqueda.</p>}
               </div>

@@ -47,6 +47,8 @@ interface Column {
 }
 
 interface FinanceTableViewProps {
+  /** La tabla mide lo que sus filas, sin el alto mínimo de las tablas de módulo. */
+  fitContent?: boolean;
   data: any[];
   columns: Column[];
   globalDateRange?: { start: string; end: string };
@@ -118,6 +120,7 @@ export function FinanceTableView({
   onClearTargetItem,
   detailsRenderer,
   auditEntity,
+  fitContent = false,
 }: FinanceTableViewProps) {
   const { displayCurrency, displayMode, displayCurrencyLabel, convertDisplayAmount, formatConvertedAmount } = useCurrency();
   const sym = displayCurrency === 'USD' ? '$' : 'C$';
@@ -589,7 +592,7 @@ export function FinanceTableView({
           </Badge>
         );
       }
-      return <Badge variant="secondary" className="font-semibold uppercase text-[10px]">{label}</Badge>;
+      return <Badge variant="secondary" className="font-semibold uppercase text-[10px]">{String(label).replace(/_/g, ' ')}</Badge>;
     }
     if (col.type === 'source') {
       const isManual = ['Manual', 'manual', '', null, undefined].includes(value);
@@ -763,12 +766,12 @@ export function FinanceTableView({
 
       <div className="rounded-xl border border-border/50 bg-card overflow-hidden shadow-sm">
         {/* Desktop Table View */}
-        <div className="hidden md:block overflow-x-auto">
-          <Table>
+        <div className={cn("hidden md:block overflow-x-auto", fitContent && "max-h-[28rem] overflow-y-auto [scrollbar-width:thin] [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted")} data-table-content-sized={fitContent ? 'true' : undefined}>
+          <Table bare={fitContent} className={fitContent ? 'min-w-[1500px]' : undefined}>
             <TableHeader className="bg-muted/50">
               <TableRow className="hover:bg-transparent border-border/50">
                 <TableHead className="w-[40px]"></TableHead>
-                {columns.map(col => <TableHead key={col.key} className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{col.label}</TableHead>)}
+                {columns.map(col => <TableHead key={col.key} className={cn("text-[11px] font-bold uppercase tracking-wider text-muted-foreground", fitContent && col.key === 'description' && "md:!w-[24rem] md:!min-w-[24rem] md:!max-w-none")}>{col.label}</TableHead>)}
                 <TableHead className="w-[80px] text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
@@ -785,7 +788,7 @@ export function FinanceTableView({
                     : <CheckCircle2 className="size-4 text-green-500/50" />}
                   </TableCell>
                   {columns.map(col => (
-                    <TableCell key={col.key} className="p-1.5">
+                    <TableCell key={col.key} className={cn("p-1.5", fitContent && col.key === 'description' && "md:!w-[24rem] md:!min-w-[24rem] md:!max-w-none")}>
                       <div className={cn("px-1 py-1 text-sm rounded", col.type === 'currency' ? "font-bold" : "font-medium")}>
                         {renderCellContent(item, col)}
                       </div>
