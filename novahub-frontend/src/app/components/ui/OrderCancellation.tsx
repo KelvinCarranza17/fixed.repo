@@ -76,7 +76,8 @@ export function RequestOrderCancellationButton({ documentType, documentId, docum
     retry: false,
   });
   if (!canPerform(MODULE[documentType], REQUEST_ACTION[documentType])) return null;
-  const pending = data?.some((row) => row.documentId === documentId && (row.status === 'PENDING' || row.status === 'AWAITING_REPLACEMENT'));
+  // Un pago a varias facturas son varios cobros con el mismo número: la solicitud de uno cubre a todos.
+  const pending = data?.some((row) => (row.documentId === documentId || (documentType === 'PAYMENT_RECEIVED' && row.documentNumber === documentNumber)) && (row.status === 'PENDING' || row.status === 'AWAITING_REPLACEMENT'));
   const affected = context.data?.documents || [];
 
   return <>
