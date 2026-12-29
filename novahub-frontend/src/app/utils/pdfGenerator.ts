@@ -1052,7 +1052,7 @@ function getSalesPdfAdditionalCharges(transaction: any): Array<{ label: string; 
 }
 
 async function generateHtmlTemplatePdf({ savedDesign, estimate, tenantName, formatAmount, tenantLogo, documentType, format = 'configured', save }: { savedDesign: any; estimate: any; tenantName: string; formatAmount: (amount: number, currency: string, rate: number) => string; tenantLogo?: string; documentType: string; format?: PdfDownloadFormat; save: boolean }): Promise<{ doc: jsPDF; blob: Blob }> {
-  const targetKey = getPdfTemplateTarget(documentType).key;
+  const targetKey = getPdfTemplateTarget(salesDesignType(documentType)).key;
   const savedSettings = savedDesign.settings || {};
   const outputSettings = format === 'configured'
     ? savedSettings
@@ -1063,7 +1063,7 @@ async function generateHtmlTemplatePdf({ savedDesign, estimate, tenantName, form
   const customerAddress = customer.address || [customer.city, customer.department, customer.country].filter(Boolean).join(', ');
   const fields = Array.isArray(savedDesign.layoutZones?.fields) ? savedDesign.layoutZones.fields : [];
   const field = (id: string, fallback: any) => fields.find((item: any) => item.id === id) || { id, x: fallback.x, y: fallback.y, width: fallback.width, height: fallback.height, enabled: true };
-  const titleMap: Record<string, string> = { estimate: 'COTIZACIÓN', order: 'ORDEN DE VENTA', invoice: 'FACTURA', recurring: 'FACTURA RECURRENTE', payment: 'PAGO RECIBIDO', return: 'NOTA DE CRÉDITO', credit: 'CRÉDITO', 'credit-note': 'NOTA DE CRÉDITO' };
+  const titleMap: Record<string, string> = { estimate: 'COTIZACIÓN', order: 'ORDEN DE VENTA', invoice: 'FACTURA', recurring: 'FACTURA RECURRENTE', payment: 'PAGO RECIBIDO', return: 'NOTA DE CRÉDITO', 'debit-note': 'NOTA DE DÉBITO', credit: 'CRÉDITO', 'credit-note': 'NOTA DE CRÉDITO' };
   const total = formatAmount(Number(estimate.total || 0), estimate.currency, estimate.exchangeRate);
   const values: Record<string, string> = {
     company: design.companyName || tenantName || 'Nuestra Empresa',
@@ -1190,7 +1190,7 @@ interface PDFGeneratorParams {
   tenantName: string;
   formatAmount: (amount: number, currency: string, rate: number) => string;
   tenantLogo?: string;
-  documentType?: 'estimate' | 'order' | 'invoice' | 'recurring' | 'payment' | 'return' | 'credit' | 'credit-note';
+  documentType?: SalesTransactionDocumentType;
   save?: boolean;
   designOverride?: any;
   format?: PdfDownloadFormat;
@@ -1201,7 +1201,7 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
   const renderFormat: PdfDownloadFormat = downloadFormat === 'novahub-format' ? 'configured' : downloadFormat;
   if (documentType === 'return') estimate = withCreditNotePdfDetail(estimate, formatAmount);
   if (save) ensurePdfBrowserPreview(SALES_TRANSACTION_TITLES[documentType]);
-  const savedDesign = designOverride || await getPdfDesign(documentType);
+  const savedDesign = designOverride || await getPdfDesign(salesDesignType(documentType));
   // Las vistas antiguas todavía pueden pasar el logo del tema global. Cuando
   // no lo hacen, el branding de sesión representa la sucursal activa y debe
   // ganar al fallback genérico de NovaHub.
@@ -1215,7 +1215,7 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
   }
   if (savedDesign?.layoutZones?.definition) {
     const design = savedDesign.settings || {};
-    const targetKey = getPdfTemplateTarget(documentType).key;
+    const targetKey = getPdfTemplateTarget(salesDesignType(documentType)).key;
     const configuredItems = Array.isArray(estimate.items) ? estimate.items : Array.isArray(estimate.lines) ? estimate.lines : [];
     const extraCharges = getSalesAdditionalCharges(estimate)
       .filter((charge) => Number(charge.amount || 0) > 0)
@@ -1247,7 +1247,7 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
         footerText: design.footerText,
         logo: templateLogoFromSettings(design) || resolvedTenantLogo,
       },
-      document: { title: ({ estimate: 'COTIZACIÓN', order: 'ORDEN DE VENTA', invoice: 'FACTURA', recurring: 'FACTURA RECURRENTE', payment: 'PAGO RECIBIDO', return: 'NOTA DE CRÉDITO', credit: 'CRÉDITO', 'credit-note': 'NOTA DE CRÉDITO' } as Record<string, string>)[documentType] || documentType.toUpperCase(), number: estimate.number || 'N/A', date: estimate.date ? formatDateOnly(estimate.date) : 'N/A', status: estimate.status || '', notes: configuredNotes, extra: configuredExtra, terms: design.terms || '', legal: design.legalText || '' },
+      document: { title: ({ estimate: 'COTIZACIÓN', order: 'ORDEN DE VENTA', invoice: 'FACTURA', recurring: 'FACTURA RECURRENTE', payment: 'PAGO RECIBIDO', return: 'NOTA DE CRÉDITO', 'debit-note': 'NOTA DE DÉBITO', credit: 'CRÉDITO', 'credit-note': 'NOTA DE CRÉDITO' } as Record<string, string>)[documentType] || documentType.toUpperCase(), number: estimate.number || 'N/A', date: estimate.date ? formatDateOnly(estimate.date) : 'N/A', status: estimate.status || '', notes: configuredNotes, extra: configuredExtra, terms: design.terms || '', legal: design.legalText || '' },
       customer: { name: customerSource.name || estimate.customCustomerName || 'Cliente sin registrar', taxId: customerSource.taxId || customerSource.ruc || '', address: customerAddress || '', city: customerSource.city || '', department: customerSource.department || '', country: customerSource.country || '', phone: customerSource.phone || customerSource.telephone || customerSource.contactPhone || estimate.customCustomerPhone || '', email: customerSource.email || customerSource.contactEmail || estimate.customCustomerEmail || '', contact: customerSource.contact || customerSource.contactName || '', contactName: customerSource.contactName || '', contactEmail: customerSource.contactEmail || '', contactPhone: customerSource.contactPhone || '', fiscalRegime: customerSource.fiscalRegime || '', razonSocial: customerSource.razonSocial || '' },
       items: configuredItems.map((item: any) => ({ description: commercialItemDescription(item), quantity: item.quantity || 0, unitPrice: formatAmount(Number(item.unitPrice || 0), estimate.currency, estimate.exchangeRate), total: formatAmount(Number(item.total || 0), estimate.currency, estimate.exchangeRate) })),
       totals: {
@@ -1386,6 +1386,7 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
   else if (documentType === 'recurring') docTypeStr = 'Factura Recurrente';
   else if (documentType === 'payment') docTypeStr = 'Comprobante de Pago';
   else if (documentType === 'return') docTypeStr = 'Nota de Crédito';
+  else if (documentType === 'debit-note') docTypeStr = 'Nota de Débito';
   else if (documentType === 'credit') docTypeStr = 'Crédito';
   else if (documentType === 'credit-note') docTypeStr = 'Nota de Crédito';
   if (isCenteredHeader) {
@@ -1450,6 +1451,7 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
     else if (documentType === 'recurring') titleStr = 'FACTURA RECURRENTE';
     else if (documentType === 'payment') titleStr = 'PAGO RECIBIDO';
     else if (documentType === 'return') titleStr = 'NOTA DE CRÉDITO';
+    else if (documentType === 'debit-note') titleStr = 'NOTA DE DÉBITO';
     else if (documentType === 'credit') titleStr = 'CRÉDITO';
     else if (documentType === 'credit-note') titleStr = 'NOTA DE CRÉDITO';
     doc.text(titleStr, rightEdge, 22, { align: 'right' });
@@ -1698,7 +1700,10 @@ export const generateEstimatePDF = async ({ estimate, tenantName, formatAmount, 
   return { doc, blob };
 };
 
-type SalesTransactionDocumentType = 'estimate' | 'order' | 'invoice' | 'recurring' | 'payment' | 'return' | 'credit' | 'credit-note';
+type SalesTransactionDocumentType = 'estimate' | 'order' | 'invoice' | 'recurring' | 'payment' | 'return' | 'credit' | 'credit-note' | 'debit-note';
+
+/** La nota de débito no tiene diseño propio: usa el de la nota de crédito. */
+const salesDesignType = (documentType: string) => (documentType === 'debit-note' ? 'return' : documentType);
 
 const SALES_TRANSACTION_TITLES: Record<SalesTransactionDocumentType, string> = {
   estimate: 'COTIZACIÓN',
@@ -1707,6 +1712,7 @@ const SALES_TRANSACTION_TITLES: Record<SalesTransactionDocumentType, string> = {
   recurring: 'FACTURA RECURRENTE',
   payment: 'PAGO RECIBIDO',
   return: 'NOTA DE CRÉDITO',
+  'debit-note': 'NOTA DE DÉBITO',
   credit: 'CRÉDITO',
   'credit-note': 'NOTA DE CRÉDITO',
 };
@@ -2715,7 +2721,7 @@ export async function generateSalesTransactionPDF({
   // semántico; el antiguo formato independiente era otra fuente de
   // encabezados/tablas diferentes y dejaba fuera este patrón.
   const renderFormat: PdfDownloadFormat = format === 'novahub-format' ? 'configured' : format;
-  const target = getPdfTemplateTarget(documentType).key;
+  const target = getPdfTemplateTarget(salesDesignType(documentType)).key;
   const design = designOverride || await getPdfDesign(target);
   if (documentType === 'payment') {
     const paymentDesign = renderFormat === 'configured' ? design : withPdfDownloadFormat(design, renderFormat);

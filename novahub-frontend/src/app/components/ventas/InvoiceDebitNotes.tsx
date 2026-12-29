@@ -5,6 +5,7 @@ import { Badge } from '../ui/badge';
 import { RequestOrderCancellationButton } from '../ui/OrderCancellation';
 import { DINICO_FORMS_FEATURE, DinicoFormButton } from './dinico/DinicoFormButton';
 import { noteFormData } from './dinico/formData';
+import { DebitNotePdfButton } from './DebitNotePdfButton';
 
 /** Pestaña del detalle de factura: cada nota de débito con su estado, sus recibos y la impresión. Se cobra en Pagos Recibidos. */
 export function InvoiceDebitNotes({ invoice, notes, formatAmount, formatDate }: {
@@ -37,6 +38,7 @@ export function InvoiceDebitNotes({ invoice, notes, formatAmount, formatDate }: 
                 ? <Badge className="border-none bg-emerald-500/10 text-[10px] font-black text-emerald-700">Pagada{note.collectedAt ? ` · ${formatDate(String(note.collectedAt))}` : ''}</Badge>
                 : <Badge className="border-none bg-amber-500/10 text-[10px] font-black text-amber-700">{collected > 0 ? `Abonada ${formatAmount(collected, note.currency)} · saldo ${formatAmount(Number(note.balance ?? note.amount), note.currency)}` : 'Pendiente de pago'}</Badge>}
               <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <DebitNotePdfButton note={note} invoice={invoice} customer={customer} />
                 {printable && <DinicoFormButton kind="note" data={printData(note)} />}
                 <RequestOrderCancellationButton documentType="DEBIT_NOTE" documentId={note.id} documentNumber={note.number} />
               </div>

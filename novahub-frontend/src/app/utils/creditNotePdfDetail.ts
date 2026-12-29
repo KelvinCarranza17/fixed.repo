@@ -2,7 +2,7 @@
  * Detalle que se imprime en una nota de crédito (internamente `SalesReturn`): de qué tipo es y por qué se emitió.
  * Sin productos (pérdida, descuento o cupón) se arma una línea; con productos el tipo y el motivo van en las notas.
  */
-export function withCreditNotePdfDetail(record: any, formatAmount: (amount: number, currency?: any, rate?: number) => string): any {
+export function withCreditNotePdfDetail(record: any, formatAmount: (amount: number, currency: any, rate: any) => string): any {
   if (!record || record.creditNoteDetailed) return record;
   const items: any[] = Array.isArray(record.items) ? record.items : [];
   const adjustments: any[] = Array.isArray(record.priceAdjustments) ? record.priceAdjustments : [];

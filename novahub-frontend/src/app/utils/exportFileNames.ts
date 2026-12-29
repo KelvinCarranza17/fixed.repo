@@ -178,6 +178,7 @@ const SALES_DOCUMENT_LABELS: Record<string, string> = {
   recurring: 'factura_recurrente',
   payment: 'pago_recibido',
   return: 'nota_de_credito',
+  'debit-note': 'nota_de_debito',
   credit: 'credito',
   'credit-note': 'nota_de_credito',
 };
@@ -190,6 +191,7 @@ export function buildSalesPdfFileName(documentType: string, number?: unknown, fo
     recurring: 'Factura recurrente',
     payment: 'Pago recibido',
     return: 'Nota de crédito',
+    'debit-note': 'Nota de débito',
     credit: 'Crédito',
     'credit-note': 'Nota de crédito',
   };
