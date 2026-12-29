@@ -10,6 +10,7 @@ import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PaymentReceived } from '../../types';
 import { favorTerms } from '../../utils/favorTerminology';
+import { todayIso } from '../../utils/dateFormat';
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
@@ -78,7 +79,7 @@ export function ApplyAdvanceDialog({ payment, open, onClose, onApplied }: {
       await paymentsService.create({
         customerId: payment.customerId,
         invoiceId,
-        date: new Date().toISOString(),
+        date: todayIso(),
         amount: round2(numericAmount),
         currency: currency as any,
         exchangeRate: rate,

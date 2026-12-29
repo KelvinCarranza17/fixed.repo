@@ -225,9 +225,9 @@ export const forceSalesPortfoliosService = {
     `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/payments/${encodeURIComponent(paymentId)}/receipt`,
   ),
   receivablesSummary: () => api.get<ForceSalesPortfolioReceivablesSummary>('/force-sales/portfolios/receivables-summary'),
-  customerHistory: (customerId: string, page = 1, pageSize = 10) => api.get<PortfolioCustomerHistory>(
+  customerHistory: (customerId: string, page = 1, pageSize = 10, filters: { search?: string; from?: string; to?: string } = {}) => api.get<PortfolioCustomerHistory>(
     `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/history`,
-    { params: { page, pageSize } },
+    { params: { page, pageSize, search: filters.search || undefined, from: filters.from || undefined, to: filters.to || undefined } },
   ),
   linkPaymentToVisit: (visitId: string, paymentId: string) => api.post<{ linked: boolean; alreadyLinked: boolean }>(
     `/force-sales/visits/${encodeURIComponent(visitId)}/payments/${encodeURIComponent(paymentId)}/link`, {},
