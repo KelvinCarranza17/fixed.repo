@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Banknote, CalendarClock, Check, ChevronLeft, ChevronRight, ClipboardList, History, Link2, LoaderCircle, RefreshCw, Wallet } from 'lucide-react';
+import { AlertCircle, Banknote, CalendarClock, Check, ChevronLeft, ChevronRight, ClipboardList, History, Link2, LoaderCircle, ReceiptText, RefreshCw, Wallet } from 'lucide-react';
 import { forceSalesPortfoliosService, type PortfolioCustomerHistory, type PortfolioCustomerHistoryPayment } from '../../services/force-sales-portfolios.service';
 import { toast } from '../../services/toast';
 import { useAuth } from '../../contexts/AuthContext';
@@ -9,6 +9,11 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { paymentMethodLabel } from '../../utils/paymentMethods';
 import { formatCivilDateTime } from '../../utils/dateFormat';
 import { formatCurrencyAmount } from '../../utils/currency';
+import { useCurrency } from '../../contexts/CurrencyContext';
+import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
+import { useCollectionVoucher } from '../ventas/useCollectionVoucher';
+import { CollectionVoucherDialog } from './CollectionVoucherDialog';
+import type { VoucherLine } from '../../utils/collectionVoucher';
 
 type Props = {
   customerId: string | null;
@@ -22,7 +27,11 @@ const moneyText = (value: number | string, currency: string) => formatCurrencyAm
 const readableLabel = (value?: string | null) => value ? value.replace(/[_-]+/g, ' ').toLocaleLowerCase('es-NI').replace(/^./, (letter) => letter.toLocaleUpperCase('es-NI')) : '';
 
 export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerName, open, onOpenChange }: Props) {
-  const { canPerform } = useAuth();
+  const { canPerform, user } = useAuth();
+  const { baseCurrency, formatAmount } = useCurrency();
+  const voucher = useCollectionVoucher(true);
+  const [voucherLines, setVoucherLines] = useState<VoucherLine[] | null>(null);
+  const [openingReceiptId, setOpeningReceiptId] = useState<string | null>(null);
   const canReadPayments = canPerform('SALES_PAYMENTS', 'view');
   const canLinkPayments = canPerform('SALES_PAYMENTS', 'pay');
   const [history, setHistory] = useState<PortfolioCustomerHistory | null>(null);
@@ -88,6 +97,39 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
     setPage(1);
   };
 
+  const openReceipt = async (payment: PortfolioCustomerHistoryPayment) => {
+    if (!customerId) return;
+    setOpeningReceiptId(payment.id);
+    try {
+      if (voucher.active) {
+        const receipt = await forceSalesPortfoliosService.paymentReceipt(customerId, payment.id);
+        voucher.capture({
+          payment: { ...payment, amount: receipt.applied || Number(payment.amount) } as any,
+          customerId,
+          customerName,
+          loanId: receipt.loanId || undefined,
+          currency: receipt.currency,
+          previousBalance: receipt.previousBalance,
+          totalDue: receipt.totalDue ?? undefined,
+          hideOverdue: !receipt.isLatest,
+        });
+        setVoucherLines(await voucher.lines());
+      } else {
+        await printSalesPaymentTicket({
+          payment: { ...payment, customer: { id: customerId, name: customerName } },
+          tenantName: user?.sessionBranding?.name || user?.tenantName || 'Empresa',
+          tenantLogo: user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined,
+          formatAmount,
+          baseCurrency,
+        });
+      }
+    } catch (receiptError: any) {
+      toast.error(receiptError?.message || 'No se pudo abrir el recibo.');
+    } finally {
+      setOpeningReceiptId(null);
+    }
+  };
+
   const linkPayment = async (payment: PortfolioCustomerHistoryPayment, visitId: string) => {
     setLinkingPaymentId(payment.id);
     try {
@@ -140,6 +182,7 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
                     {item.payment.reference && <Badge variant="outline">Ref. {item.payment.reference}</Badge>}
                     {item.payment.forceSalesVisitId && <Badge className="gap-1"><Link2 className="size-3" />Visita vinculada</Badge>}
                   </div>
+                  {Number(item.payment.amount) > 0 && <Button type="button" variant="outline" size="sm" className="mt-3 w-full sm:w-auto" disabled={openingReceiptId !== null} onClick={() => void openReceipt(item.payment)} aria-label={`Ver recibo ${item.payment.number}`}>{openingReceiptId === item.payment.id ? <LoaderCircle className="mr-1.5 size-4 animate-spin" /> : <ReceiptText className="mr-1.5 size-4" />}Ver recibo</Button>}
                   <details className="mt-3 rounded-xl border border-border/70 bg-muted/15 p-3">
                     <summary className="cursor-pointer text-xs font-bold text-primary">Ver detalle del pago</summary>
                     <div className="mt-3 grid min-w-0 gap-2 text-xs sm:grid-cols-2">
@@ -169,6 +212,12 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end"><Button type="button" variant="outline" className="min-w-0" onClick={() => void load(page, pageSize)} disabled={loading}><RefreshCw className={`mr-2 size-4 shrink-0 ${loading ? 'animate-spin' : ''}`} />Actualizar</Button><Button type="button" className="min-w-0" onClick={() => onOpenChange(false)}><Wallet className="mr-2 size-4 shrink-0" />Cerrar</Button></div>
         </div>
       </DialogContent>
+      <CollectionVoucherDialog
+        lines={voucherLines}
+        logo={user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined}
+        onClose={() => setVoucherLines(null)}
+        print={voucher.print}
+      />
     </Dialog>
   );
 }

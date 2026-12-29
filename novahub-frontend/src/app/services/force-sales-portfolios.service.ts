@@ -50,6 +50,15 @@ export type CollectionVoucherData = {
   overdue: number | null;
 };
 
+export type PortfolioPaymentReceipt = {
+  currency: string;
+  previousBalance: number;
+  applied: number;
+  totalDue: number | null;
+  loanId: string | null;
+  isLatest: boolean;
+};
+
 export type ForceSalesPortfolio = {
   id: string;
   name: string;
@@ -211,6 +220,9 @@ export const forceSalesPortfoliosService = {
   collectionVoucher: (customerId: string, loanId?: string) => api.get<CollectionVoucherData>(
     `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/collection-voucher`,
     { params: loanId ? { loanId } : {} },
+  ),
+  paymentReceipt: (customerId: string, paymentId: string) => api.get<PortfolioPaymentReceipt>(
+    `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/payments/${encodeURIComponent(paymentId)}/receipt`,
   ),
   receivablesSummary: () => api.get<ForceSalesPortfolioReceivablesSummary>('/force-sales/portfolios/receivables-summary'),
   customerHistory: (customerId: string, page = 1, pageSize = 10) => api.get<PortfolioCustomerHistory>(

@@ -16,6 +16,8 @@ type Snapshot = {
   currency: string;
   previousBalance: number;
   totalDue?: number;
+  /** En reimpresiones de un abono antiguo la mora de hoy no corresponde a ese recibo. */
+  hideOverdue?: boolean;
   data: Promise<CollectionVoucherData | null>;
 };
 
@@ -58,14 +60,16 @@ export function useCollectionVoucher(enabled: boolean) {
       previousBalance: money(current.previousBalance),
       payment: money(paid),
       currentBalance: money(Math.max(0, Math.round((current.previousBalance - paid) * 100) / 100)),
-      overdue: data?.overdue === null || data?.overdue === undefined ? null : money(data.overdue),
+      overdue: current.hideOverdue || data?.overdue === null || data?.overdue === undefined ? null : money(data.overdue),
       collectorName: data?.collectorName || user?.name,
       routeName: data?.portfolioName,
     });
   };
 
   return {
+    active,
     capture,
+    lines,
     print: active ? {
       onPrint: async (copies: number) => printCollectionVoucherPdf({
         lines: await lines(),

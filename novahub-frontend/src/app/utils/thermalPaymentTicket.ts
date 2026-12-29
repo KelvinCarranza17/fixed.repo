@@ -100,9 +100,10 @@ export function buildThermalPaymentTicket(ticket: ThermalPaymentTicket, copies =
 export function buildThermalVoucher(lines: Array<{ text: string; bold?: boolean; center?: boolean; underline?: boolean }>, copies = 1): Uint8Array {
   const bytes: number[] = [];
   for (let copy = 0; copy < normalizeThermalTicketCopies(copies); copy += 1) {
-    bytes.push(ESC, 0x40);
+    // Doble pasada (ESC G) y negrita (ESC E) en todo el voucher para que no salga gris.
+    bytes.push(ESC, 0x40, ESC, 0x47, 0x01, ESC, 0x45, 0x01);
     for (const item of lines) {
-      bytes.push(ESC, 0x61, item.center ? 1 : 0, ESC, 0x45, item.bold ? 1 : 0, ESC, 0x2d, item.underline ? 1 : 0);
+      bytes.push(ESC, 0x61, item.center ? 1 : 0, ESC, 0x2d, item.underline ? 1 : 0);
       bytes.push(...utf8.encode(line(ascii(item.text))));
     }
     bytes.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x00);
