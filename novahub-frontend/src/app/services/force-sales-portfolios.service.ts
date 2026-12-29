@@ -29,6 +29,13 @@ export type PortfolioCustomer = {
     balance?: number | string;
     balanceDue?: number | string;
     customerBalanceStatus?: 'ACTIVE' | 'OVERDUE' | 'MATURED' | null;
+    openingDebt?: {
+      currency: string;
+      dueDate: string | null;
+      total: number;
+      overdue: number | null;
+      current: number | null;
+    } | null;
   };
 };
 

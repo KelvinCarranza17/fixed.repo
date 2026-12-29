@@ -19,6 +19,7 @@ export type ForceSalesImportRow = Record<string, unknown> & {
   _managerId: string;
   _name: string;
   _signedBalance: string;
+  _debtError?: string;
 };
 
 type ForceSalesPortfolioImportPreviewProps = {
@@ -38,6 +39,11 @@ type ForceSalesPortfolioImportPreviewProps = {
 };
 
 const normalizeName = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const debtSummary = (row: ForceSalesImportRow) => [
+  row.dueDate ? `Vence ${String(row.dueDate).split('-').reverse().join('/')}` : '',
+  row.overdueAmount !== undefined ? `Mora ${row.overdueAmount}` : '',
+  row.currentAmount !== undefined ? `Corriente ${row.currentAmount}` : '',
+].filter(Boolean).join(' · ');
 const gridTemplate = '64px 64px minmax(250px, 1.15fr) minmax(280px, 1.3fr) 128px minmax(220px, 1fr) minmax(220px, 1fr)';
 const tableMinWidth = 1226;
 
@@ -98,6 +104,7 @@ export function ForceSalesPortfolioImportPreview({
     if (!row._managerId) return { error: 'Asigna un gestor activo.' };
     const taxIdError = validateNicaraguanCustomerTaxId(row.countryCode, row.taxId);
     if (taxIdError) return { error: taxIdError };
+    if (row._debtError) return { error: row._debtError };
     if (row._signedBalance && !Number.isFinite(Number(row._signedBalance))) return { error: 'El saldo no es un número válido.' };
     if (duplicateNames.has(normalizeName(row._name))) return { warning: 'Nombre repetido; revisa que no sea un homónimo.' };
     return {};
@@ -220,7 +227,7 @@ export function ForceSalesPortfolioImportPreview({
                       <TableCell className="min-w-0 px-2 py-3 text-center text-xs text-muted-foreground">{row._rowNumber}</TableCell>
                       <TableCell className="min-w-0 px-3 py-3"><p className="line-clamp-2 break-words text-sm font-bold text-foreground">{row._name || 'Cliente sin nombre'}</p></TableCell>
                       <TableCell className="min-w-0 px-3 py-3"><p className="line-clamp-2 break-words text-sm text-muted-foreground">{String(row.address || 'Sin dirección')}</p></TableCell>
-                      <TableCell className="min-w-0 px-3 py-3 text-right font-mono text-sm">{row._signedBalance || '—'}</TableCell>
+                      <TableCell className="min-w-0 px-3 py-3 text-right font-mono text-sm">{row._signedBalance || '—'}{debtSummary(row) && <p className="mt-1 whitespace-normal font-sans text-[10px] text-muted-foreground">{debtSummary(row)}</p>}</TableCell>
                       <TableCell className="min-w-0 px-3 py-3">{renderManagerSelect(row, index)}</TableCell>
                       <TableCell className="min-w-0 px-3 py-3">{renderStatus(row)}</TableCell>
                     </TableRow>;
@@ -248,7 +255,7 @@ export function ForceSalesPortfolioImportPreview({
                 return <article className={`mb-3 min-w-0 rounded-xl border p-3 ${review.error ? 'border-rose-500/35 bg-rose-500/[0.03]' : review.warning ? 'border-amber-500/35 bg-amber-500/[0.03]' : 'border-border/60'}`}>
                   <div className="flex min-w-0 items-start gap-2">
                     {review.error ? <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-500" /> : review.warning ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" /> : <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />}
-                    <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-foreground">{row._rowNumber}. {row._name || 'Cliente sin nombre'}</p><p className="mt-1 break-words text-xs text-muted-foreground">{String(row.address || 'Sin dirección')}</p><p className="mt-2 text-xs text-muted-foreground">Saldo: <span className="font-semibold text-foreground">{row._signedBalance || 'Sin saldo'}</span></p></div>
+                    <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-foreground">{row._rowNumber}. {row._name || 'Cliente sin nombre'}</p><p className="mt-1 break-words text-xs text-muted-foreground">{String(row.address || 'Sin dirección')}</p><p className="mt-2 text-xs text-muted-foreground">Saldo: <span className="font-semibold text-foreground">{row._signedBalance || 'Sin saldo'}</span></p>{debtSummary(row) && <p className="mt-1 break-words text-xs text-muted-foreground">{debtSummary(row)}</p>}</div>
                   </div>
                   <div className="mt-3 space-y-1.5"><label htmlFor={`portfolio-manager-${index}`} className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Gestor/Usuario *</label>{renderManagerSelect(row, index)}</div>
                   <div className="mt-2">{renderStatus(row)}</div>

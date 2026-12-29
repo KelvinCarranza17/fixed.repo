@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { ArrowLeftRight, Check, ChevronDown, Download, FileSpreadsheet, History, LocateFixed, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Route, Search, Upload, UserRound, Wallet, X } from 'lucide-react';
 import { forceSalesPortfoliosService, type AvailablePortfolioCustomer, type ForceSalesPortfolio, type ForceSalesPortfolioImportResult, type ForceSalesRouteSummary, type PortfolioCustomer, type PortfolioCustomerCandidate, type PortfolioLocationRequest, type UnlinkedForceSalesProspect } from '../../services/force-sales-portfolios.service';
+import { resolvePortfolioDebt } from '../../utils/forceSalesPortfolioDebt';
 import { getForceSalesImportErrorMessages, validateNicaraguanCustomerTaxId } from '../../utils/forceSalesPortfolioImportValidation';
 import { ForceSalesPortfolioImportPreview, type ForceSalesImportManager, type ForceSalesImportRow } from './ForceSalesPortfolioImportPreview';
 import { ForceSalesCustomerAccountDialog } from './ForceSalesCustomerAccountDialog';
@@ -32,6 +33,16 @@ const customerBalanceStatusClass = (status?: string | null) => status === 'MATUR
   : status === 'OVERDUE'
     ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
     : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+function OpeningDebtDetail({ debt }: { debt?: PortfolioCustomer['customer']['openingDebt'] }) {
+  if (!debt) return null;
+  const amount = (value: number) => formatCurrencyAmount(value, debt.currency);
+  return <dl className="mt-1.5 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" aria-label="Saldo inicial de la cartera">
+    <div className="flex gap-1"><dt>Total a pagar:</dt><dd className="font-semibold text-foreground">{amount(debt.total)}</dd></div>
+    {debt.overdue !== null && <div className="flex gap-1"><dt>Mora:</dt><dd className={debt.overdue > 0 ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>{amount(debt.overdue)}</dd></div>}
+    {debt.current !== null && <div className="flex gap-1"><dt>Corriente:</dt><dd className="font-semibold text-foreground">{amount(debt.current)}</dd></div>}
+    {debt.dueDate && <div className="flex gap-1"><dt>Vence:</dt><dd className="font-semibold text-foreground">{debt.dueDate.split('-').reverse().join('/')}</dd></div>}
+  </dl>;
+}
 function errorMessage(error: unknown, fallback: string) {
   if (error && typeof error === 'object') {
     const value = error as { response?: { data?: { message?: unknown } }; message?: unknown };
@@ -65,10 +76,10 @@ const dateCell = (value: unknown) => {
 
 function downloadPortfolioTemplate() {
   const headers = [
-    'Nombre', 'Fecha de ingreso', 'Tipo', 'Nombre de empresa', 'Identificación fiscal', 'RUC', 'Correo', 'Teléfono', 'Teléfono contacto', 'Dirección', 'Ciudad', 'Departamento', 'País', 'Código país', 'Régimen fiscal', 'Límite de crédito', 'Moneda límite de crédito', 'Lista de precios', 'Tipo saldo inicial', 'Saldo inicial', 'Moneda saldo inicial', 'Estado', 'Notas', 'Gestor/Usuario',
+    'Nombre', 'Fecha de ingreso', 'Tipo', 'Nombre de empresa', 'Identificación fiscal', 'RUC', 'Correo', 'Teléfono', 'Teléfono contacto', 'Dirección', 'Ciudad', 'Departamento', 'País', 'Código país', 'Régimen fiscal', 'Límite de crédito', 'Moneda límite de crédito', 'Lista de precios', 'Tipo saldo inicial', 'Saldo inicial', 'Moneda saldo inicial', 'Fecha vencimiento', 'Total a pagar', 'Mora', 'Corriente', 'Estado', 'Notas', 'Gestor/Usuario',
   ];
   const example = [
-    'Cliente Ejemplo', '', 'PARTICULAR', '', '', '', '', '', '', 'Dirección del cliente', '', '', 'Nicaragua', 'NI', '', 0, 'NIO', '', '', -500, '', 'ACTIVO', '', 'Nombre del gestor',
+    'Cliente Ejemplo', '', 'PARTICULAR', '', '', '', '', '', '', 'Dirección del cliente', '', '', 'Nicaragua', 'NI', '', 0, 'NIO', '', '', '', '', '31/01/2027', 500, 200, 300, 'ACTIVO', '', 'Nombre del gestor',
   ];
   const guide = XLSX.utils.aoa_to_sheet([
     ['GUÍA DE LLENADO · CARTERAS COMERCIALES'],
@@ -76,7 +87,10 @@ function downloadPortfolioTemplate() {
     ['Campo', 'Regla'],
     ['Nombre', 'Obligatorio. Cédula y RUC pueden quedar vacíos.'],
     ['Gestor/Usuario', 'Obligatorio. Escribe el nombre de un usuario con acceso activo a Fuerza Comercial; podrás corregir la asignación antes de importar.'],
-    ['Saldo inicial', 'Usa valores negativos para deuda pendiente, positivos para saldo a favor y cero o celda vacía cuando no hay saldo.'],
+    ['Total a pagar', 'Deuda del cliente, escrita en positivo. Déjalo vacío o en 0 si no debe.'],
+    ['Mora y Corriente', 'Mora es lo atrasado y Corriente lo que aún no vence; juntas deben sumar el Total a pagar. Si llenas solo una, la otra se calcula.'],
+    ['Fecha vencimiento', 'Formato dd/mm/aaaa. Pasada esa fecha, todo lo pendiente se muestra como mora.'],
+    ['Saldo inicial', 'Solo para saldo a favor (positivo). La deuda va en Total a pagar. Los archivos anteriores con deuda en negativo se siguen aceptando.'],
     ['Moneda y fecha de corte', 'Se seleccionan una sola vez para toda la carga. Las columnas Tipo saldo inicial y Moneda saldo inicial se conservan por compatibilidad con la plantilla de Ventas; en Carteras prevalecen el signo y los datos de la carga.'],
     ['Datos duplicados', 'La importación no sobrescribe clientes existentes. Revisa los avisos por nombre repetido antes de confirmar.'],
     ['Ubicación', 'Después de importar, cada gestor puede registrar GPS, escoger un punto sin cliente o marcar una posición en el mapa. Marcar la ubicación no registra una visita.'],
@@ -99,13 +113,24 @@ function parseImportRows(rawRows: Array<Record<string, unknown>>, managers: Forc
     const signedBalance = getCell(source, ['Saldo inicial', 'Saldo inicial (+favor/-deuda)', 'openingBalanceAmount', 'importe apertura', 'saldo apertura']);
     const normalizedType = normalizeHeader(getCell(source, ['Tipo', 'type']) || 'particular');
     const type = normalizedType.includes('empresa') || normalizedType.includes('company') || normalizedType.includes('juridica') ? 'COMPANY' : 'INDIVIDUAL';
+    const debt = resolvePortfolioDebt({
+      total: getCell(source, ['Total a pagar', 'totalDue']),
+      overdue: getCell(source, ['Mora', 'overdueAmount']),
+      current: getCell(source, ['Corriente', 'currentAmount']),
+      dueDate: dateCell(getCell(source, ['Fecha vencimiento', 'Fecha de vencimiento', 'dueDate'])),
+      signedBalance: signedBalance === undefined || signedBalance === null ? '' : String(signedBalance).trim(),
+    });
     const country = String(getCell(source, ['País', 'country']) || 'Nicaragua').trim();
     const countryCode = String(getCell(source, ['Código país', 'countryCode', 'ISO']) || 'NI').trim().toUpperCase();
     return {
       _rowNumber: index + 2,
       _managerId: managerMatches.length === 1 ? managerMatches[0].id : '',
       _name: name,
-      _signedBalance: signedBalance === undefined || signedBalance === null ? '' : String(signedBalance).trim(),
+      _signedBalance: debt.signedBalance,
+      _debtError: debt.error,
+      dueDate: debt.dueDate,
+      overdueAmount: debt.overdueAmount,
+      currentAmount: debt.currentAmount,
       name,
       type,
       companyName: String(getCell(source, ['Nombre de empresa', 'companyName', 'nombre empresa']) || '').trim(),
@@ -124,7 +149,7 @@ function parseImportRows(rawRows: Array<Record<string, unknown>>, managers: Forc
       creditLimit: getCell(source, ['Límite de crédito', 'creditLimit']) === '' ? 0 : Number(getCell(source, ['Límite de crédito', 'creditLimit'])),
       creditLimitCurrency: String(getCell(source, ['Moneda límite de crédito', 'creditLimitCurrency']) || 'NIO').toUpperCase(),
       priceListCode: String(getCell(source, ['Lista de precios', 'priceListCode']) || '').trim(),
-      openingBalanceAmount: signedBalance === '' || signedBalance === undefined ? 0 : Number(signedBalance),
+      openingBalanceAmount: Number(debt.signedBalance || 0),
       notes: String(getCell(source, ['Notas', 'notes', 'observaciones']) || '').trim(),
       status: normalizeHeader(getCell(source, ['Estado', 'status']) || 'activo').includes('inactiv') ? 'INACTIVE' : 'ACTIVE',
     };
@@ -434,6 +459,7 @@ export function ForceSalesPortfoliosView({
     if (!row._managerId) result.push(`Fila ${row._rowNumber}: asigna un gestor activo.`);
     const taxIdError = validateNicaraguanCustomerTaxId(row.countryCode, row.taxId);
     if (taxIdError) result.push(`Fila ${row._rowNumber}: ${taxIdError}`);
+    if (row._debtError) result.push(`Fila ${row._rowNumber}: ${row._debtError}`);
     if (row._signedBalance && !Number.isFinite(Number(row._signedBalance))) result.push(`Fila ${row._rowNumber}: el saldo inicial no es un número válido.`);
     return result;
   }), [rows]);
@@ -455,7 +481,7 @@ export function ForceSalesPortfoliosView({
         openingBalanceCurrency,
         openingBalanceDate,
         rows: rows.map((row) => {
-          const { _rowNumber: _row, _managerId: managerId, _name: _name, _signedBalance: _balance, ...customer } = row;
+          const { _rowNumber: _row, _managerId: managerId, _name: _name, _signedBalance: _balance, _debtError: _error, ...customer } = row;
           return {
             ...customer,
             forceSalesAssignedToId: managerId,
@@ -915,6 +941,7 @@ export function ForceSalesPortfoliosView({
                             {getCustomerDisplaySubtitle(record.customer) && <p className="mt-0.5 break-words text-xs text-muted-foreground">{getCustomerDisplaySubtitle(record.customer)}</p>}
                             <p className="mt-1 break-words text-[11px] text-muted-foreground">{record.customer.code || 'Sin código'}{(record.customer.balanceDue ?? record.customer.balance) !== undefined ? ` · Saldo ${formatBalance(record.customer.balanceDue ?? record.customer.balance)} · moneda base` : ''}</p>
                             {customerBalanceStatusLabel(record.customer.customerBalanceStatus) && <Badge variant="outline" className={`mt-1 max-w-full whitespace-normal text-[10px] ${customerBalanceStatusClass(record.customer.customerBalanceStatus)}`}>Saldo: {customerBalanceStatusLabel(record.customer.customerBalanceStatus)}</Badge>}
+                            <OpeningDebtDetail debt={record.customer.openingDebt} />
                           </div>
                         </div>
 
@@ -947,7 +974,7 @@ export function ForceSalesPortfoliosView({
                   </TableHeader>
                   <TableBody>
                     {customerRows.map((record) => <TableRow key={record.row.assignmentId}>
-                      <TableCell className="max-w-[260px] whitespace-normal"><p className="break-words font-bold text-foreground">{getCustomerDisplayName(record.customer)}</p>{getCustomerDisplaySubtitle(record.customer) && <p className="break-words text-xs text-muted-foreground">{getCustomerDisplaySubtitle(record.customer)}</p>}<p className="mt-0.5 text-xs text-muted-foreground">{record.customer.code || 'Sin código'}{(record.customer.balanceDue ?? record.customer.balance) !== undefined ? ` · Saldo ${formatBalance(record.customer.balanceDue ?? record.customer.balance)}` : ''}</p>{customerBalanceStatusLabel(record.customer.customerBalanceStatus) && <Badge variant="outline" className={`mt-1 max-w-full whitespace-normal text-[10px] ${customerBalanceStatusClass(record.customer.customerBalanceStatus)}`}>Saldo: {customerBalanceStatusLabel(record.customer.customerBalanceStatus)}</Badge>}</TableCell>
+                      <TableCell className="max-w-[260px] whitespace-normal"><p className="break-words font-bold text-foreground">{getCustomerDisplayName(record.customer)}</p>{getCustomerDisplaySubtitle(record.customer) && <p className="break-words text-xs text-muted-foreground">{getCustomerDisplaySubtitle(record.customer)}</p>}<p className="mt-0.5 text-xs text-muted-foreground">{record.customer.code || 'Sin código'}{(record.customer.balanceDue ?? record.customer.balance) !== undefined ? ` · Saldo ${formatBalance(record.customer.balanceDue ?? record.customer.balance)}` : ''}</p>{customerBalanceStatusLabel(record.customer.customerBalanceStatus) && <Badge variant="outline" className={`mt-1 max-w-full whitespace-normal text-[10px] ${customerBalanceStatusClass(record.customer.customerBalanceStatus)}`}>Saldo: {customerBalanceStatusLabel(record.customer.customerBalanceStatus)}</Badge>}<OpeningDebtDetail debt={record.customer.openingDebt} /></TableCell>
                       <TableCell className="max-w-[250px] whitespace-normal text-xs text-muted-foreground">{record.address}</TableCell>
                       <TableCell><Badge variant={record.active && record.row.hasMapLocation ? 'default' : 'secondary'}>{record.statusLabel}</Badge></TableCell>
                       <TableCell className="text-right"><div className="flex min-w-0 flex-wrap justify-end gap-2">{renderCustomerActions(record)}</div></TableCell>
