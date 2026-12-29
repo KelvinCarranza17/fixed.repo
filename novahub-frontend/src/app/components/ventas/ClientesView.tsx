@@ -1073,8 +1073,8 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
     return colFilters.applyTo(matchingRows, filterGetters);
   };
   /** Predicado para los reportes «de todos»: solo facturas/recibos de los clientes que pasan los filtros. */
-  const buildCustomerReportFilter = async () => {
-    const customers = await loadFilteredCustomersForExport();
+  const buildCustomerReportFilter = async (loaded?: Customer[]) => {
+    const customers = loaded || await loadFilteredCustomersForExport();
     const norm = (value: unknown) => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
     const ids = new Set(customers.map((customer) => String(customer.id)));
     const names = new Set(customers.map((customer) => norm(customer.name)));
@@ -1183,6 +1183,7 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
   };
   const [allStatementsBusy, setAllStatementsBusy] = useState(false);
   const [statementsFormatOpen, setStatementsFormatOpen] = useState(false);
+  const [statementsWithFavor, setStatementsWithFavor] = useState(false);
   /** Estados de cuenta de todos los clientes en un solo archivo. */
   const downloadAllStatements = async (format: 'pdf' | 'xlsx') => {
     if (allStatementsBusy) return;
@@ -1191,8 +1192,9 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
     try {
       const tools = await import('../../utils/allStatementsReport');
       const run = format === 'pdf' ? tools.downloadAllStatementsPdf : tools.downloadAllStatementsExcel;
-      const customerFilter = await buildCustomerReportFilter();
-      const done = await run({ customerFilter, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
+      const customers = await loadFilteredCustomersForExport();
+      const customerFilter = await buildCustomerReportFilter(customers);
+      const done = await run({ customerFilter, favorCustomers: statementsWithFavor ? customers : undefined, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
       if (!done) toast.info('No hay facturas con saldo pendiente ni ' + favorTerms().term + '.');
     } catch (error: any) {
       console.error('Estados de cuenta de todos', error);
@@ -2273,6 +2275,10 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
               <FileSpreadsheet className="size-6 text-primary" /> <span className="text-sm font-bold">Excel (.xlsx)</span>
             </Button>
           </div>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <Checkbox checked={statementsWithFavor} onCheckedChange={(value) => setStatementsWithFavor(value === true)} className="mt-0.5 shrink-0" />
+            <span className="min-w-0">Incluir saldos a favor de los clientes en el reporte</span>
+          </label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setStatementsFormatOpen(false)}>Cancelar</Button>
           </DialogFooter>

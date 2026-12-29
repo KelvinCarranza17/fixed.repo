@@ -4,8 +4,12 @@ import ExcelJS from 'exceljs';
 import { invoicesService, paymentsService } from '../services/ventas.service';
 import { buildPendingRows, currencyName, groupStatementByCurrency, shortDate, statementMoney, type StatementRow } from './customerStatementReport';
 import { resolvePdfLogo } from './export-utils';
+import { favorTerms } from './favorTerminology';
+import { favorByName, missingFavor, type FavorCustomer } from './statementFavor';
 
-export type AllStatementsInput = { tenantName: string; tenantLogo?: string | null; userName?: string; onProgress?: (message: string) => void; customerFilter?: (row: any) => boolean };
+export type AllStatementsInput = { tenantName: string; tenantLogo?: string | null; userName?: string; onProgress?: (message: string) => void; customerFilter?: (row: any) => boolean;
+  /** Clientes del reporte con su saldo a favor; solo se envían si se marcó incluirlos. */
+  favorCustomers?: FavorCustomer[] };
 type Customer = { name: string; rows: StatementRow[] };
 
 const normalizeName = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -44,8 +48,17 @@ async function loadCustomers(input: AllStatementsInput): Promise<Customer[]> {
   const allowed = input.customerFilter || (() => true);
   invoices.filter(allowed).forEach((invoice) => bucket(invoice).invoices.push(invoice));
   payments.filter(allowed).forEach((payment) => bucket(payment).payments.push(payment));
-  return [...byName.values()]
-    .map((item) => ({ name: item.name, rows: buildPendingRows(item.invoices, item.payments) }))
+  // Un cliente puede tener saldo a favor sin facturas ni recibos pendientes: también sale.
+  const favor = favorByName(input.favorCustomers || [], normalizeName);
+  favor.forEach((item) => bucket({ customerName: item.name }));
+  return [...byName.entries()]
+    .map(([key, item]) => {
+      const rows = buildPendingRows(item.invoices, item.payments);
+      for (const { currency, amount } of missingFavor(rows, favor.get(key)?.amounts)) {
+        rows.push({ id: `favor-${key}-${currency}`, kind: 'favor', date: '', number: favorTerms().Term, order: '', terms: 0, due: '', total: -amount, paid: 0, balance: -amount, late: 0, currency });
+      }
+      return { name: item.name, rows };
+    })
     .filter((item) => item.rows.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
@@ -92,7 +105,7 @@ export async function downloadAllStatementsPdf(input: AllStatementsInput) {
         startY: y, margin: { left: M, right: M, top: TOP, bottom: 16 },
         head: [HEAD],
         body: [
-          ...list.map((row) => [shortDate(row.date), row.number, row.order, row.terms, shortDate(row.due), statementMoney(row.total, currency), statementMoney(row.paid, currency), statementMoney(row.balance, currency), row.late || '']),
+          ...list.map((row) => [shortDate(row.date), row.number, row.order, row.kind === 'favor' ? '' : row.terms, shortDate(row.due), statementMoney(row.total, currency), statementMoney(row.paid, currency), statementMoney(row.balance, currency), row.late || '']),
           ['', '', '', '', 'Totales', statementMoney(sum(list, 'total'), currency), statementMoney(sum(list, 'paid'), currency), statementMoney(sum(list, 'balance'), currency), ''],
         ],
         theme: 'plain',
@@ -142,7 +155,7 @@ export async function downloadAllStatementsExcel(input: AllStatementsInput) {
       const head = sheet.addRow(HEAD);
       head.eachCell((cell) => { cell.font = { name: 'Arial', bold: true }; cell.border = { bottom: { style: 'thin' } }; });
       const first = head.number + 1;
-      list.forEach((row) => font(sheet.addRow([shortDate(row.date), row.number, row.order, row.terms, shortDate(row.due), row.total, row.paid, row.balance, row.late || null])));
+      list.forEach((row) => font(sheet.addRow([shortDate(row.date), row.number, row.order, row.kind === 'favor' ? null : row.terms, shortDate(row.due), row.total, row.paid, row.balance, row.late || null])));
       const last = head.number + list.length;
       const totals = sheet.addRow(['', '', '', '', 'Totales', { formula: `SUM(F${first}:F${last})`, result: sum(list, 'total') }, { formula: `SUM(G${first}:G${last})`, result: sum(list, 'paid') }, { formula: `SUM(H${first}:H${last})`, result: sum(list, 'balance') }, '']);
       font(totals, true);

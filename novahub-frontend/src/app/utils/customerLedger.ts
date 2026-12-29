@@ -2,7 +2,8 @@ import { ledgerReceiptLabel } from './receiptNumber';
 /** Historial completo de un cliente: cada factura (cargo) y cada recibo (abono), con saldo corrido por moneda. */
 /** Origen y destino de la remisión de la orden de venta (o lo anotado en la factura). */
 export type StatementRoute = { origin: string | null; destination: string | null };
-export type RouteFilter = { origin: string; destination: string };
+/** Varios orígenes y destinos a la vez; una lista vacía significa «Todos». */
+export type RouteFilter = { origins: string[]; destinations: string[] };
 export type LedgerLine = { date: string; number: string; detail: string; charge: number; credit: number; balance: number; invoice?: string; settled?: number; products?: string[]; routes?: StatementRoute[] };
 export type ClosingDetail = { pending: { date: string; number: string; total: number; paid: number; open: number }[]; invoices: number; advances: number; balance: number };
 export type LedgerGroup = { currency: string; lines: LedgerLine[]; charged: number; credited: number; balance: number };
@@ -219,18 +220,24 @@ export function filterLedgerProduct(groups: LedgerGroup[], product: LedgerProduc
   return keepLedgerLines(groups, (line) => !!line.products?.includes(product));
 }
 
-/** Sin filtro pasa todo; origen y destino deben coincidir en el mismo viaje. */
-export const matchesRoute = (routes: StatementRoute[] | undefined, { origin, destination }: RouteFilter) => {
-  if (!origin && !destination) return true;
-  const same = (value: string | null, wanted: string) => !wanted || String(value || '').trim().toLowerCase() === wanted.toLowerCase();
-  return !!routes?.some((route) => same(route.origin, origin) && same(route.destination, destination));
+/** Sin filtro pasa todo; un mismo viaje debe salir de alguno de los orígenes marcados y llegar a alguno de los destinos. */
+export const matchesRoute = (routes: StatementRoute[] | undefined, { origins, destinations }: RouteFilter) => {
+  if (!origins.length && !destinations.length) return true;
+  const key = (value: string | null) => String(value || '').trim().toLowerCase();
+  const wantedOrigins = new Set(origins.map(key));
+  const wantedDestinations = new Set(destinations.map(key));
+  return !!routes?.some((route) => (!wantedOrigins.size || wantedOrigins.has(key(route.origin))) && (!wantedDestinations.size || wantedDestinations.has(key(route.destination))));
 };
 
-/** Deja solo las facturas de ese origen y destino, y sus recibos. */
+/** Deja solo las facturas de esos orígenes y destinos, y sus recibos. */
 export function filterLedgerRoute(groups: LedgerGroup[], filter: RouteFilter): LedgerGroup[] {
-  if (!filter.origin && !filter.destination) return groups;
+  if (!filter.origins.length && !filter.destinations.length) return groups;
   return keepLedgerLines(groups, (line) => matchesRoute(line.routes, filter));
 }
+
+/** Texto del filtro para la pantalla y lo exportado: «Origen: A, B · Destino: C». */
+export const routeFilterLabel = ({ origins, destinations }: RouteFilter) =>
+  [origins.length && `Origen: ${origins.join(', ')}`, destinations.length && `Destino: ${destinations.join(', ')}`].filter(Boolean).join(' · ');
 
 /** Orígenes y destinos que aparecen en las facturas del cliente. */
 export function ledgerRoutePlaces(groups: LedgerGroup[]) {

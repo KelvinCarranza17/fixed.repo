@@ -4,7 +4,8 @@ import { Download, Loader2, Printer } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { currencyName, downloadStatementExcel, groupStatementByCurrency, loadCustomerStatementRows, printStatementPdf, shortDate, statementMoney as money, type StatementRow as Row, loadCustomerLedger, downloadLedgerExcel, printLedgerPdf, ledgerPeriod } from '../../utils/customerStatementReport';
-import { closingDetail, filterLedger, filterLedgerDocs, filterLedgerProduct, filterLedgerRoute, filterPendingRows, ledgerRoutePlaces, matchesRoute, type LedgerDocKind, type LedgerGroup, type LedgerProduct, LEDGER_PRODUCT_LABEL } from '../../utils/customerLedger';
+import { closingDetail, filterLedger, filterLedgerDocs, filterLedgerProduct, filterLedgerRoute, filterPendingRows, ledgerRoutePlaces, matchesRoute, routeFilterLabel, type LedgerDocKind, type LedgerGroup, type LedgerProduct, type RouteFilter, LEDGER_PRODUCT_LABEL } from '../../utils/customerLedger';
+import { MultiSelect } from '../ui/MultiSelect';
 import { favorTerms } from '../../utils/favorTerminology';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
 
@@ -52,18 +53,17 @@ export function CustomerStatementTab({ customerId, customerName, customerDoc, te
   // Origen y destino solo si Ventas → Configuraciones generales lo activa; apagado, no filtra nada.
   const routeFilterEnabled = useSalesGeneralSettings().data?.statementRouteFilterEnabled === true;
   // La elección queda atada al cliente: al cambiar de cliente vuelve a «Todos».
-  const [route, setRoute] = useState({ customerId, origin: '', destination: '' });
+  const [route, setRoute] = useState<RouteFilter & { customerId: string }>({ customerId, origins: [], destinations: [] });
   const own = routeFilterEnabled && route.customerId === customerId;
-  const origin = own ? route.origin : '';
-  const destination = own ? route.destination : '';
-  const setOrigin = (value: string) => setRoute({ customerId, origin: value, destination });
-  const setDestination = (value: string) => setRoute({ customerId, origin, destination: value });
+  const routeFilter = useMemo<RouteFilter>(() => (own ? { origins: route.origins, destinations: route.destinations } : { origins: [], destinations: [] }), [own, route]);
+  const setOrigins = (origins: string[]) => setRoute({ customerId, ...routeFilter, origins });
+  const setDestinations = (destinations: string[]) => setRoute({ customerId, ...routeFilter, destinations });
   const places = useMemo(() => ledgerRoutePlaces(ledger || []), [ledger]);
-  const routeLedger = useMemo(() => filterLedgerRoute(ledger || [], { origin, destination }), [ledger, origin, destination]);
+  const routeLedger = useMemo(() => filterLedgerRoute(ledger || [], routeFilter), [ledger, routeFilter]);
 
   // El combustible y el tipo de documento salen del historial: sin él no se pueden filtrar las pendientes.
   const needsLedger = docKind !== 'all' || product !== 'all';
-  const pending = useMemo(() => (rows && (!needsLedger || ledger) ? filterPendingRows(rows.filter((row) => matchesRoute(row.routes, { origin, destination })), ledger || [], { from, to, kind: docKind, product }) : null), [rows, ledger, needsLedger, from, to, docKind, product, origin, destination]);
+  const pending = useMemo(() => (rows && (!needsLedger || ledger) ? filterPendingRows(rows.filter((row) => matchesRoute(row.routes, routeFilter)), ledger || [], { from, to, kind: docKind, product }) : null), [rows, ledger, needsLedger, from, to, docKind, product, routeFilter]);
   const groups = useMemo(() => groupStatementByCurrency(pending || []), [pending]);
 
   const shown = useMemo(() => filterLedgerDocs(filterLedger(filterLedgerProduct(routeLedger, product), from, to), docKind, docQuery), [routeLedger, from, to, docKind, docQuery, product]);
@@ -71,7 +71,7 @@ export function CustomerStatementTab({ customerId, customerName, customerDoc, te
   const sum = (list: Row[], key: 'total' | 'paid' | 'balance') => list.reduce((acc, row) => acc + row[key], 0);
 
   const docFilterActive = docKind !== 'all' || !!docQuery.trim() || product !== 'all';
-  const routeLabel = [origin && `Origen: ${origin}`, destination && `Destino: ${destination}`].filter(Boolean).join(' · ');
+  const routeLabel = routeFilterLabel(routeFilter);
   const period = ledgerPeriod(from, to) + (routeLabel ? ` · ${routeLabel}` : '') + (docFilterActive ? ` · ${DOC_KIND_LABEL[docKind]}${docQuery.trim() ? ` «${docQuery.trim()}»` : ''}${product !== 'all' ? ` · ${LEDGER_PRODUCT_LABEL[product]}` : ''}` : '');
   const filtersActive = !!from || !!to || docFilterActive || !!routeLabel;
   const pendingPeriod = `Solo pendientes${filtersActive ? ` · facturas: ${period}` : ''}`;
@@ -110,15 +110,13 @@ export function CustomerStatementTab({ customerId, customerName, customerDoc, te
               {(Object.keys(LEDGER_PRODUCT_LABEL) as LedgerProduct[]).map((key) => <option key={key} value={key}>{LEDGER_PRODUCT_LABEL[key]}</option>)}
             </select>
           </label>
-          {routeFilterEnabled && ([['Origen', origin, setOrigin, places.origins], ['Destino', destination, setDestination, places.destinations]] as const).map(([label, value, setValue, options]) => (
-            <label key={label} className="flex min-w-0 max-w-full flex-col gap-1 font-bold">{label}
-              <select value={value} onChange={(event) => setValue(event.target.value)} className="h-9 max-w-full rounded-xl border border-border bg-background px-2 font-normal">
-                <option value="">Todos</option>
-                {options.map((place) => <option key={place} value={place}>{place}</option>)}
-              </select>
-            </label>
+          {routeFilterEnabled && ([['Origen', routeFilter.origins, setOrigins, places.origins], ['Destino', routeFilter.destinations, setDestinations, places.destinations]] as const).map(([label, selected, setSelected, options]) => (
+            <div key={label} role="group" aria-label={label} className="flex w-full min-w-0 max-w-full flex-col gap-1 font-bold sm:w-56">
+              <span>{label}</span>
+              <MultiSelect options={options.map((place) => ({ label: place, value: place }))} selected={[...selected]} onChange={setSelected} placeholder="Todos" searchPlaceholder={`Buscar ${label.toLowerCase()}…`} emptyMessage="Sin resultados." className="min-h-9 py-1 font-normal" />
+            </div>
           ))}
-          {(filtersActive || pendingOnly) && <Button type="button" variant="ghost" size="sm" className="rounded-xl text-xs font-bold" onClick={() => { setFrom(''); setTo(''); setDocKind('all'); setDocQuery(''); setProduct('all'); setPendingOnly(false); setRoute({ customerId, origin: '', destination: '' }); }}>Quitar filtros</Button>}
+          {(filtersActive || pendingOnly) && <Button type="button" variant="ghost" size="sm" className="rounded-xl text-xs font-bold" onClick={() => { setFrom(''); setTo(''); setDocKind('all'); setDocQuery(''); setProduct('all'); setPendingOnly(false); setRoute({ customerId, origins: [], destinations: [] }); }}>Quitar filtros</Button>}
         </div>
       {full && ledger === null && !ledgerFailed && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Cargando historial…</p>}
       {full && ledgerFailed && <p className="text-xs font-bold text-rose-600">No se pudo cargar el historial. Intente de nuevo.</p>}
