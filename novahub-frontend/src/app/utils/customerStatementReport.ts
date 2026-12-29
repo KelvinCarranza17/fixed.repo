@@ -38,7 +38,7 @@ export function buildPendingRows(invoices: any[], payments: any[]): StatementRow
       if (payment.isCustomerAdvance && free > 0.005) {
         const label = ledgerReceiptLabel(payment.number).replace(/^0+/, '');
         const date = dayOnly(payment.date);
-        advances.push({ id: String(payment.id), kind: 'advance', date, number: `RC ${label}`, detail: advanceDetail(payment, (value) => statementMoney(value, currency)), order: '', terms: 0, due: date, total: -free, paid: 0, balance: -free, late: 0, currency });
+        advances.push({ id: String(payment.id), kind: 'advance', date, number: `Anticipo ${label}`, detail: advanceDetail(payment, (value) => statementMoney(value, currency)), order: '', terms: 0, due: date, total: -free, paid: 0, balance: -free, late: 0, currency });
       }
       continue;
     }
