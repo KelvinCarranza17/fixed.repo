@@ -93,6 +93,8 @@ export const businessLeadsService = {
   getCapabilities: (signal?: AbortSignal) => api.get<{ enabled: boolean; canManageAll: boolean }>('/sales/leads/capabilities', { signal }),
   list: (params: { stage?: string; health?: string; search?: string; owner?: string; businessLine?: string; country?: string } = {}, signal?: AbortSignal) => api.get<{ summary: LeadsSummary; items: LeadRow[] }>('/sales/leads', { params, signal }),
   bulkCreate: (leads: LeadInput[]) => api.post<{ created: number; errors: Array<{ row: number; message: string }> }>('/sales/leads/bulk', { leads }),
+  /** Actualiza los que ya existen; no crea. `notFound` son las posiciones (desde 1) que no están registradas. */
+  bulkUpdate: (leads: LeadInput[]) => api.patch<{ updated: number; unchanged: number; notFound: number[]; errors: Array<{ row: number; message: string }> }>('/sales/leads/bulk', { leads }),
   listReview: (signal?: AbortSignal) => api.get<{ total: number; items: LeadRow[] }>('/sales/leads/review', { signal }),
   review: (id: string, data: { decision: 'approve' | 'reject'; reason?: string }) => api.post<LeadDetail>(`/sales/leads/${id}/review`, data),
   offers: (signal?: AbortSignal) => api.get<LeadOffer[]>('/sales/leads/offers', { signal }),
