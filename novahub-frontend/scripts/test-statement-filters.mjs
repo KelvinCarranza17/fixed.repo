@@ -1,7 +1,7 @@
 // Prueba: filtro múltiple de origen/destino y saldos a favor del estado de cuenta de todos.
 import assert from 'node:assert/strict';
 import { buildCustomerLedger, filterLedgerRoute, matchesRoute, routeFilterLabel } from '../src/app/utils/customerLedger.ts';
-import { overdueByCurrency, overdueRows, sumOverdue } from '../src/app/utils/overdueReport.ts';
+import { overdueByCurrency, overdueRows, reportColors, sumOverdue } from '../src/app/utils/overdueReport.ts';
 import { advanceDetail, favorByName, missingFavor } from '../src/app/utils/statementFavor.ts';
 
 const routes = (origin, destination) => [{ origin, destination }];
@@ -49,5 +49,10 @@ assert.equal(sumOverdue(overdue.filter((row) => row.currency === 'NIO'), 'balanc
 const groups = overdueByCurrency([{ name: 'Zeta', rows: overdue }]);
 assert.deepEqual(groups.map((group) => [group.currency, group.documents, group.dueToday, group.balance]), [['NIO', 2, 1, 100], ['USD', 1, 0, 9]]);
 assert.deepEqual(groups[0].clients[0].rows.map((row) => row.number), ['F1', 'F2'], 'primero la de más mora');
+
+// Encabezados con el color del tema.
+assert.deepEqual(reportColors('#01422c'), { fill: [1, 66, 44], text: [255, 255, 255], argb: 'FF01422C', textArgb: 'FFFFFFFF' });
+assert.deepEqual(reportColors('#fc0').text, [30, 41, 59], 'sobre un color claro el texto va oscuro');
+assert.equal(reportColors('oklch(1 0 0)').argb, 'FF01422C');
 
 console.log('Filtros del estado de cuenta: OK');

@@ -1207,7 +1207,7 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
         : await import('../../utils/allStatementsReport').then((tools) => (format === 'pdf' ? tools.downloadAllStatementsPdf : tools.downloadAllStatementsExcel));
       const customers = await loadFilteredCustomersForExport();
       const customerFilter = await buildCustomerReportFilter(customers);
-      const done = await run({ customerFilter, overdueOnly, favorCustomers: !overdueOnly && statementsWithFavor ? customers : undefined, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || themeConfig?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
+      const done = await run({ customerFilter, overdueOnly, primaryColor: themeConfig?.colors?.primary, favorCustomers: !overdueOnly && statementsWithFavor ? customers : undefined, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || themeConfig?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
       if (!done) toast.info(overdueOnly ? 'No hay facturas vencidas ni que venzan hoy.' : 'No hay facturas con saldo pendiente ni ' + favorTerms().term + '.');
     } catch (error: any) {
       console.error('Estados de cuenta de todos', error);

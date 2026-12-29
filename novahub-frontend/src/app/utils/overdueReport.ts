@@ -22,3 +22,16 @@ export function overdueByCurrency<T extends OverdueRow & { currency: string; num
     return { currency, clients, documents: rows.length, dueToday: rows.filter((row) => row.late <= 0).length, balance: sumOverdue(rows, 'balance') };
   });
 }
+
+type Rgb = [number, number, number];
+/** Color del tema de la empresa para los encabezados, con texto blanco u oscuro según cuál se lea mejor. */
+export function reportColors(primary?: string | null) {
+  const value = String(primary || '').trim().replace(/^#/, '');
+  const full = value.length === 3 ? value.replace(/./g, '$&$&') : value;
+  // Sin color válido: el verde por defecto del tema.
+  const hex = /^[0-9a-f]{6}$/i.test(full) ? full.toUpperCase() : '01422C';
+  const fill = [0, 2, 4].map((start) => parseInt(hex.slice(start, start + 2), 16)) as Rgb;
+  const light = fill[0] * 0.299 + fill[1] * 0.587 + fill[2] * 0.114 > 150;
+  const text: Rgb = light ? [30, 41, 59] : [255, 255, 255];
+  return { fill, text, argb: `FF${hex}`, textArgb: light ? 'FF1E293B' : 'FFFFFFFF' };
+}

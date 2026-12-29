@@ -3,12 +3,11 @@ import { loadCustomers, type AllStatementsInput } from './allStatementsReport';
 import { currencyName, shortDate } from './customerStatementReport';
 import { resolvePdfLogo } from './export-utils';
 import { previewExcelFile } from './filePreview';
-import { overdueByCurrency } from './overdueReport';
+import { overdueByCurrency, reportColors } from './overdueReport';
 
 /** «Cartera vencida» de todos los clientes: Cliente · Doc · Vence · Días mora · Saldo, igual en PDF y en Excel. */
 const HEAD = ['Cliente', 'Doc', 'Vence', 'Días mora', 'Saldo'];
 const NOTE = 'Los documentos que vencen hoy (0 días de mora) se muestran, pero no suman en los totales.';
-const NAVY: [number, number, number] = [49, 63, 83];
 
 const today = () => new Date().toLocaleDateString('en-CA');
 const title = () => `CARTERA VENCIDA AL ${shortDate(today())}`;
@@ -29,12 +28,13 @@ export async function downloadOverduePdf(input: AllStatementsInput) {
   ]);
   const autoTable: any = (autoTableModule as any).default || autoTableModule;
   const W = 216; const H = 279; const M = 11; const TOP = 32;
+  const colors = reportColors(input.primaryColor);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [W, H] });
   const logo = await resolvePdfLogo(input.tenantLogo).catch(() => '');
 
   // Datos de la empresa a la izquierda y logo a la derecha, sin deformarlo.
   const header = () => {
-    doc.setDrawColor(...NAVY); doc.setLineWidth(0.6); doc.line(M, 7, W - M, 7);
+    doc.setDrawColor(...colors.fill); doc.setLineWidth(0.6); doc.line(M, 7, W - M, 7);
     doc.setTextColor(30, 41, 59); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(input.tenantName, M, 15);
     doc.setFontSize(10.5); doc.text(title(), M, 21);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(100, 116, 139); doc.text(NOTE, M, 26);
@@ -67,8 +67,8 @@ export async function downloadOverduePdf(input: AllStatementsInput) {
       showFoot: 'lastPage',
       theme: 'plain',
       styles: { fontSize: 8, cellPadding: { top: 1.2, bottom: 1.2, left: 1.5, right: 1.5 }, textColor: [30, 41, 59], overflow: 'linebreak' },
-      headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
-      footStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
+      headStyles: { fillColor: colors.fill, textColor: colors.text, fontStyle: 'bold', halign: 'center' },
+      footStyles: { fillColor: colors.fill, textColor: colors.text, fontStyle: 'bold', fontSize: 9 },
       columnStyles: { 1: { cellWidth: 25 }, 2: { cellWidth: 20, halign: 'center' }, 3: { cellWidth: 18, halign: 'center' }, 4: { cellWidth: 32, halign: 'right' } },
       didParseCell: (data: any) => { if (data.section === 'foot' && data.column.index === 4) data.cell.styles.halign = 'right'; },
       didDrawPage: () => header(),
@@ -90,6 +90,7 @@ export async function downloadOverdueExcel(input: AllStatementsInput) {
   const groups = await load(input);
   if (!groups.length) return false;
   input.onProgress?.('Armando el Excel…');
+  const colors = reportColors(input.primaryColor);
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Cartera vencida', { pageSetup: { fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   sheet.columns = [62, 18, 14, 12, 20].map((width) => ({ width }));
@@ -114,12 +115,12 @@ export async function downloadOverdueExcel(input: AllStatementsInput) {
     const symbol = currencyName(group.currency);
     sheet.addRow([]);
     const head = sheet.addRow(HEAD.map((label) => (label === 'Saldo' ? `Saldo (${symbol})` : label)));
-    style(head, { bold: true, color: { argb: 'FFFFFFFF' } }, 'FF313F53');
+    style(head, { bold: true, color: { argb: colors.textArgb } }, colors.argb);
     group.clients.flatMap(({ client, rows }) => rows.map((row) => ({ client, row }))).forEach(({ client, row }, index) => {
       style(sheet.addRow([client, row.number, shortDate(row.due), row.late, row.balance]), row.late > 0 ? {} : { italic: true, color: { argb: 'FF92640E' } }, index % 2 ? undefined : 'FFF3F4F6');
     });
     const total = sheet.addRow([`Total cartera vencida (${symbol})`, '', '', null, { formula: `SUMIF(D${head.number + 1}:D${sheet.rowCount},">0",E${head.number + 1}:E${sheet.rowCount})`, result: group.balance }]);
-    style(total, { bold: true, color: { argb: 'FFFFFFFF' } }, 'FF313F53');
+    style(total, { bold: true, color: { argb: colors.textArgb } }, colors.argb);
   });
   await previewExcelFile(new Blob([await workbook.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `cartera_vencida_${today()}.xlsx`);
   return true;

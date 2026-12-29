@@ -12,7 +12,9 @@ export type AllStatementsInput = { tenantName: string; tenantLogo?: string | nul
   /** Clientes del reporte con su saldo a favor; solo se envían si se marcó incluirlos. */
   favorCustomers?: FavorCustomer[];
   /** Para «Cartera vencida»: solo lo vencido o que vence hoy. */
-  overdueOnly?: boolean };
+  overdueOnly?: boolean;
+  /** Color principal del tema, para los encabezados de «Cartera vencida». */
+  primaryColor?: string };
 export type Customer = { name: string; rows: StatementRow[] };
 
 const normalizeName = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
