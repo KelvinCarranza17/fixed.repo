@@ -363,6 +363,7 @@ const menuItems: MenuItem[] = [
     icon: <BarChart3 className="size-5" />,
     submenu: [
       { id: 'reportes-ventas', label: 'Ventas', icon: <ShoppingCart className="size-4" /> },
+      { id: 'reportes-ventas-detalle', label: 'Ventas a detalle', icon: <ClipboardCheck className="size-4" /> },
       { id: 'reportes-compras', label: 'Compras', icon: <ShoppingCart className="size-4" /> },
       { id: 'reportes-financieros', label: 'Financiero', icon: <DollarSign className="size-4" /> },
       { id: 'reportes-inventario', label: 'Inventario de Mercancías', icon: <Package className="size-4" /> },
@@ -559,6 +560,7 @@ const menuItems: MenuItem[] = [
       { id: 'documentos-pdf', label: 'Documentos PDF', icon: <FileText className="size-4" /> },
       { id: 'seguridad', label: 'Seguridad', icon: <ShieldCheck className="size-4" /> },
       { id: 'auditoria', label: 'Logs y auditoría', icon: <History className="size-4" /> },
+      { id: 'reporte-actividad', label: 'Reporte de actividad', icon: <ClipboardCheck className="size-4" /> },
       { id: 'currency', label: 'Moneda y cambio', icon: <Coins className="size-4" /> },
       { id: 'nova-pulse', label: 'Nova Pulse', icon: <MessageCircle className="size-4" /> },
       { id: 'poket', label: 'Poket PayLink', icon: <CreditCard className="size-4" /> },

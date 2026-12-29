@@ -68,14 +68,14 @@ const ENTITIES: Record<string, Noun> = {
   SALES_PROSPECT: ['prospecto', false], ENTERPRISE_GROUP: ['grupo empresarial', false], EXPENSE_CATEGORY: ['categoría de gasto', true],
   COST_CENTER: ['centro de costo', false], BUDGET_ITEM: ['partida de presupuesto', true], TAX_CATALOG: ['impuesto', false],
   CUSTOMER_OPENING_BALANCE: ['saldo inicial de cliente', false], SUPPLIER_OPENING_BALANCE: ['saldo inicial de proveedor', false],
-  CUSTOMER_BALANCE_ADJUSTMENT: ['ajuste de saldo de cliente', false],
+  CUSTOMER_BALANCE_ADJUSTMENT: ['ajuste de saldo de cliente', false], LEAD: ['lead', false],
 };
 
 /** Recursos de las rutas (para los registros automáticos). */
 const RESOURCES: Record<string, Noun> = {
   'sales/orders': ['orden de venta', true], 'sales/estimates': ['cotización', true], 'sales/quotes': ['cotización', true],
   'sales/invoices': ['factura', true], 'sales/payments': ['pago recibido', false], 'sales/credit-notes': ['nota de crédito', true],
-  'sales/returns': ['devolución de venta', true], 'sales/customers': ['cliente', false], 'purchases/orders': ['orden de compra', true],
+  'sales/returns': ['devolución de venta', true], 'sales/customers': ['cliente', false], 'sales/leads': ['lead', false], 'purchases/orders': ['orden de compra', true],
   'purchases/receipts': ['recepción de compra', true], 'purchases/invoices': ['factura de proveedor', true],
   'purchases/payments': ['pago a proveedor', false], 'purchases/requests': ['solicitud de compra', true],
   'purchases/expenses': ['gasto', false], 'purchases/suppliers': ['proveedor', false], 'restaurant/orders': ['orden de restaurante', true],
@@ -161,7 +161,7 @@ function routeInfo(log: AuditHumanInput) {
   return { method, noun, last, onExisting: rest.some(isId) };
 }
 
-const LABEL_KEYS = ['number', 'documentNumber', 'invoiceNumber', 'orderNumber', 'receiptNumber', 'estimateNumber', 'auditNumber', 'name', 'title', 'subject', 'employeeNumber'];
+const LABEL_KEYS = ['number', 'documentNumber', 'invoiceNumber', 'orderNumber', 'receiptNumber', 'estimateNumber', 'auditNumber', 'name', 'title', 'subject', 'employeeNumber', 'company'];
 
 function readable(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;

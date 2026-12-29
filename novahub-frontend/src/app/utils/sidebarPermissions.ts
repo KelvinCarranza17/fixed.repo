@@ -280,6 +280,7 @@ export const SIDEBAR_SUBMENU_MODULE_REQUIREMENTS: Record<string, string[]> = {
   'configuracion:documentos-pdf': ['CONFIG_PDF'],
   'configuracion:seguridad': ['CONFIG_SECURITY'],
   'configuracion:auditoria': ['AUDIT_LOGS'],
+  'configuracion:reporte-actividad': ['AUDIT_LOGS'],
   'configuracion:currency': ['CONFIG_CURRENCY'],
   'configuracion:nova-pulse': ['CONFIG_NOVA_PULSE'],
   'configuracion:poket': ['CONFIG_COMPANY'],
@@ -465,6 +466,7 @@ export const SIDEBAR_SUBMENU_MODULE_REQUIREMENTS: Record<string, string[]> = {
   reminders: ['LEGAL_REMINDERS'],
 
   'reportes-ventas': ['REPORTS_SALES'],
+  'reportes-ventas-detalle': ['REPORTS_SALES'],
   'reportes-compras': ['REPORTS_PURCHASES'],
   'reportes-financieros': ['REPORTS_FINANCIAL'],
   'reportes-inventario': ['REPORTS_INVENTORY'],
@@ -538,6 +540,7 @@ export const SIDEBAR_SUBMENU_PERMISSION_MODULES: Record<string, string[]> = {
   'configuracion:documentos-pdf': ['CONFIG_PDF'],
   'configuracion:seguridad': ['CONFIG_SECURITY'],
   'configuracion:auditoria': ['AUDIT_LOGS'],
+  'configuracion:reporte-actividad': ['AUDIT_LOGS'],
   'configuracion:currency': ['CONFIG_CURRENCY'],
   'configuracion:nova-pulse': ['CONFIG_NOVA_PULSE'],
   'configuracion:poket': ['CONFIG_COMPANY'],
