@@ -79,7 +79,7 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
     setSaving(true);
     try {
       // Datos del préstamo o crédito para el baucher; si la consulta falla, el abono se registra igual.
-      const contract: any = await (target.kind === 'CUSTOMER_LOAN' ? customerLoansService.getById(target.id) : creditNotesService.getById(target.id)).catch(() => null);
+      const contract: any = target.kind === 'INVOICE' ? null : await (target.kind === 'CUSTOMER_LOAN' ? customerLoansService.getById(target.id) : creditNotesService.getById(target.id)).catch(() => null);
       let result: any;
       if (target.kind === 'INVOICE') {
         result = await paymentsService.create({ ...payment, customerId: target.customerId || undefined, invoiceId: target.id, date: new Date().toISOString() } as Parameters<typeof paymentsService.create>[0], createIdempotencyKey('invoice-payment'));
@@ -130,7 +130,7 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
           currency,
           disbursedAt: contract?.disbursedAt || contract?.date || contract?.createdAt,
           dueDate: contract?.dueDate || contract?.invoice?.dueDate,
-          principal: Number(contract?.principal ?? contract?.principalAmount) || Number(contract?.total || 0),
+          principal: Number(contract?.principal ?? contract?.principalAmount) || Number(contract?.total ?? target.total ?? 0),
           total: Number(contract?.total ?? target.total ?? 0),
           previousBalance: balance,
           payment: numericAmount,
