@@ -3,7 +3,7 @@ import { loadCustomers, type AllStatementsInput } from './allStatementsReport';
 import { currencyName, shortDate } from './customerStatementReport';
 import { resolvePdfLogo } from './export-utils';
 import { previewExcelFile } from './filePreview';
-import { overdueByCurrency, sumOverdue } from './overdueReport';
+import { overdueByCurrency } from './overdueReport';
 
 /** «Cartera vencida» de todos los clientes: Cliente · Doc · Vence · Días mora · Saldo, igual en PDF y en Excel. */
 const HEAD = ['Cliente', 'Doc', 'Vence', 'Días mora', 'Saldo'];
@@ -54,12 +54,10 @@ export async function downloadOverduePdf(input: AllStatementsInput) {
     header();
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(30, 41, 59);
     doc.text(`${symbol} · ${plural(group.clients.length, 'cliente')} · ${plural(group.documents, 'documento')}${group.dueToday ? ` · ${group.dueToday} vence${group.dueToday === 1 ? '' : 'n'} hoy` : ''}`, M, y + 1);
-    const body: any[] = [];
-    group.clients.forEach(({ client, rows }, index) => {
-      // Un tono por cliente, para seguir sus documentos de un vistazo.
-      const fill = index % 2 ? [255, 255, 255] : [243, 244, 246];
-      rows.forEach((row) => body.push([client, row.number, shortDate(row.due), row.late, amount(row.balance)].map((content) => ({ content, styles: { fillColor: fill, ...(row.late > 0 ? {} : { textColor: [146, 100, 14], fontStyle: 'italic' }) } }))));
-      if (rows.length > 1) body.push([{ content: `Subtotal ${client}`, colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: fill } }, { content: amount(sumOverdue(rows, 'balance')), styles: { fontStyle: 'bold', fillColor: fill, lineWidth: { top: 0.2 }, lineColor: NAVY } }]);
+    // Una sola tabla, sin cortes por cliente; el total va al final.
+    const body = group.clients.flatMap(({ client, rows }) => rows.map((row) => ({ client, row }))).map(({ client, row }, index) => {
+      const styles = { fillColor: index % 2 ? [255, 255, 255] : [243, 244, 246], ...(row.late > 0 ? {} : { textColor: [146, 100, 14], fontStyle: 'italic' }) };
+      return [client, row.number, shortDate(row.due), row.late, amount(row.balance)].map((content) => ({ content, styles }));
     });
     autoTable(doc, {
       startY: y + 3, margin: { left: M, right: M, top: TOP, bottom: 16 },
@@ -87,7 +85,7 @@ export async function downloadOverduePdf(input: AllStatementsInput) {
   return true;
 }
 
-/** La misma tabla en Excel; subtotales y total son fórmulas que solo suman lo que tiene mora. */
+/** La misma tabla en Excel; el total es una fórmula que solo suma lo que tiene mora. */
 export async function downloadOverdueExcel(input: AllStatementsInput) {
   const groups = await load(input);
   if (!groups.length) return false;
@@ -117,15 +115,10 @@ export async function downloadOverdueExcel(input: AllStatementsInput) {
     sheet.addRow([]);
     const head = sheet.addRow(HEAD.map((label) => (label === 'Saldo' ? `Saldo (${symbol})` : label)));
     style(head, { bold: true, color: { argb: 'FFFFFFFF' } }, 'FF313F53');
-    const sumLate = (from: number, to: number) => `SUMIF(D${from}:D${to},">0",E${from}:E${to})`;
-    group.clients.forEach(({ client, rows }, index) => {
-      const fill = index % 2 ? undefined : 'FFF3F4F6';
-      const first = sheet.rowCount + 1;
-      rows.forEach((row) => style(sheet.addRow([client, row.number, shortDate(row.due), row.late, row.balance]), row.late > 0 ? {} : { italic: true, color: { argb: 'FF92640E' } }, fill));
-      // El subtotal deja vacía la columna de mora, así el total final no lo cuenta dos veces.
-      if (rows.length > 1) style(sheet.addRow([`Subtotal ${client}`, '', '', null, { formula: sumLate(first, sheet.rowCount), result: sumOverdue(rows, 'balance') }]), { bold: true }, fill);
+    group.clients.flatMap(({ client, rows }) => rows.map((row) => ({ client, row }))).forEach(({ client, row }, index) => {
+      style(sheet.addRow([client, row.number, shortDate(row.due), row.late, row.balance]), row.late > 0 ? {} : { italic: true, color: { argb: 'FF92640E' } }, index % 2 ? undefined : 'FFF3F4F6');
     });
-    const total = sheet.addRow([`Total cartera vencida (${symbol})`, '', '', null, { formula: sumLate(head.number + 1, sheet.rowCount), result: group.balance }]);
+    const total = sheet.addRow([`Total cartera vencida (${symbol})`, '', '', null, { formula: `SUMIF(D${head.number + 1}:D${sheet.rowCount},">0",E${head.number + 1}:E${sheet.rowCount})`, result: group.balance }]);
     style(total, { bold: true, color: { argb: 'FFFFFFFF' } }, 'FF313F53');
   });
   await previewExcelFile(new Blob([await workbook.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `cartera_vencida_${today()}.xlsx`);
