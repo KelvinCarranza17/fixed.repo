@@ -63,7 +63,7 @@ export function ReceiptSelectionBar({ receipts, canLink, canCancel, onRemove, on
           {canLink && <> · {money(total, receiptCurrency(receipts[0]))}</>}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {canLink && <Button type="button" size="sm" className="rounded-xl" disabled={receipts.length < 2} title={receipts.length < 2 ? 'Marca al menos dos recepciones' : undefined} onClick={onLink}><Link2 className="mr-2 size-4" />Vincular factura</Button>}
+          {canLink && <Button type="button" size="sm" className="rounded-xl" onClick={onLink}><Link2 className="mr-2 size-4" />Vincular factura</Button>}
           {canCancel && <Button type="button" size="sm" variant="destructive" className="rounded-xl" onClick={onCancel}>Cancelar recepciones</Button>}
           <Button type="button" size="sm" variant="ghost" className="rounded-xl" onClick={onClear}>Quitar selección</Button>
         </div>
@@ -79,7 +79,7 @@ export function ReceiptSelectionBar({ receipts, canLink, canCancel, onRemove, on
           </li>
         ))}
       </ul>
-      {canLink && receipts.length < 2 && <p className="text-[11px] text-muted-foreground">Marca otra recepción del mismo proveedor para compartir la factura.</p>}
+      {canLink && receipts.length < 2 && <p className="text-[11px] text-muted-foreground">Puedes vincular la factura solo a esta, o marcar otras del mismo proveedor para compartirla.</p>}
     </section>
   );
 }
@@ -96,11 +96,11 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
     if (!number.trim()) return toast.error('Ingresa el número de factura del proveedor.');
     if (files.length === 0) return toast.error('Selecciona al menos una imagen o PDF de la factura.');
     setSaving(true);
-    const toastId = toast.loading('Vinculando factura a las recepciones...');
+    const toastId = toast.loading('Vinculando factura...');
     try {
       const attachments = await uploadEvidence(files, `recepciones/${receipts[0].id}`, false);
       await purchaseReceiptsService.registerInvoiceGroup({ receiptIds: receipts.map((receipt) => String(receipt.id)), number: number.trim(), date: date || undefined, dueDate: dueDate || undefined, attachments });
-      toast.success(`Factura ${number.trim()} vinculada a ${receipts.length} recepciones. Ya puedes pagarla.`, { id: toastId });
+      toast.success(`Factura ${number.trim()} vinculada a ${receipts.length === 1 ? receipts[0].number : `${receipts.length} recepciones`}. Ya puedes pagarla.`, { id: toastId });
       onSaved();
     } catch (error: any) {
       toast.error(errorMessage(error, 'No se pudo vincular la factura.'), { id: toastId });
@@ -114,7 +114,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
       <DialogContent className="max-h-[92vh] w-[calc(100vw-1rem)] !max-w-xl overflow-y-auto rounded-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 nh-module-title"><Link2 className="size-5 text-primary" />Vincular factura</DialogTitle>
-          <DialogDescription>Un solo número de factura para {receipts.length} recepciones de {receipts[0]?.supplier?.name || 'este proveedor'}. Se pagarán juntas.</DialogDescription>
+          <DialogDescription>{receipts.length === 1 ? `Factura de ${receipts[0]?.number} de ${receipts[0]?.supplier?.name || 'este proveedor'}.` : `Un solo número de factura para ${receipts.length} recepciones de ${receipts[0]?.supplier?.name || 'este proveedor'}. Se pagarán juntas.`}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-border bg-muted/10 p-3 text-xs">
           {receipts.map((receipt) => (
