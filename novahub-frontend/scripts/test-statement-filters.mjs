@@ -1,7 +1,7 @@
 // Prueba: filtro múltiple de origen/destino y saldos a favor del estado de cuenta de todos.
 import assert from 'node:assert/strict';
 import { buildCustomerLedger, filterLedgerRoute, matchesRoute, routeFilterLabel } from '../src/app/utils/customerLedger.ts';
-import { favorByName, missingFavor } from '../src/app/utils/statementFavor.ts';
+import { advanceDetail, favorByName, missingFavor } from '../src/app/utils/statementFavor.ts';
 
 const routes = (origin, destination) => [{ origin, destination }];
 const filter = (origins = [], destinations = []) => ({ origins, destinations });
@@ -32,5 +32,13 @@ assert.deepEqual([...favor.get('ANA').amounts], [['NIO', 150.5], ['USD', 20]], '
 const rows = [{ kind: 'invoice', currency: 'NIO', balance: 900 }, { kind: 'advance', currency: 'NIO', balance: -100 }, { kind: 'advance', currency: 'USD', balance: -20 }];
 assert.deepEqual(missingFavor(rows, favor.get('ANA').amounts), [{ currency: 'NIO', amount: 50.5 }]);
 assert.deepEqual(missingFavor(rows, undefined), []);
+
+// El anticipo dice de qué pago recibido sale y por qué.
+const money = (value) => `C$ ${value}`;
+assert.equal(
+  advanceDetail({ method: 'TRANSFER', bankAccount: { bankName: 'Lafise' }, reference: '99', notes: 'Pago a varias facturas\nRecibo 7 · Anticipo', amount: 100, advanceAppliedAmount: 40 }, money),
+  'Pago recibido como anticipo · Transferencia · Lafise · ref. 99 · Motivo: Pago a varias facturas · Recibo 7 · Anticipo · Recibido C$ 100, aplicado C$ 40',
+);
+assert.match(advanceDetail({ account: { name: 'BAC Cordobas' }, amount: 5 }, money), /^Pago recibido como anticipo · BAC · Motivo: sin anotar$/);
 
 console.log('Filtros del estado de cuenta: OK');

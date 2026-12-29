@@ -101,20 +101,23 @@ export async function downloadAllStatementsPdf(input: AllStatementsInput) {
     groupStatementByCurrency(customer.rows).forEach(([currency, list]) => {
       ensureSpace(24);
       doc.setFontSize(9); doc.text(currencyName(currency), M, y + 1); y += 2.5;
+      // Bajo cada anticipo va una línea con el pago recibido del que sale y su motivo.
+      const body: any[] = list.flatMap((row) => {
+        const cells = [shortDate(row.date), row.number, row.order, row.kind === 'favor' ? '' : row.terms, shortDate(row.due), statementMoney(row.total, currency), statementMoney(row.paid, currency), statementMoney(row.balance, currency), row.late || ''];
+        return row.detail ? [cells, [{ content: row.detail, colSpan: HEAD.length, styles: { fontSize: 7, textColor: [71, 85, 105], cellPadding: { top: 0, bottom: 1.5, left: 6, right: 1.5 } } }]] : [cells];
+      });
+      body.push(['', '', '', '', 'Totales', statementMoney(sum(list, 'total'), currency), statementMoney(sum(list, 'paid'), currency), statementMoney(sum(list, 'balance'), currency), '']);
       autoTable(doc, {
         startY: y, margin: { left: M, right: M, top: TOP, bottom: 16 },
         head: [HEAD],
-        body: [
-          ...list.map((row) => [shortDate(row.date), row.number, row.order, row.kind === 'favor' ? '' : row.terms, shortDate(row.due), statementMoney(row.total, currency), statementMoney(row.paid, currency), statementMoney(row.balance, currency), row.late || '']),
-          ['', '', '', '', 'Totales', statementMoney(sum(list, 'total'), currency), statementMoney(sum(list, 'paid'), currency), statementMoney(sum(list, 'balance'), currency), ''],
-        ],
+        body,
         theme: 'plain',
         styles: { fontSize: 8, cellPadding: { top: 1, bottom: 1, left: 1.5, right: 1.5 }, textColor: [30, 41, 59] },
         headStyles: { fontStyle: 'bold', lineWidth: { bottom: 0.3 }, lineColor: [30, 41, 59] },
         columnStyles: { 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right', fontStyle: 'bold' }, 8: { halign: 'right' } },
         didParseCell: (data: any) => {
           if (data.section === 'head' && data.column.index >= 5) data.cell.styles.halign = 'right';
-          if (data.section === 'body' && data.row.index === list.length) { data.cell.styles.fontStyle = 'bold'; data.cell.styles.lineWidth = { top: 0.3 }; data.cell.styles.lineColor = [30, 41, 59]; }
+          if (data.section === 'body' && data.row.index === body.length - 1) { data.cell.styles.fontStyle = 'bold'; data.cell.styles.lineWidth = { top: 0.3 }; data.cell.styles.lineColor = [30, 41, 59]; }
         },
         didDrawPage: () => header(),
       });
@@ -139,7 +142,7 @@ export async function downloadAllStatementsExcel(input: AllStatementsInput) {
   input.onProgress?.('Armando el Excel…');
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Saldos de cartera');
-  sheet.columns = [12, 18, 10, 8, 14, 17, 17, 17, 8].map((width) => ({ width }));
+  sheet.columns = [12, 18, 10, 8, 14, 17, 17, 17, 8, 70].map((width) => ({ width }));
   const logo = await resolvePdfLogo(input.tenantLogo).catch(() => '');
   const extension = /^data:image\/(png|jpe?g)/i.exec(logo)?.[1].toLowerCase().replace('jpg', 'jpeg');
   if (extension) sheet.addImage(workbook.addImage({ base64: logo, extension: extension as 'png' | 'jpeg' }), { tl: { col: 7, row: 0 }, ext: { width: 110, height: 48 } });
@@ -152,10 +155,10 @@ export async function downloadAllStatementsExcel(input: AllStatementsInput) {
     sheet.addRow([customer.name]).font = { name: 'Arial', bold: true, size: 11 };
     groupStatementByCurrency(customer.rows).forEach(([currency, list]) => {
       font(sheet.addRow([currencyName(currency)]), true);
-      const head = sheet.addRow(HEAD);
+      const head = sheet.addRow(list.some((row) => row.detail) ? [...HEAD, 'Detalle'] : HEAD);
       head.eachCell((cell) => { cell.font = { name: 'Arial', bold: true }; cell.border = { bottom: { style: 'thin' } }; });
       const first = head.number + 1;
-      list.forEach((row) => font(sheet.addRow([shortDate(row.date), row.number, row.order, row.kind === 'favor' ? null : row.terms, shortDate(row.due), row.total, row.paid, row.balance, row.late || null])));
+      list.forEach((row) => font(sheet.addRow([shortDate(row.date), row.number, row.order, row.kind === 'favor' ? null : row.terms, shortDate(row.due), row.total, row.paid, row.balance, row.late || null, row.detail || null])));
       const last = head.number + list.length;
       const totals = sheet.addRow(['', '', '', '', 'Totales', { formula: `SUM(F${first}:F${last})`, result: sum(list, 'total') }, { formula: `SUM(G${first}:G${last})`, result: sum(list, 'paid') }, { formula: `SUM(H${first}:H${last})`, result: sum(list, 'balance') }, '']);
       font(totals, true);
