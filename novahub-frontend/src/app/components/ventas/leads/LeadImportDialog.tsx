@@ -19,7 +19,8 @@ export function LeadImportDialog({ onClose, onDone }: { onClose: () => void; onD
   const [items, setItems] = useState<SheetLead[]>([]);
   const [fileName, setFileName] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
-  const [result, setResult] = useState<{ created: number; errors: Array<{ row: number; message: string }> } | null>(null);
+  const [updateExisting, setUpdateExisting] = useState(false);
+  const [result, setResult] = useState<{ created: number; updated: number; unchanged: number; errors: Array<{ row: number; message: string }> } | null>(null);
   const busy = progress !== null;
   const ready = items.filter((item) => item.problems.length === 0);
   const withProblems = items.length - ready.length;
@@ -40,25 +41,41 @@ export function LeadImportDialog({ onClose, onDone }: { onClose: () => void; onD
   const load = async () => {
     const errors: Array<{ row: number; message: string }> = [];
     let created = 0;
+    let updated = 0;
+    let unchanged = 0;
     setProgress(0);
     let sent = 0;
     try {
       for (; sent < ready.length; sent += BATCH) {
         const batch = ready.slice(sent, sent + BATCH);
-        const response = await businessLeadsService.bulkCreate(batch.map((item) => item.lead));
-        created += response.created;
-        errors.push(...response.errors.map((error) => ({ row: batch[error.row - 1]?.row ?? error.row, message: error.message })));
+        let toCreate = batch;
+        const rowErrors = (list: Array<{ row: number; message: string }>, source: SheetLead[]) => errors.push(...list.map((error) => ({ row: source[error.row - 1]?.row ?? error.row, message: error.message })));
+        if (updateExisting) {
+          const changes = await businessLeadsService.bulkUpdate(batch.map((item) => item.lead));
+          updated += changes.updated;
+          unchanged += changes.unchanged;
+          rowErrors(changes.errors, batch);
+          toCreate = changes.notFound.map((position) => batch[position - 1]);
+        }
+        if (toCreate.length) {
+          const response = await businessLeadsService.bulkCreate(toCreate.map((item) => item.lead));
+          created += response.created;
+          rowErrors(response.errors, toCreate);
+        }
         setProgress(Math.min(ready.length, sent + BATCH));
       }
     } catch (error) {
-      errors.push({ row: ready[sent]?.row ?? 0, message: `${failure(error)} Desde esta fila no se confirmó la carga; puedes volver a subir el archivo y los repetidos se omiten.` });
+      errors.push({ row: ready[sent]?.row ?? 0, message: `${failure(error)} Desde esta fila no se confirmó la carga; puedes volver a subir el archivo; los que ya entraron no se duplican.` });
     }
     setProgress(null);
-    setResult({ created, errors });
+    setResult({ created, updated, unchanged, errors });
     setItems([]);
-    if (created) { toast.success(`${formatQuantityNumber(created)} lead${created === 1 ? '' : 's'} cargado${created === 1 ? '' : 's'}`); onDone(); }
+    if (created || updated) {
+      toast.success([created && `${formatQuantityNumber(created)} nuevo${created === 1 ? '' : 's'}`, updated && `${formatQuantityNumber(updated)} actualizado${updated === 1 ? '' : 's'}`].filter(Boolean).join(' · '));
+      onDone();
+    }
     // Se cierra sola solo si todo entró; con filas sin cargar se queda abierta para ver cuáles y por qué.
-    if (created && errors.length === 0) onClose();
+    if ((created || updated) && errors.length === 0) onClose();
   };
 
   return (
@@ -79,6 +96,14 @@ export function LeadImportDialog({ onClose, onDone }: { onClose: () => void; onD
           </Button>
           {fileName && <span className="min-w-0 truncate text-xs text-muted-foreground">{fileName}</span>}
         </div>
+
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={updateExisting} onChange={(event) => setUpdateExisting(event.target.checked)} disabled={busy} />
+          <span className="min-w-0">
+            <span className="font-semibold">Actualizar los leads que ya existen</span>
+            <span className="block text-xs text-muted-foreground">Se reconocen por el nombre de la empresa. Solo cambia lo que venga lleno en el archivo; las celdas vacías y la etapa se conservan.</span>
+          </span>
+        </label>
 
         {items.length > 0 && (
           <>
@@ -105,7 +130,7 @@ export function LeadImportDialog({ onClose, onDone }: { onClose: () => void; onD
 
         {result && (
           <div className="space-y-2" role="status">
-            <p className="text-sm font-semibold">{formatQuantityNumber(result.created)} cargado{result.created === 1 ? '' : 's'}{result.errors.length ? ` · ${formatQuantityNumber(result.errors.length)} sin cargar` : ''}.</p>
+            <p className="text-sm font-semibold">{formatQuantityNumber(result.created)} nuevo{result.created === 1 ? '' : 's'} · {formatQuantityNumber(result.updated)} actualizado{result.updated === 1 ? '' : 's'}{result.unchanged ? ` · ${formatQuantityNumber(result.unchanged)} sin cambios` : ''}{result.errors.length ? ` · ${formatQuantityNumber(result.errors.length)} sin cargar` : ''}.</p>
             {result.errors.length > 0 && <ul className="max-h-40 overflow-y-auto rounded-lg bg-destructive/5 p-2 text-xs text-destructive">{result.errors.map((error) => <li key={error.row}>Fila {error.row}: {error.message}</li>)}</ul>}
           </div>
         )}

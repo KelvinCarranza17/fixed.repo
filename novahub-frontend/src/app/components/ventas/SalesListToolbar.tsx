@@ -24,6 +24,8 @@ export interface SalesListToolbarProps {
   searchValue: string;
   onSearchChange: (value: string) => void;
   filters?: ReactNode;
+  /** Filtros siempre visibles justo después del buscador; reemplazan al botón «Filtros». */
+  leadingFilters?: ReactNode;
   /** Filtros siempre visibles en la barra; reemplazan al botón «Filtros» y su panel. */
   inlineFilters?: ReactNode;
   /** Selector de vista a la par de «Más»; la barra pasa a una sola fila que se acomoda al ancho. */
@@ -44,6 +46,7 @@ export function SalesListToolbar({
   searchValue,
   onSearchChange,
   filters,
+  leadingFilters,
   inlineFilters,
   viewControl,
   filterActive = false,
@@ -86,7 +89,7 @@ export function SalesListToolbar({
           />
         </div>
         <div className={flat ? 'contents max-md:[&>button]:flex-1' : 'flex min-w-0 flex-1 flex-wrap items-center gap-2'}>
-          {!inlineFilters && <CollapsibleTrigger asChild>
+          {!inlineFilters && !leadingFilters && <CollapsibleTrigger asChild>
             <Button
               type="button"
               variant={filterActive ? 'secondary' : 'outline'}
@@ -96,6 +99,7 @@ export function SalesListToolbar({
               <SlidersHorizontal className="size-4" /> Filtros
             </Button>
           </CollapsibleTrigger>}
+          {leadingFilters}
           {notificationAction}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
