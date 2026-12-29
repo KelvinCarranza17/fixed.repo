@@ -45,7 +45,6 @@ export function useCollectionVoucher(enabled: boolean) {
     const data = await current.data;
     const money = (value: number) => formatCurrencyAmount(value, current.currency || baseCurrency);
     const paid = Number(current.payment.amount || 0);
-    const totalDue = money(current.totalDue ?? data?.totalDue ?? current.previousBalance);
     return buildCollectionVoucherLines({
       companyName: user?.sessionBranding?.name || user?.tenantName || 'Empresa',
       companyPhone: data?.companyPhone,
@@ -54,9 +53,8 @@ export function useCollectionVoucher(enabled: boolean) {
       paidAt: new Date(current.payment.createdAt || current.payment.date || Date.now()),
       disbursedAt: data?.disbursedAt,
       dueDate: data?.dueDate,
-      // Los saldos importados no guardan el desembolso: se muestra el total a pagar. Un préstamo conserva su monto real.
-      disbursedAmount: data?.disbursedAmount ? money(data.disbursedAmount) : totalDue,
-      totalDue,
+      disbursedAmount: data?.disbursedAmount ? money(data.disbursedAmount) : null,
+      totalDue: money(current.totalDue ?? data?.totalDue ?? current.previousBalance),
       previousBalance: money(current.previousBalance),
       payment: money(paid),
       currentBalance: money(Math.max(0, Math.round((current.previousBalance - paid) * 100) / 100)),

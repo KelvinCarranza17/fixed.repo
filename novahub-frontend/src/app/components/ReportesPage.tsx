@@ -1,4 +1,4 @@
-import { BarChart3, MapPinned, Package, ShoppingCart, Truck, Users, Wallet } from 'lucide-react';
+import { BarChart3, ListChecks, MapPinned, Package, ShoppingCart, Truck, Users, Wallet } from 'lucide-react';
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Tabs, TabsContent } from './ui/tabs';
@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 import { FinanceReportTab } from './reportes/FinanceReportTab';
 import { SalesReportTab } from './reportes/SalesReportTab';
+import { VentasDetalleReport } from './reportes/VentasDetalleReport';
 import { FuelTraceReport } from './reportes/FuelTraceReport';
 import { ReferralCommissionsReport } from './reportes/ReferralCommissionsReport';
 import { OrderEntryReport } from './reportes/OrderEntryReport';
@@ -31,6 +32,7 @@ interface ReportesPageProps {
 
 const REPORT_TAB_CONFIG = [
   { id: 'reportes-ventas', label: 'Ventas', module: 'REPORTS_SALES', icon: ShoppingCart },
+  { id: 'reportes-ventas-detalle', label: 'Ventas a detalle', module: 'REPORTS_SALES', icon: ListChecks },
   { id: 'reportes-compras', label: 'Compras', module: 'REPORTS_PURCHASES', icon: ShoppingCart },
   { id: 'reportes-financieros', label: 'Financiero', module: 'REPORTS_FINANCIAL', icon: Wallet },
   { id: 'reportes-inventario', label: 'Inventario de Mercancías', module: 'REPORTS_INVENTORY', icon: Package },
@@ -146,7 +148,7 @@ export function ReportesPage({ activeSubModule, onSubModuleChange, isSidebarColl
 
   return (
     <div className="reports-module mx-auto w-full max-w-[1700px] space-y-4 p-4 pb-20 sm:p-6 md:px-10 md:pb-20 md:pt-4">
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      {activeTab !== 'reportes-ventas-detalle' && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
           <Select value={dateRange} onValueChange={setDateRange}>
             <SelectTrigger className="w-full max-w-full bg-background sm:w-[180px]">
               <SelectValue placeholder="Periodo" />
@@ -161,7 +163,7 @@ export function ReportesPage({ activeSubModule, onSubModuleChange, isSidebarColl
             </SelectContent>
           </Select>
           <ExportMenu disabled={!canExportActiveReport} onPdf={handleExportPDF} onExcel={handleExportExcel} pdfContentModes={GRAPH_PDF_TABS.has(activeTab) ? PDF_CONTENT_MODES : undefined} />
-      </div>
+      </div>}
 
       <CurrencyValuationBanner />
 
@@ -182,6 +184,9 @@ export function ReportesPage({ activeSubModule, onSubModuleChange, isSidebarColl
           {activeTab === 'reportes-ventas' && <FuelTraceReport />}
           {activeTab === 'reportes-ventas' && <ReferralCommissionsReport />}
           {activeTab === 'reportes-ventas' && <OrderEntryReport />}
+        </TabsContent>
+        <TabsContent value="reportes-ventas-detalle" className="m-0 mt-4 outline-none">
+          {activeTab === 'reportes-ventas-detalle' && <VentasDetalleReport />}
         </TabsContent>
         <TabsContent value="reportes-compras" className="m-0 mt-4 outline-none">
           {activeTab === 'reportes-compras' && <PurchasesReportTab ref={purchasesRef} dateRange={dateRange} />}

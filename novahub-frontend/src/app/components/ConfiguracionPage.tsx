@@ -51,6 +51,7 @@ import { DEFAULT_EXCHANGE_RATE, formatExchangeRate } from '../utils/currency';
 import { optimizeImageFile } from '../utils/image-optimization';
 import { FastColorInput } from './ui/FastColorInput';
 import { AuditoriaPage } from './AuditoriaPage';
+import { ReporteActividadPage } from './ReporteActividadPage';
 import { THEME_PRESETS, type ThemePreset } from '../constants/themePresets';
 import { NovaPulseView } from './configuracion/NovaPulseView';
 import { canAccessModuleView } from '../utils/moduleViewAccess';
@@ -595,6 +596,7 @@ const ALL_TABS: TabDef[] = [
   { id: 'documentos-pdf', label: 'Documentos PDF', icon: FileText, scenario: ['superadmin', 'partner', 'client'] },
   { id: 'seguridad', label: 'Seguridad', icon: KeyRound, scenario: ['superadmin', 'partner', 'client'] },
   { id: 'auditoria', label: 'Logs y auditoría', icon: Activity, scenario: ['superadmin', 'partner', 'client'] },
+  { id: 'reporte-actividad', label: 'Reporte de actividad', icon: Activity, scenario: ['superadmin', 'partner', 'client'] },
   { id: 'currency', label: 'Moneda & Cambio', icon: Coins, scenario: ['superadmin', 'partner', 'client'] },
   { id: 'nova-pulse', label: 'Nova Pulse', icon: MessageCircle, scenario: ['superadmin', 'partner', 'client'] },
   { id: 'poket', label: 'Poket PayLink', icon: CreditCard, scenario: ['superadmin', 'partner', 'client'] },
@@ -606,6 +608,7 @@ const CONFIG_TAB_PERMISSIONS: Record<string, string> = {
   'documentos-pdf': 'CONFIG_PDF',
   seguridad: 'CONFIG_SECURITY',
   auditoria: 'AUDIT_LOGS',
+  'reporte-actividad': 'AUDIT_LOGS',
   currency: 'CONFIG_CURRENCY',
   'nova-pulse': 'CONFIG_NOVA_PULSE',
   poket: 'CONFIG_COMPANY',
@@ -2032,6 +2035,10 @@ export function ConfiguracionPage({ initialTab = 'branding', onTabChange, isSide
         {/* ══════════ TAB: LOGS Y AUDITORÍA ══════════ */}
         <TabsContent value="auditoria" className="mt-0">
           <AuditoriaPage />
+        </TabsContent>
+
+        <TabsContent value="reporte-actividad" className="mt-0">
+          <ReporteActividadPage />
         </TabsContent>
 
         {/* ══════════ TAB: MONEDA & CAMBIO ══════════ */}
