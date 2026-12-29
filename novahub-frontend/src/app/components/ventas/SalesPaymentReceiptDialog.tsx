@@ -21,7 +21,9 @@ interface SalesPaymentReceiptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   formatAmount: (amount: number, currency?: string, rate?: number) => string;
-  onPrint: (copies: number) => void | Promise<void>;
+  onPrint: (copies: number) => unknown;
+  /** Reemplaza el ticket térmico genérico cuando la empresa usa un voucher propio. */
+  onPrintThermal?: (copies: number) => Promise<void>;
   title?: string;
 }
 
@@ -31,6 +33,7 @@ export function SalesPaymentReceiptDialog({
   onOpenChange,
   formatAmount,
   onPrint,
+  onPrintThermal,
   title = 'Pago registrado',
 }: SalesPaymentReceiptDialogProps) {
   const { baseCurrency } = useCurrency();
@@ -79,7 +82,8 @@ export function SalesPaymentReceiptDialog({
     setPrintError('');
     setPrintSuccess('');
     try {
-      await printThermalPaymentTicket({
+      if (onPrintThermal) await onPrintThermal(copyCount);
+      else await printThermalPaymentTicket({
         number: payment.number,
         date: formatCivilDateTime(payment.date, payment.createdAt) || payment.date,
         customerName: payment.customer?.name || 'Cliente',

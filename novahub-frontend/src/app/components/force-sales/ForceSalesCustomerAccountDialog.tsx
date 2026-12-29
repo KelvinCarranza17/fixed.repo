@@ -114,8 +114,8 @@ export function ForceSalesCustomerAccountDialog({ customerId, customerName, tota
           {!error && rows.some((row) => !row.canPay) && <p className="text-xs text-muted-foreground">Tu rol no permite registrar abonos en algunos de estos documentos.</p>}
         </DialogContent>
       </Dialog>
-      <CustomerGeneralBalancePaymentDialog target={generalTarget} open={Boolean(generalTarget)} onOpenChange={(open) => { if (!open) setGeneralTarget(null); }} onPaid={paid} />
-      <CustomerCreditPaymentDialog target={documentTarget} open={Boolean(documentTarget)} onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} onPaid={paid} />
+      <CustomerGeneralBalancePaymentDialog collectionVoucher target={generalTarget} open={Boolean(generalTarget)} onOpenChange={(open) => { if (!open) setGeneralTarget(null); }} onPaid={paid} />
+      <CustomerCreditPaymentDialog collectionVoucher target={documentTarget} open={Boolean(documentTarget)} onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} onPaid={paid} />
     </>
   );
 }

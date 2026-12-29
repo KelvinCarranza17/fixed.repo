@@ -39,6 +39,17 @@ export type PortfolioCustomer = {
   };
 };
 
+export type CollectionVoucherData = {
+  portfolioName: string | null;
+  collectorName: string | null;
+  companyPhone: string | null;
+  totalDue: number | null;
+  dueDate: string | null;
+  disbursedAt: string | null;
+  disbursedAmount: number | null;
+  overdue: number | null;
+};
+
 export type ForceSalesPortfolio = {
   id: string;
   name: string;
@@ -197,6 +208,10 @@ export type PortfolioPointDetails = {
 export const forceSalesPortfoliosService = {
   list: (includeHistory = true) => api.get<ForceSalesPortfolio[]>('/force-sales/portfolios', { params: { includeHistory } }),
   customerAccount: (customerId: string) => api.get<PortfolioCustomerAccount>(`/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/account`),
+  collectionVoucher: (customerId: string, loanId?: string) => api.get<CollectionVoucherData>(
+    `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/collection-voucher`,
+    { params: loanId ? { loanId } : {} },
+  ),
   receivablesSummary: () => api.get<ForceSalesPortfolioReceivablesSummary>('/force-sales/portfolios/receivables-summary'),
   customerHistory: (customerId: string, page = 1, pageSize = 10) => api.get<PortfolioCustomerHistory>(
     `/force-sales/portfolios/customers/${encodeURIComponent(customerId)}/history`,

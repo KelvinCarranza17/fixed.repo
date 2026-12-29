@@ -19,6 +19,7 @@ import { suggestCustomerLoanPayment } from '../../utils/customerLoanPayment';
 import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
 import { toast } from '@/app/services/toast';
 import { SalesPaymentReceiptDialog } from './SalesPaymentReceiptDialog';
+import { useCollectionVoucher } from './useCollectionVoucher';
 
 export type CustomerPaymentTarget = {
   id: string;
@@ -148,7 +149,10 @@ export function CustomerCreditPaymentDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPaid?: (payment: PaymentReceived) => void;
+  /** Cartera y visita de ruta: imprime el voucher de cobro de las empresas que lo usan. */
+  collectionVoucher?: boolean;
 }) {
+  const voucher = useCollectionVoucher(Boolean(props.collectionVoucher));
   const [receipt, setReceipt] = useState<PaymentReceived | null>(null);
   const { user } = useAuth();
   const { baseCurrency, formatAmount } = useCurrency();
@@ -161,14 +165,28 @@ export function CustomerCreditPaymentDialog(props: {
       target={props.target}
       open={props.open}
       onOpenChange={props.onOpenChange}
-      onPaymentRegistered={(payment) => { setReceipt(payment); props.onPaid?.(payment); }}
+      onPaymentRegistered={(payment) => {
+        const target = props.target;
+        if (target?.customerId) voucher.capture({
+          payment,
+          customerId: target.customerId,
+          customerName: target.customer?.name || payment.customer?.name || 'Cliente',
+          loanId: target.kind === 'CUSTOMER_LOAN' ? target.id : undefined,
+          currency: normalizeCurrency(target.currency, baseCurrency),
+          previousBalance: Math.max(0, Number(target.balance ?? target.invoice?.balance ?? Number(target.total || 0) - Number(target.amountPaid || 0))),
+          totalDue: target.total === undefined ? undefined : Number(target.total),
+        });
+        setReceipt(payment);
+        props.onPaid?.(payment);
+      }}
     />
     <SalesPaymentReceiptDialog
       payment={receipt}
       open={Boolean(receipt)}
       onOpenChange={(open) => !open && setReceipt(null)}
       formatAmount={formatAmount}
-      onPrint={(copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined}
+      onPrint={voucher.print?.onPrint ?? ((copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined)}
+      onPrintThermal={voucher.print?.onPrintThermal}
       title={receipt?.sourceType === 'CUSTOMER_LOAN' ? 'Abono del préstamo registrado' : 'Pago registrado'}
     />
   </>;

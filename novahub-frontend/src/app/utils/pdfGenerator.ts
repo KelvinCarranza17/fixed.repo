@@ -577,7 +577,7 @@ export function pdfDesignPaper(settings: Record<string, any>, targetKey?: string
   } as any;
 }
 
-function fitPdfImage(doc: jsPDF, image: string, maxWidth: number, maxHeight: number) {
+export function fitPdfImage(doc: jsPDF, image: string, maxWidth: number, maxHeight: number) {
   let ratio = 2;
   try {
     const properties = doc.getImageProperties(image);
@@ -993,7 +993,7 @@ function htmlSafeColor(value: unknown, fallback: string) {
  * en el PDF. Si el recurso remoto no permite leer sus píxeles, se omite para
  * no entregar un rollo que mezcle color con contenido monocromático.
  */
-async function toGrayscaleImageSource(source?: string | null): Promise<string | undefined> {
+export async function toGrayscaleImageSource(source?: string | null): Promise<string | undefined> {
   if (!source || typeof window === 'undefined') return undefined;
   return new Promise(resolve => {
     const image = new Image();
@@ -1709,7 +1709,7 @@ const SALES_TRANSACTION_TITLES: Record<SalesTransactionDocumentType, string> = {
   'credit-note': 'NOTA DE CRÉDITO',
 };
 
-function savePdfBlob(blob: Blob, fileName: string) {
+export function savePdfBlob(blob: Blob, fileName: string) {
   ensurePdfBrowserPreview(fileName);
   showPdfInBrowserPreview(blob, fileName);
 }

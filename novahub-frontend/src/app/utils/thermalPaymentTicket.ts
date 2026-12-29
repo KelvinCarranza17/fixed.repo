@@ -96,6 +96,20 @@ export function buildThermalPaymentTicket(ticket: ThermalPaymentTicket, copies =
   return new Uint8Array(bytes);
 }
 
+/** Bytes ESC/POS de un voucher ya maquetado en líneas de 32 columnas. */
+export function buildThermalVoucher(lines: Array<{ text: string; bold?: boolean; center?: boolean; underline?: boolean }>, copies = 1): Uint8Array {
+  const bytes: number[] = [];
+  for (let copy = 0; copy < normalizeThermalTicketCopies(copies); copy += 1) {
+    bytes.push(ESC, 0x40);
+    for (const item of lines) {
+      bytes.push(ESC, 0x61, item.center ? 1 : 0, ESC, 0x45, item.bold ? 1 : 0, ESC, 0x2d, item.underline ? 1 : 0);
+      bytes.push(...utf8.encode(line(ascii(item.text))));
+    }
+    bytes.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x00);
+  }
+  return new Uint8Array(bytes);
+}
+
 async function writeBluetoothLowEnergy(ticketBytes: Uint8Array) {
   const bluetooth = (navigator as any).bluetooth;
   const device = await bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVICE_UUIDS });
@@ -155,8 +169,15 @@ export async function printThermalPaymentTicket(
   ticket: ThermalPaymentTicket,
   copies = 1,
 ): Promise<void> {
+  return sendToThermalPrinter(buildThermalPaymentTicket(ticket, copies));
+}
+
+export async function printThermalVoucher(lines: Parameters<typeof buildThermalVoucher>[0], copies = 1): Promise<void> {
+  return sendToThermalPrinter(buildThermalVoucher(lines, copies));
+}
+
+async function sendToThermalPrinter(bytes: Uint8Array): Promise<void> {
   if (!window.isSecureContext) throw new Error('La impresión directa necesita HTTPS o localhost.');
-  const bytes = buildThermalPaymentTicket(ticket, copies);
   const bluetooth = (navigator as any).bluetooth;
   const serial = (navigator as any).serial;
   if (bluetooth?.requestDevice) {

@@ -21,6 +21,7 @@ import { SalesPaymentReceiptDialog } from './SalesPaymentReceiptDialog';
 import { useCustomerFavorSurplus } from './CustomerFavorPanel';
 import { buildGeneralBalancePaymentPayload, isValidGeneralBalancePaymentAmount } from './salesGeneralBalancePayment';
 import { favorTerms } from '../../utils/favorTerminology';
+import { useCollectionVoucher } from './useCollectionVoucher';
 
 export interface CustomerGeneralBalancePaymentTarget {
   prospectId?: string;
@@ -154,14 +155,17 @@ function CustomerGeneralBalancePaymentForm({ target, open, onOpenChange, onPaid 
   );
 }
 
-export function CustomerGeneralBalancePaymentDialog({ target, open, onOpenChange, onPaid }: {
+export function CustomerGeneralBalancePaymentDialog({ target, open, onOpenChange, onPaid, collectionVoucher = false }: {
+  /** Cartera y visita de ruta: imprime el voucher de cobro de las empresas que lo usan. */
+  collectionVoucher?: boolean;
   target: CustomerGeneralBalancePaymentTarget | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPaid: (payment: PaymentReceived) => void;
 }) {
   const { user } = useAuth();
-  const { baseCurrency, formatAmount } = useCurrency();
+  const { baseCurrency, formatAmount, exchangeRate, toBaseAmount } = useCurrency();
+  const voucher = useCollectionVoucher(collectionVoucher);
   const [receipt, setReceipt] = useState<PaymentReceived | null>(null);
   const tenantName = user?.sessionBranding?.name || user?.tenantName || 'Empresa';
   const tenantLogo = user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined;
@@ -172,14 +176,25 @@ export function CustomerGeneralBalancePaymentDialog({ target, open, onOpenChange
       target={target}
       open={open}
       onOpenChange={onOpenChange}
-      onPaid={(payment) => { setReceipt(payment); onPaid(payment); }}
+      onPaid={(payment) => {
+        if (target) voucher.capture({
+          payment,
+          customerId: target.customerId,
+          customerName: target.customerName,
+          currency: baseCurrency,
+          previousBalance: toBaseAmount(Number(target.balance || 0), normalizeCurrency(target.currency, baseCurrency), Number(target.exchangeRate || exchangeRate || 1)),
+        });
+        setReceipt(payment);
+        onPaid(payment);
+      }}
     />
     <SalesPaymentReceiptDialog
       payment={receipt}
       open={Boolean(receipt)}
       onOpenChange={(next) => { if (!next) setReceipt(null); }}
       formatAmount={formatAmount}
-      onPrint={(copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined}
+      onPrint={voucher.print?.onPrint ?? ((copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined)}
+      onPrintThermal={voucher.print?.onPrintThermal}
       title="Abono registrado"
     />
   </>;
