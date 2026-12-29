@@ -43,6 +43,9 @@ export function Calendar({
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
+  // El límite puede traer hora (AAAA-MM-DDTHH:mm); el calendario compara solo el día, para no bloquear el mismo día.
+  const minDay = minDate?.slice(0, 10);
+  const maxDay = maxDate?.slice(0, 10);
   const minYear = minDate ? Number(minDate.slice(0, 4)) : 1000;
   const maxYear = maxDate ? Number(maxDate.slice(0, 4)) : 9999;
 
@@ -54,7 +57,7 @@ export function Calendar({
     const monthStart = `${candidateYear}-${String(candidateMonth + 1).padStart(2, "0")}-01`;
     const monthEndDay = new Date(candidateYear, candidateMonth + 1, 0).getDate();
     const monthEnd = `${candidateYear}-${String(candidateMonth + 1).padStart(2, "0")}-${String(monthEndDay).padStart(2, "0")}`;
-    return !((minDate && monthEnd < minDate) || (maxDate && monthStart > maxDate));
+    return !((minDay && monthEnd < minDay) || (maxDay && monthStart > maxDay));
   };
 
   const isYearInRange = (candidateYear: number) =>
@@ -346,7 +349,7 @@ export function Calendar({
           >
             {calendarDays.map((item, idx) => {
               const dateValue = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, "0")}-${String(item.date.getDate()).padStart(2, "0")}`;
-              const outsideDateRange = Boolean((minDate && dateValue < minDate) || (maxDate && dateValue > maxDate));
+              const outsideDateRange = Boolean((minDay && dateValue < minDay) || (maxDay && dateValue > maxDay));
               const dayDisabled = Boolean(disabled || outsideDateRange);
               return (
                 <button
