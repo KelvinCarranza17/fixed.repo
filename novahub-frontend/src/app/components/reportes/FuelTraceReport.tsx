@@ -26,6 +26,12 @@ const LINK_LABEL: Record<FuelTraceRow['linkStatus'], string> = {
   QUANTITY_UNASSIGNED: 'Galones sin pedido',
 };
 
+const COST_SOURCE_LABEL: Record<NonNullable<FuelTraceRow['costSource']>, string> = {
+  ORDER_CODE: 'Número de pedido',
+  PURCHASE: 'Compra que salió del inventario',
+  STOCK: 'Existencia sin compra (promedio o ajuste)',
+};
+
 const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const day = (value: string | null) => (value ? String(value).slice(0, 10).split('-').reverse().join('/') : '—');
 const money = (value: number | null | undefined, currency: string | null, decimals?: number) => (value == null ? '—' : formatCurrencyAmount(value, currency || 'NIO', false, decimals));
@@ -117,6 +123,7 @@ function FuelTraceTable() {
     ['Factura proveedor', (row) => row.supplierInvoiceNumber || '—'],
     ['Fecha compra', (row) => day(row.purchaseDate)],
     ['Precio compra', (row) => money(row.purchaseUnitPrice, row.purchaseCurrency, 4)],
+    ['Origen del costo', (row) => (row.costSource ? COST_SOURCE_LABEL[row.costSource] : '—')],
     ['Margen por galón', (row) => money(row.unitMargin, row.saleCurrency, 4)],
     ['Compra de lo vendido', (row) => money(row.purchaseAmount, row.purchaseCurrency)],
     ['Venta sin IVA', (row) => money(row.saleNet, row.saleCurrency)],
@@ -150,7 +157,7 @@ function FuelTraceTable() {
 
   // La hoja impresa sirve para avisar qué falta: solo las columnas necesarias; el detalle completo va en Excel.
   const printReport = () => {
-    const printable = ['Fecha venta', 'Factura', 'Cliente', 'Producto', 'Cantidad', 'Remisión', 'Pedido proveedor', 'Orden de compra', 'Estado', ...(showTripCost ? ['Flete'] : [])];
+    const printable = ['Fecha venta', 'Factura', 'Cliente', 'Producto', 'Cantidad', 'Remisión', 'Pedido proveedor', 'Orden de compra', 'Origen del costo', 'Estado', ...(showTripCost ? ['Flete'] : [])];
     const chosen = columns.filter(([label]) => printable.includes(label));
     printContent(generateTableHtml({
       title: 'Ventas y su compra',

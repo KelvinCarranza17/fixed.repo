@@ -154,6 +154,22 @@ export function formatCivilDateTime(
   return `${date} ${time}`;
 }
 
+/**
+ * Fecha y hora de un abono: el día del documento con la hora real en que se registró.
+ * Los abonos hechos de tarde se guardaron con el día UTC (el siguiente); en ese caso manda el día local del registro.
+ */
+export function formatPaymentDateTime(
+  date: string | null | undefined,
+  createdAt: string | null | undefined,
+  timeZone = 'America/Managua',
+): string {
+  const day = String(date || '').slice(0, 10);
+  const registered = createdAt ? new Date(createdAt) : null;
+  if (!registered || Number.isNaN(registered.getTime())) return formatDateOnly(date);
+  const utcShifted = day === registered.toISOString().slice(0, 10) && day !== todayIso(timeZone, registered);
+  return formatCivilDateTime(utcShifted || !day ? todayIso(timeZone, registered) : day, registered, 'es-NI', timeZone);
+}
+
 /** Formats an event timestamp in the tenant's display zone. */
 export function formatInstant(value: string | number | Date | null | undefined, timeZone = 'America/Managua', locale = 'es-NI'): string {
   if (value === null || value === undefined || value === '') return '';

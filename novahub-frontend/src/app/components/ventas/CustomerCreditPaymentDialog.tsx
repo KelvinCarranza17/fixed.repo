@@ -20,6 +20,7 @@ import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
 import { toast } from '@/app/services/toast';
 import { SalesPaymentReceiptDialog } from './SalesPaymentReceiptDialog';
 import { useCollectionVoucher } from './useCollectionVoucher';
+import { todayIso } from '../../utils/dateFormat';
 
 export type CustomerPaymentTarget = {
   id: string;
@@ -81,7 +82,7 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
     try {
       let result: any;
       if (target.kind === 'INVOICE') {
-        result = await paymentsService.create({ ...payment, customerId: target.customerId || undefined, invoiceId: target.id, date: new Date().toISOString() } as Parameters<typeof paymentsService.create>[0], createIdempotencyKey('invoice-payment'));
+        result = await paymentsService.create({ ...payment, customerId: target.customerId || undefined, invoiceId: target.id, date: todayIso() } as Parameters<typeof paymentsService.create>[0], createIdempotencyKey('invoice-payment'));
       } else if (target.kind === 'CUSTOMER_LOAN') {
         result = await customerLoansService.applyPayment(target.id, { amount: numericAmount, currency, paymentMethod: method, bankAccountId: payment.bankAccountId, reference: payment.reference, payments: [payment] }, createIdempotencyKey('customer-loan-payment'));
       } else {

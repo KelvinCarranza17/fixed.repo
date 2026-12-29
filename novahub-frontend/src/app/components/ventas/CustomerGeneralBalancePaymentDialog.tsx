@@ -22,6 +22,7 @@ import { useCustomerFavorSurplus } from './CustomerFavorPanel';
 import { buildGeneralBalancePaymentPayload, isValidGeneralBalancePaymentAmount } from './salesGeneralBalancePayment';
 import { favorTerms } from '../../utils/favorTerminology';
 import { useCollectionVoucher } from './useCollectionVoucher';
+import { todayIso } from '../../utils/dateFormat';
 
 export interface CustomerGeneralBalancePaymentTarget {
   prospectId?: string;
@@ -77,7 +78,8 @@ function CustomerGeneralBalancePaymentForm({ target, open, onOpenChange, onPaid 
       method,
       reference: hasReference ? reference : undefined,
       bankAccountId: (accountingRequired || financeEnabled) && isBankMethod ? bankAccountId : undefined,
-      date: new Date(),
+      // Día civil local: con la hora en UTC, un abono de la tarde quedaba fechado al día siguiente.
+      date: todayIso(),
       notes: 'Abono registrado desde Fuerza Comercial',
     });
     setSaving(true);

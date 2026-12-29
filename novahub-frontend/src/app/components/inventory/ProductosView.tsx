@@ -4572,7 +4572,7 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
                           key={col.key}
                           onSelect={(e) => e.preventDefault()}
                           onClick={() => toggleColumnVisibility(col.key)}
-                          className="flex items-center gap-2.5 text-xs font-semibold rounded-xl cursor-pointer px-2 py-1.5 hover:bg-accent"
+                          className="flex items-center gap-2.5 text-xs font-semibold rounded-xl cursor-pointer px-2 py-1.5 hover:bg-muted"
                         >
                           <Checkbox
                             checked={isChecked}

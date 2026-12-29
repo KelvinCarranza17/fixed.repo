@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Banknote, CalendarClock, Check, ChevronLeft, ChevronRight, ClipboardList, History, Link2, LoaderCircle, RefreshCw, Wallet } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, History, LoaderCircle, ReceiptText, RefreshCw, Search, Wallet, X } from 'lucide-react';
 import { forceSalesPortfoliosService, type PortfolioCustomerHistory, type PortfolioCustomerHistoryPayment } from '../../services/force-sales-portfolios.service';
 import { toast } from '../../services/toast';
 import { useAuth } from '../../contexts/AuthContext';
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { EditableDataTable, type ColumnDef } from '../ui/EditableDataTable';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { paymentMethodLabel } from '../../utils/paymentMethods';
-import { formatCivilDateTime } from '../../utils/dateFormat';
+import { formatCivilDateTime, formatDateOnly, formatPaymentDateTime } from '../../utils/dateFormat';
 import { formatCurrencyAmount } from '../../utils/currency';
+import { useCurrency } from '../../contexts/CurrencyContext';
+import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
+import { useCollectionVoucher } from '../ventas/useCollectionVoucher';
+import { CollectionVoucherDialog } from './CollectionVoucherDialog';
+import type { VoucherLine } from '../../utils/collectionVoucher';
 
 type Props = {
   customerId: string | null;
@@ -22,22 +29,40 @@ const moneyText = (value: number | string, currency: string) => formatCurrencyAm
 const readableLabel = (value?: string | null) => value ? value.replace(/[_-]+/g, ' ').toLocaleLowerCase('es-NI').replace(/^./, (letter) => letter.toLocaleUpperCase('es-NI')) : '';
 
 export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerName, open, onOpenChange }: Props) {
-  const { canPerform } = useAuth();
+  const { canPerform, user } = useAuth();
+  const { baseCurrency, formatAmount } = useCurrency();
+  const voucher = useCollectionVoucher(true);
+  const [voucherLines, setVoucherLines] = useState<VoucherLine[] | null>(null);
+  const [openingReceiptId, setOpeningReceiptId] = useState<string | null>(null);
   const canReadPayments = canPerform('SALES_PAYMENTS', 'view');
   const canLinkPayments = canPerform('SALES_PAYMENTS', 'pay');
-  const [history, setHistory] = useState<PortfolioCustomerHistory | null>(null);
+  const [loadedHistory, setHistory] = useState<PortfolioCustomerHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [linkingPaymentId, setLinkingPaymentId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<10 | 20 | 50>(10);
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const hasFilters = Boolean(searchText || from || to);
+  // Nunca muestra lo cargado de otro cliente mientras llega el nuevo.
+  const history = loadedHistory?.customerId === customerId ? loadedHistory : null;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchText.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [searchText]);
+
+  const clearFilters = () => { setSearchText(''); setSearch(''); setFrom(''); setTo(''); };
 
   const load = useCallback(async (requestedPage: number, requestedPageSize: number) => {
     if (!customerId) return;
     setLoading(true);
     setError('');
     try {
-      const nextHistory = await forceSalesPortfoliosService.customerHistory(customerId, requestedPage, requestedPageSize);
+      const nextHistory = await forceSalesPortfoliosService.customerHistory(customerId, requestedPage, requestedPageSize, { search, from, to });
       setHistory(nextHistory);
       setPage(nextHistory.pagination.page);
     } catch {
@@ -45,31 +70,26 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
     } finally {
       setLoading(false);
     }
-  }, [customerId]);
+  }, [customerId, search, from, to]);
 
   useEffect(() => {
     if (open && customerId) {
-      setHistory(null);
       setPage(1);
       void load(1, pageSize);
     } else if (!open) {
       setHistory(null);
       setPage(1);
+      clearFilters();
     }
   }, [customerId, load, open, pageSize]);
 
-  const timeline = useMemo(() => [
-    ...(history?.visits || []).map((visit) => ({ kind: 'visit' as const, date: visit.visitedAt, visit })),
-    ...(history?.payments || []).map((payment) => ({ kind: 'payment' as const, date: payment.date || payment.createdAt, payment })),
-  ].sort((a, b) => {
-    const dateOrder = new Date(b.date).getTime() - new Date(a.date).getTime();
-    if (Number.isFinite(dateOrder) && dateOrder !== 0) return dateOrder;
-    const createdAt = (item: typeof a) => item.kind === 'visit' ? item.visit.createdAt || item.date : item.payment.createdAt || item.date;
-    const createdAtOrder = new Date(createdAt(b)).getTime() - new Date(createdAt(a)).getTime();
-    if (Number.isFinite(createdAtOrder) && createdAtOrder !== 0) return createdAtOrder;
-    const id = (item: typeof a) => item.kind === 'visit' ? item.visit.id : item.payment.id;
-    return id(b).localeCompare(id(a));
-  }), [history]);
+  const rows = useMemo(() => [
+    ...(history?.visits || []).map((visit) => ({ id: `visit-${visit.id}`, kind: 'visit' as const, at: new Date(visit.visitedAt).getTime(), visit, payment: null })),
+    ...(history?.payments || []).map((payment) => ({
+      id: `payment-${payment.id}`, kind: 'payment' as const, visit: null, payment,
+      at: new Date(payment.createdAt || payment.date).getTime(),
+    })),
+  ].sort((a, b) => b.at - a.at), [history]);
   const currentHistory = history;
   const totalItems = currentHistory?.pagination.total ?? 0;
   const totalPages = currentHistory?.pagination.totalPages ?? 1;
@@ -88,6 +108,39 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
     setPage(1);
   };
 
+  const openReceipt = async (payment: PortfolioCustomerHistoryPayment) => {
+    if (!customerId) return;
+    setOpeningReceiptId(payment.id);
+    try {
+      if (voucher.active) {
+        const receipt = await forceSalesPortfoliosService.paymentReceipt(customerId, payment.id);
+        voucher.capture({
+          payment: { ...payment, amount: receipt.applied || Number(payment.amount) } as any,
+          customerId,
+          customerName,
+          loanId: receipt.loanId || undefined,
+          currency: receipt.currency,
+          previousBalance: receipt.previousBalance,
+          totalDue: receipt.totalDue ?? undefined,
+          hideOverdue: !receipt.isLatest,
+        });
+        setVoucherLines(await voucher.lines());
+      } else {
+        await printSalesPaymentTicket({
+          payment: { ...payment, customer: { id: customerId, name: customerName } },
+          tenantName: user?.sessionBranding?.name || user?.tenantName || 'Empresa',
+          tenantLogo: user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined,
+          formatAmount,
+          baseCurrency,
+        });
+      }
+    } catch (receiptError: any) {
+      toast.error(receiptError?.message || 'No se pudo abrir el recibo.');
+    } finally {
+      setOpeningReceiptId(null);
+    }
+  };
+
   const linkPayment = async (payment: PortfolioCustomerHistoryPayment, visitId: string) => {
     setLinkingPaymentId(payment.id);
     try {
@@ -101,64 +154,103 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
     }
   };
 
+  type Row = (typeof rows)[number];
+  const appliedTo = (payment: PortfolioCustomerHistoryPayment) => payment.invoice?.customerLoan?.number ? `Préstamo ${payment.invoice.customerLoan.number}`
+    : payment.invoice?.number ? `Factura ${payment.invoice.number}`
+      : payment.creditNote?.number ? `Crédito ${payment.creditNote.number}` : 'Saldo general';
+
+  const columns: ColumnDef<Row>[] = [
+    {
+      key: 'at',
+      header: 'Fecha y hora',
+      render: (_value, row) => <span className="tabular-nums">{row.payment ? formatPaymentDateTime(row.payment.date, row.payment.createdAt) : dateText(row.visit!.visitedAt)}</span>,
+    },
+    {
+      key: 'kind',
+      header: 'Movimiento',
+      render: (_value, row) => row.payment
+        ? <div className="min-w-0"><p className="font-bold">Abono {row.payment.number}</p><p className="text-xs text-muted-foreground">{appliedTo(row.payment)}{row.payment.reference ? ` · Ref. ${row.payment.reference}` : ''}</p></div>
+        : <div className="min-w-0"><p className="font-bold">Visita{row.visit!.outcome ? ` · ${readableLabel(row.visit!.outcome)}` : ''}</p>{row.visit!.visitedBy?.name && <p className="text-xs text-muted-foreground">{row.visit!.visitedBy.name}</p>}</div>,
+    },
+    {
+      key: 'detail',
+      header: 'Detalle',
+      render: (_value, row) => {
+        if (!row.payment) return <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{[row.visit!.notes, row.visit!.prospect?.address].filter(Boolean).join(' · ') || '—'}</p>;
+        const payment = row.payment;
+        return (
+          <div className="min-w-0 space-y-1.5 text-xs">
+            <p>{paymentMethodLabel(String(payment.method || '').toUpperCase())}{payment.forceSalesVisitId ? ' · Visita vinculada' : ''}</p>
+            <details>
+              <summary className="cursor-pointer font-bold text-primary">Ver más</summary>
+              <div className="mt-1 space-y-1 break-words">
+                <p><span className="text-muted-foreground">Cuenta:</span> {payment.account?.name || 'No especificada'}</p>
+                <p><span className="text-muted-foreground">Banco:</span> {[payment.bankAccount?.bankName, payment.bankAccount?.accountNumber].filter(Boolean).join(' · ') || 'No especificado'}</p>
+                {payment.creditNote?.invoice?.number && <p><span className="text-muted-foreground">Factura de origen:</span> {payment.creditNote.invoice.number}</p>}
+                {payment.installmentAllocations?.map((allocation) => <p key={allocation.id}>Cuota #{allocation.installment?.installmentNumber}: {moneyText(Number(allocation.principalAmount) + Number(allocation.interestAmount), payment.currency)}{allocation.installment?.dueDate ? ` · vence ${formatDateOnly(allocation.installment.dueDate)}` : ''}</p>)}
+                {payment.notes && <p className="whitespace-pre-wrap"><span className="text-muted-foreground">Notas:</span> {payment.notes}</p>}
+              </div>
+            </details>
+            {!payment.forceSalesVisitId && canLinkPayments && (history?.visitOptions.length || 0) > 0 && (
+              <select aria-label={`Vincular ${payment.number} con una visita`} disabled={linkingPaymentId === payment.id} defaultValue="" onChange={(event) => { if (event.target.value) void linkPayment(payment, event.target.value); }} className="h-9 w-full max-w-full rounded-lg border border-input bg-background px-2 text-xs text-foreground">
+                <option value="">{linkingPaymentId === payment.id ? 'Vinculando…' : 'Vincular con visita'}</option>
+                {history?.visitOptions.map((visit) => <option key={visit.id} value={visit.id}>{dateText(visit.visitedAt)}{visit.outcome ? ` · ${readableLabel(visit.outcome)}` : ''}</option>)}
+              </select>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: 'amount',
+      header: 'Monto',
+      render: (_value, row) => row.payment ? <span className="font-black tabular-nums text-emerald-600">{moneyText(row.payment.amount, row.payment.currency)}</span> : <span className="text-muted-foreground">—</span>,
+    },
+  ];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="h-[min(92dvh,56rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl gap-0 overflow-hidden rounded-2xl p-0 sm:h-[min(88dvh,56rem)] sm:w-[calc(100vw-2rem)]">
-        <div className="sticky top-0 z-10 shrink-0 border-b border-border/70 bg-background/95 px-3 py-3 backdrop-blur sm:bg-gradient-to-r sm:from-primary/[0.08] sm:via-card sm:to-card sm:px-6 sm:py-5">
+      <DialogContent className="flex h-[min(92dvh,56rem)] max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-5xl">
+        <div className="shrink-0 space-y-3 border-b border-border/70 px-3 py-3 sm:px-6 sm:py-4">
           <DialogHeader>
             <DialogTitle className="flex min-w-0 items-center gap-2 pr-10 text-left nh-module-title"><History className="size-5 shrink-0 text-primary" /><span className="min-w-0 break-words">Historial del cliente</span></DialogTitle>
-            <DialogDescription className="break-words text-left">{customerName} · Abonos registrados y visitas de Fuerza Comercial.</DialogDescription>
+            <DialogDescription className="break-words text-left">{customerName} · {canReadPayments ? `${history?.pagination.totalPayments ?? '—'} abonos · ` : ''}{history?.pagination.totalVisits ?? '—'} visitas</DialogDescription>
           </DialogHeader>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            <div className="rounded-xl border border-border/70 bg-background/70 p-2.5 sm:p-3"><p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Visitas</p><p className="mt-1 text-xl font-black">{history?.pagination.totalVisits ?? '—'}</p></div>
-            <div className="rounded-xl border border-border/70 bg-background/70 p-2.5 sm:p-3"><p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Abonos</p><p className="mt-1 text-xl font-black">{canReadPayments ? history?.pagination.totalPayments ?? '—' : '—'}</p></div>
-            <div className="col-span-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-3 sm:col-span-1"><p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Estado del historial</p><p className="mt-1 text-sm font-bold text-primary">{loading ? 'Actualizando…' : 'Cronológico'}</p></div>
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="relative min-w-0 flex-1 sm:min-w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input aria-label="Buscar en el historial" value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Buscar recibo, monto, método o nota…" className="pl-9" />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <div className="min-w-0"><Label htmlFor="history-from" className="text-xs text-muted-foreground">Desde</Label><Input id="history-from" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></div>
+              <div className="min-w-0"><Label htmlFor="history-to" className="text-xs text-muted-foreground">Hasta</Label><Input id="history-to" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></div>
+            </div>
+            {hasFilters && <Button type="button" variant="ghost" onClick={clearFilters}><X className="mr-1.5 size-4" />Limpiar</Button>}
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-6 sm:py-5">
-          {loading && <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Cargando historial…</div>}
-          {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div>}
-          {!loading && !error && currentHistory && totalItems === 0 && <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-border px-4 py-10 text-center sm:min-h-64"><ClipboardList className="size-8 text-muted-foreground" /><p className="mt-3 font-semibold">Todavía no hay visitas ni abonos registrados.</p></div>}
-          {!loading && !error && currentHistory && timeline.length > 0 && <ol className="relative space-y-3 before:absolute before:bottom-4 before:left-[14px] before:top-4 before:w-px before:bg-border/80 sm:before:left-[17px]">
-            {timeline.map((item) => item.kind === 'visit' ? (
-              <li key={`visit-${item.visit.id}`} className="relative pl-10 sm:pl-12">
-                <span className="absolute left-0 top-3 flex size-8 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary sm:size-9"><CalendarClock className="size-4" /></span>
-                <article className="min-w-0 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="font-bold">Visita registrada{item.visit.outcome ? ` · ${readableLabel(item.visit.outcome)}` : ''}</p><p className="mt-1 text-xs text-muted-foreground">{dateText(item.visit.visitedAt)}{item.visit.visitedBy?.name ? ` · ${item.visit.visitedBy.name}` : ''}</p></div><Badge variant="outline">Visita</Badge></div>
-                  {(item.visit.notes || item.visit.prospect?.address) && <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-muted/35 p-3 text-sm text-muted-foreground">{[item.visit.notes, item.visit.prospect?.address].filter(Boolean).join(' · ')}</p>}
-                  {currentHistory.payments.filter((payment) => payment.forceSalesVisitId === item.visit.id).map((payment) => <p key={payment.id} className="mt-2 flex items-center gap-2 rounded-lg border border-primary/15 bg-primary/[0.035] p-2 text-xs"><Check className="size-3.5 text-primary" />Abono {payment.number} vinculado · {moneyText(payment.amount, payment.currency)}</p>)}
-                </article>
-              </li>
-            ) : (
-              <li key={`payment-${item.payment.id}`} className="relative pl-10 sm:pl-12">
-                <span className="absolute left-0 top-3 flex size-8 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-600 sm:size-9"><Banknote className="size-4" /></span>
-                <article className="min-w-0 rounded-2xl border border-border bg-card p-3.5 shadow-sm sm:p-4">
-                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><p className="break-words font-bold">Abono {item.payment.number}</p><p className="mt-1 text-xs text-muted-foreground">{dateText(item.payment.date || item.payment.createdAt)} · {paymentMethodLabel(String(item.payment.method || '').toUpperCase())}</p></div><p className="shrink-0 text-right text-base font-black tabular-nums text-emerald-600">{moneyText(item.payment.amount, item.payment.currency)}</p></div>
-                  <div className="mt-3 flex min-w-0 flex-wrap gap-1.5">
-                    <Badge variant="secondary">{item.payment.invoice?.customerLoan?.number ? `Préstamo ${item.payment.invoice.customerLoan.number}` : item.payment.invoice?.number ? `Factura ${item.payment.invoice.number}` : item.payment.creditNote?.number ? `Crédito ${item.payment.creditNote.number}` : 'Saldo general'}</Badge>
-                    {item.payment.reference && <Badge variant="outline">Ref. {item.payment.reference}</Badge>}
-                    {item.payment.forceSalesVisitId && <Badge className="gap-1"><Link2 className="size-3" />Visita vinculada</Badge>}
-                  </div>
-                  <details className="mt-3 rounded-xl border border-border/70 bg-muted/15 p-3">
-                    <summary className="cursor-pointer text-xs font-bold text-primary">Ver detalle del pago</summary>
-                    <div className="mt-3 grid min-w-0 gap-2 text-xs sm:grid-cols-2">
-                      <p><span className="text-muted-foreground">Cuenta:</span> {item.payment.account?.name || 'No especificada'}</p>
-                      <p><span className="text-muted-foreground">Banco:</span> {[item.payment.bankAccount?.bankName, item.payment.bankAccount?.accountNumber].filter(Boolean).join(' · ') || 'No especificado'}</p>
-                      {item.payment.creditNote?.invoice?.number && <p><span className="text-muted-foreground">Factura de origen:</span> {item.payment.creditNote.invoice.number}</p>}
-                      {!!item.payment.installmentAllocations?.length && <div className="sm:col-span-2"><p className="font-semibold">Cuotas abonadas</p><ul className="mt-1 space-y-1">{item.payment.installmentAllocations.map((allocation) => <li key={allocation.id}>Cuota #{allocation.installment?.installmentNumber}: {moneyText(Number(allocation.principalAmount) + Number(allocation.interestAmount), item.payment.currency)}{allocation.installment?.dueDate ? ` · vence ${dateText(allocation.installment.dueDate)}` : ''}</li>)}</ul></div>}
-                      {item.payment.notes && <p className="whitespace-pre-wrap break-words sm:col-span-2"><span className="text-muted-foreground">Notas:</span> {item.payment.notes}</p>}
-                    </div>
-                  </details>
-                  {!item.payment.forceSalesVisitId && canLinkPayments && currentHistory.visitOptions.length > 0 && <label className="mt-3 flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-muted-foreground sm:flex-row sm:items-center"><span className="flex shrink-0 items-center gap-1.5"><Link2 className="size-3.5" />Vincular con visita</span><select disabled={linkingPaymentId === item.payment.id} defaultValue="" onChange={(event) => { if (event.target.value) void linkPayment(item.payment, event.target.value); }} className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm text-foreground"><option value="">{linkingPaymentId === item.payment.id ? 'Vinculando…' : 'Seleccionar visita'}</option>{currentHistory.visitOptions.map((visit) => <option key={visit.id} value={visit.id}>{dateText(visit.visitedAt)}{visit.outcome ? ` · ${readableLabel(visit.outcome)}` : ''}</option>)}</select></label>}
-                </article>
-              </li>
-            ))}
-          </ol>}
-          {!loading && !error && !canReadPayments && <p className="mt-4 rounded-xl border border-border bg-muted/25 p-3 text-xs text-muted-foreground">Tu rol permite ver las visitas, pero no tiene permiso para ver pagos recibidos.</p>}
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-6">
+          {error && <div role="alert" className="mb-3 flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" />{error}</div>}
+          {loading && !history && <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />Cargando historial…</div>}
+          {history && rows.length === 0 && !loading && <p className="rounded-2xl border border-dashed border-border px-4 py-12 text-center text-sm font-semibold">{hasFilters ? 'No hay movimientos con ese filtro.' : 'Todavía no hay visitas ni abonos registrados.'}</p>}
+          {rows.length > 0 && (
+            <EditableDataTable
+              data={rows}
+              columns={columns}
+              showSelection={false}
+              showColumnVisibility={false}
+              verticalScroll={false}
+              canEdit={false}
+              actionsWidth="w-36"
+              actions={(row) => row.payment && Number(row.payment.amount) > 0 ? (
+                <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={openingReceiptId !== null} onClick={() => void openReceipt(row.payment!)} aria-label={`Ver recibo ${row.payment.number}`}>{openingReceiptId === row.payment.id ? <LoaderCircle className="mr-1.5 size-4 animate-spin" /> : <ReceiptText className="mr-1.5 size-4" />}Recibo</Button>
+              ) : null}
+            />
+          )}
+          {!canReadPayments && <p className="mt-4 rounded-xl border border-border bg-muted/25 p-3 text-xs text-muted-foreground">Tu rol permite ver las visitas, pero no tiene permiso para ver pagos recibidos.</p>}
         </div>
 
-        <div className="sticky bottom-0 z-10 shrink-0 space-y-3 border-t border-border/70 bg-background/95 px-3 py-3 backdrop-blur sm:px-6">
+        <div className="shrink-0 space-y-3 border-t border-border/70 bg-background/95 px-3 py-3 backdrop-blur sm:px-6">
           {history && totalItems > 0 && <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground" aria-live="polite">{totalItems ? `Movimientos ${firstItem}–${lastItem} de ${totalItems}` : 'Sin movimientos'}</p>
             <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end">
@@ -169,6 +261,12 @@ export function ForceSalesPortfolioCustomerHistoryDialog({ customerId, customerN
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end"><Button type="button" variant="outline" className="min-w-0" onClick={() => void load(page, pageSize)} disabled={loading}><RefreshCw className={`mr-2 size-4 shrink-0 ${loading ? 'animate-spin' : ''}`} />Actualizar</Button><Button type="button" className="min-w-0" onClick={() => onOpenChange(false)}><Wallet className="mr-2 size-4 shrink-0" />Cerrar</Button></div>
         </div>
       </DialogContent>
+      <CollectionVoucherDialog
+        lines={voucherLines}
+        logo={user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined}
+        onClose={() => setVoucherLines(null)}
+        print={voucher.print}
+      />
     </Dialog>
   );
 }

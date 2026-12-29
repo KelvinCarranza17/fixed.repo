@@ -255,6 +255,7 @@ export interface FuelTraceRow {
   saleUnitPrice: number; saleTotal: number; saleCurrency: string; supplierOrderCode: string | null; supplierName: string | null;
   purchaseOrderNumber: string | null; supplierInvoiceNumber: string | null; purchaseDate: string | null;
   purchaseUnitPrice: number | null; purchaseAmount: number | null; purchaseCurrency: string | null;
+  costSource?: 'ORDER_CODE' | 'PURCHASE' | 'STOCK' | null;
   saleNet: number; grossProfit: number | null; unitMargin: number | null; basePrice: number | null; freightPrice: number | null; priceSource: 'ROUTE' | 'TRIP' | null;
   /** false: el cliente no lleva flete, así que no se calcula y la ganancia con flete es igual a la ganancia sin flete. */
   freightApplies?: boolean;

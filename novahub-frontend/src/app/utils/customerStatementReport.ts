@@ -14,7 +14,7 @@ import { buildCustomerLedger, paymentBank, type ClosingDetail, type LedgerGroup,
 const OPEN = new Set(['PENDING', 'PARTIAL', 'OVERDUE', 'CREDIT', 'ISSUED', 'SENT', 'UNPAID']);
 const DAY = 86_400_000;
 
-export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance'; routes?: StatementRoute[] };
+export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance' | 'favor'; routes?: StatementRoute[] };
 
 const dayOnly = (value?: string | null) => String(value || '').slice(0, 10);
 export const shortDate = (value: string) => { const [y, m, d] = value.split('-'); return d && m && y ? `${d}/${m}/${y}` : value; };

@@ -15,7 +15,8 @@ import {
   type FormSettings, type InvoiceFormData, type InvoicePart, type NoteFormData, type ReceiptFormData,
 } from './officialForms';
 
-import { loadRemoteSetting, saveRemoteSetting } from './formSettingsStore';
+import { fetchRemoteSetting, loadRemoteSetting, saveRemoteSetting } from './formSettingsStore';
+import { resolveFormConfig } from './formConfig';
 import { CONCEPT_TEMPLATE_KEY, FavoriteSettingsBar, FormSettingsHistory, loadRemoteFavorite, readFavorite, recordConfigSnapshot } from './formSettingsHistory';
 
 /** Los números de factura de un concepto: lo que sigue a «FACTURA» o «FACTURAS» (25963 o 25963, 25970). */
@@ -49,10 +50,13 @@ export const DINICO_FORMS_FEATURE = 'SALES_DINICO_CASH_FORMS';
 type Props = { className?: string; onPrinted?: () => void; /** Abre el formulario de impresión apenas aparece (recibo recién registrado). */ autoOpen?: boolean; /** Sin los botones en línea: solo el formulario, abierto por autoOpen. */ hideTrigger?: boolean; /** Se llama al cerrar el formulario, con o sin impresión. */ onDialogClosed?: () => void; /** Número definitivo que se asigna justo al imprimir (factura sin número todavía). */ resolveNumber?: () => Promise<string> } & ({ kind: 'invoice'; data: InvoiceFormData } | { kind: 'receipt'; data: ReceiptFormData } | { kind: 'note'; data: NoteFormData });
 
 const storageKey = (kind: string) => `nh-dinico-form4:${kind}`;
-/** Guarda en el navegador y en el servidor de la empresa. */
-function persistSettings(kind: string, settings: unknown) {
+function writeLocalSettings(kind: string, settings: unknown) {
   try { localStorage.setItem(storageKey(kind), JSON.stringify(settings)); } catch { /* sin almacenamiento */ }
-  saveRemoteSetting(`settings:${kind}`, settings);
+}
+/** Guarda en el navegador y en el servidor de la empresa. Solo se llama con los ajustes del servidor ya cargados. */
+function persistSettings(kind: string, settings: unknown) {
+  writeLocalSettings(kind, settings);
+  saveRemoteSetting(`settings:${kind}`, settings, () => toast.error('El ajuste de impresión no se guardó en el servidor. Revisa la conexión y vuelve a hacerlo.'));
   recordConfigSnapshot(kind, settings);
 }
 function defaultSettings(kind: string): FormSettings {
@@ -60,17 +64,42 @@ function defaultSettings(kind: string): FormSettings {
   if (kind === 'receipt') return { ...DEFAULT_FORM_SETTINGS, offsetYMm: DINICO_RECEIPT_OFFSET_Y_MM };
   return DEFAULT_FORM_SETTINGS;
 }
-function readSettings(kind: string): FormSettings {
-  const base = defaultSettings(kind);
+/** Copia de este equipo; `null` si nunca se guardó nada aquí (no se confunde con los valores de fábrica). */
+function readLocalSettings(kind: string): Partial<FormSettings> | null {
   try {
     const saved = localStorage.getItem(storageKey(kind));
-    if (saved) return { ...base, ...JSON.parse(saved) };
+    if (saved) return JSON.parse(saved);
+    const old = localStorage.getItem(`nh-dinico-form3:${kind}`);
+    if (!old) return null;
     // De la versión anterior se conserva papel y giro, pero no los corrimientos sueltos de cada parte.
-    const { adjust: _adjust, ...previous } = JSON.parse(localStorage.getItem(`nh-dinico-form3:${kind}`) || '{}');
+    const { adjust: _adjust, ...previous } = JSON.parse(old);
     if (!previous.offsetYMm) delete previous.offsetYMm;
-    return { ...base, ...previous };
-  } catch { return base; }
+    return previous;
+  } catch { return null; }
 }
+const readSettings = (kind: string): FormSettings => ({ ...defaultSettings(kind), ...readLocalSettings(kind) });
+
+/**
+ * Los ajustes con que se debe imprimir: los de la empresa o, si el servidor no contesta, la copia de este equipo.
+ * Lanza si no hay ninguno de los dos, para no imprimir con las posiciones de fábrica.
+ */
+async function loadSettings(kind: string): Promise<{ settings: FormSettings; status: 'ready' | 'offline' }> {
+  let inServer = false;
+  const { values, source } = await resolveFormConfig<Partial<FormSettings>>(async () => {
+    const remote = await fetchRemoteSetting<Partial<FormSettings>>(`settings:${kind}`);
+    inServer = Boolean(remote && Object.keys(remote).length);
+    return inServer ? remote : null;
+  }, () => readLocalSettings(kind));
+  const settings = { ...defaultSettings(kind), ...values } as FormSettings;
+  if (source === 'local') return { settings, status: 'offline' };
+  writeLocalSettings(kind, settings);
+  // Si el servidor aún no tiene nada, se sube lo que ya había en este equipo.
+  if (!inServer && values) saveRemoteSetting(`settings:${kind}`, settings);
+  return { settings, status: 'ready' };
+}
+
+const NOT_LOADED = 'No se pudo cargar la calibración de la empresa: no se imprime para no gastar un formulario con las posiciones de fábrica. Revisa la conexión e inténtalo de nuevo.';
+const OFFLINE = 'No se pudo consultar la calibración de la empresa. Se usa la copia guardada en este equipo.';
 
 /** El logo viaja dentro del documento para que la impresión no dependa de la red. */
 export async function asDataUrl(url: string) {
@@ -140,22 +169,10 @@ export function DinicoFormButton(props: Props) {
   const enabled = useEnabledTenantFeatures().has(DINICO_FORMS_FEATURE);
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState<FormSettings>(() => readSettings(props.kind));
-  // Al abrir, lo guardado en el servidor manda; si el servidor aún no tiene nada, se sube lo que ya había en este equipo.
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    void loadRemoteSetting<Partial<FormSettings>>(`settings:${props.kind}`).then((remote) => {
-      if (!live) return;
-      if (remote && Object.keys(remote).length) {
-        const merged = { ...defaultSettings(props.kind), ...remote } as FormSettings;
-        try { localStorage.setItem(storageKey(props.kind), JSON.stringify(merged)); } catch { /* sin almacenamiento */ }
-        setSettings(merged);
-      } else {
-        try { const local = localStorage.getItem(storageKey(props.kind)); if (local) saveRemoteSetting(`settings:${props.kind}`, JSON.parse(local)); } catch { /* sin almacenamiento */ }
-      }
-    });
-    return () => { live = false; };
-  }, [enabled, props.kind]);
+  // Solo con 'ready' (ajustes del servidor cargados) se puede cambiar y guardar la calibración.
+  const [status, setStatus] = useState<'loading' | 'ready' | 'offline' | 'missing'>('loading');
+  const [printing, setPrinting] = useState(false);
+  const ready = status === 'ready';
   const [preview, setPreview] = useState('');
   const [drags, setDrags] = useState(0);
   // Datos del recibo corregidos a mano antes de imprimir; no cambian el pago registrado.
@@ -240,7 +257,7 @@ export function DinicoFormButton(props: Props) {
     setConceptTemplate(template);
     try { localStorage.setItem(CONCEPT_TEMPLATE_KEY, template); } catch { /* sin almacenamiento */ }
     saveRemoteSetting('concept-template', { template });
-    recordConfigSnapshot(props.kind, settings);
+    if (ready) recordConfigSnapshot(props.kind, settings);
   };
   // Con la vista previa abierta, cada ajuste se ve al momento.
   useEffect(() => {
@@ -259,24 +276,39 @@ export function DinicoFormButton(props: Props) {
   const title = props.kind === 'invoice' ? 'Factura oficial de caja' : props.kind === 'receipt' ? 'Recibo oficial de caja' : props.data.kind === 'credit' ? 'Nota de crédito oficial' : 'Nota de débito oficial';
   // Al abrir un recibo se aplica la configuración favorita de su forma de pago, si la hay.
   const receiptGroup = props.kind === 'receipt' ? methodGroup(String((props.data.methods?.length ? props.data.methods : [props.data.method])[0] || '')) : '';
-  const openDialog = () => {
-    setReceiptNumberEdit(null);
-    const favorite = receiptGroup ? readFavorite('receipt', receiptGroup) : null;
-    setSettings(favorite ? { ...defaultSettings(props.kind), ...favorite } as FormSettings : readSettings(props.kind));
-    setDrags((n) => n + 1);
-    setOpen(true);
-    if (receiptGroup && !favorite) {
-      void loadRemoteFavorite('receipt', receiptGroup).then((remote) => {
-        if (remote) { setSettings({ ...defaultSettings(props.kind), ...remote } as FormSettings); setDrags((n) => n + 1); }
-      });
+  // El favorito de la forma de pago, si lo hay, manda sobre los ajustes generales.
+  const withFavorite = async (base: FormSettings) => {
+    if (!receiptGroup) return base;
+    const favorite = readFavorite('receipt', receiptGroup) ?? await loadRemoteFavorite('receipt', receiptGroup);
+    return favorite ? { ...defaultSettings(props.kind), ...favorite } as FormSettings : base;
+  };
+  const refreshSettings = async () => {
+    setStatus('loading');
+    try {
+      const loaded = await loadSettings(props.kind);
+      setSettings(await withFavorite(loaded.settings));
+      setDrags((n) => n + 1);
+      setStatus(loaded.status);
+    } catch {
+      setStatus('missing');
     }
   };
+  // Se consulta cada vez que se abre: otra computadora pudo haber cambiado la calibración.
+  const openDialog = () => {
+    setReceiptNumberEdit(null);
+    setPreview('');
+    setOpen(true);
+    void refreshSettings();
+  };
   // Todo cambio queda guardado al momento: lo que se ve en pantalla es lo que sale al imprimir.
-  const set = (change: Partial<FormSettings>) => setSettings((current) => {
-    const next = { ...current, ...change };
-    persistSettings(props.kind, next);
-    return next;
-  });
+  const set = (change: Partial<FormSettings>) => {
+    if (!ready) return;
+    setSettings((current) => {
+      const next = { ...current, ...change };
+      persistSettings(props.kind, next);
+      return next;
+    });
+  };
   const number = (key: 'widthMm' | 'heightMm' | 'offsetXMm' | 'offsetYMm', text: string) => (
     <label className="block text-xs font-semibold">{text}
       <Input type="number" step="0.5" value={settings[key]} onChange={(event) => set({ [key]: Number(event.target.value) } as Partial<FormSettings>)} className="mt-1 h-9" />
@@ -296,12 +328,13 @@ export function DinicoFormButton(props: Props) {
   };
 
   const movePart = (part: InvoicePart, axis: 'x' | 'y', centimeters: string) => {
+    if (!ready) return;
     const next = { ...settings, adjust: { ...settings.adjust, [part]: { ...settings.adjust?.[part], [axis]: Math.round((Number(centimeters) || 0) * 100) / 10 } } };
     setSettings(next);
     persistSettings(props.kind, next);
   };
 
-  const dragPart = (part: string, dx: number, dy: number) => { setDrags((n) => n + 1); setSettings((current) => {
+  const dragPart = (part: string, dx: number, dy: number) => { if (!ready) return; setDrags((n) => n + 1); setSettings((current) => {
     const field = props.kind === 'receipt' ? 'receiptAdjust' as const : props.kind === 'note' ? 'noteAdjust' as const : 'adjust' as const;
     const moved = (current[field] || {}) as Record<string, { x?: number; y?: number }>;
     // Un dato sin ajuste propio parte del que hereda de su fila, para que no salte al moverlo.
@@ -314,19 +347,17 @@ export function DinicoFormButton(props: Props) {
   // El editor muestra la hoja tal como se imprime (tamaño, hoja de 11 pulgadas, formulario y corrimiento general), solo sin el giro.
   const sheetHeight = settings.pageHeightMm && settings.pageHeightMm > settings.heightMm ? settings.pageHeightMm : settings.heightMm;
   // El editor dibuja también el diseño original (marcos y rótulos) para acomodar cada dato sin adivinar; al imprimir en papel prellenado solo salen los datos.
-  const editorPages = !open || settings.mode !== 'DATA_ONLY' ? []
+  const editorPages = !open || !ready || settings.mode !== 'DATA_ONLY' ? []
     : props.kind === 'invoice' ? buildInvoicePages(props.data, false, { ...settings, guide: true }, logoUrl).slice(0, 1)
     : props.kind === 'receipt' ? buildReceiptPages(currentReceipt, false, { ...settings, guide: true }, logoUrl)
     : props.kind === 'note' ? buildNotePages(props.data, false, { ...settings, guide: true }, logoUrl).slice(0, 1)
     : [];
   const editorHtml = editorPages.length ? buildPrintDocument(editorPages, { ...settings, rotation: 0, rotate180: false }, title) : '';
 
-  const print = async (remember = true) => {
-    if (!(settings.widthMm >= 100 && settings.widthMm <= 300 && settings.heightMm >= 80 && settings.heightMm <= 300)) { toast.error('Revisa el tamaño del papel en milímetros.'); return; }
+  // Imprimir no guarda ajustes en el servidor: cada cambio ya se guardó al hacerlo.
+  const send = async (current: FormSettings) => {
+    if (!(current.widthMm >= 100 && current.widthMm <= 300 && current.heightMm >= 80 && current.heightMm <= 300)) { toast.error('Revisa el tamaño del papel en milímetros.'); return; }
     try {
-      if (remember) persistSettings(props.kind, settings);
-      const current = remember ? settings : readSettings(props.kind);
-      if (!remember) setSettings(current);
       const assigned = props.resolveNumber ? await props.resolveNumber() : '';
       printHtml(await buildHtml(current, assigned));
       if (props.kind === 'receipt') {
@@ -346,11 +377,30 @@ export function DinicoFormButton(props: Props) {
       toast.error(error instanceof Error ? error.message : 'No se pudo preparar la impresión.');
     }
   };
+  // Desde el botón directo (`fromDialog` falso) se consulta la calibración; desde el formulario sale lo que se está viendo.
+  const print = async (fromDialog = true) => {
+    if (printing) return;
+    setPrinting(true);
+    try {
+      let current = settings;
+      if (!fromDialog) {
+        const loaded = await loadSettings(props.kind).catch(() => null);
+        if (!loaded) { toast.error(NOT_LOADED); return; }
+        if (loaded.status === 'offline') toast.warning(OFFLINE);
+        current = await withFavorite(loaded.settings);
+        setSettings(current);
+        setStatus(loaded.status);
+      }
+      await send(current);
+    } finally {
+      setPrinting(false);
+    }
+  };
 
   return (
     <>
       {!props.hideTrigger && <span className="inline-flex items-center gap-1">
-        <Button type="button" variant="outline" size="sm" className={props.className} onClick={() => void print(false)} data-no-action-lock>
+        <Button type="button" variant="outline" size="sm" className={props.className} onClick={() => void print(false)} disabled={printing} data-no-action-lock>
           <Printer className="mr-1 size-3.5" aria-hidden="true" /> Imprimir {title.toLowerCase()}
         </Button>
         <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => { openDialog(); }} aria-label={`Ajustar impresión: ${title}`} title="Ajustar impresión" data-no-action-lock>
@@ -363,8 +413,15 @@ export function DinicoFormButton(props: Props) {
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>Formulario continuo de DINICO. En la ventana de impresión usa márgenes «Ninguno» y escala 100 %.</DialogDescription>
           </DialogHeader>
+          {status === 'loading' && <p role="status" className="rounded-xl border bg-muted/40 p-3 text-xs">Cargando la calibración de la empresa…</p>}
+          {(status === 'offline' || status === 'missing') && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-xs">
+              <p className="min-w-0 flex-1">{status === 'offline' ? `${OFFLINE} No se puede cambiar la calibración hasta reconectar.` : NOT_LOADED}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => void refreshSettings()}>Reintentar</Button>
+            </div>
+          )}
           <label className="block text-xs font-semibold">Qué se imprime
-            <NativeSelect value={settings.mode} onChange={(event) => set({ mode: event.target.value as FormSettings['mode'] })} className="mt-1 h-9">
+            <NativeSelect disabled={!ready} value={settings.mode} onChange={(event) => set({ mode: event.target.value as FormSettings['mode'] })} className="mt-1 h-9">
               <option value="DATA_ONLY">Solo los datos, sobre el formulario ya impreso</option>
               <option value="FULL">Formato completo, en papel en blanco</option>
             </NativeSelect>
@@ -406,6 +463,7 @@ export function DinicoFormButton(props: Props) {
               </div>
             );
           })()}
+          <fieldset disabled={!ready} className="contents">
           <div className="grid grid-cols-2 gap-3">
             {number('widthMm', 'Ancho del papel (mm)')}
             {number('heightMm', 'Alto del papel (mm)')}
@@ -482,13 +540,14 @@ export function DinicoFormButton(props: Props) {
               }
             }}
           />
+          </fieldset>
           {preview && <PrintPreview html={preview} settings={settings} />}
-          <p className="text-xs text-muted-foreground">Cada cambio se guarda solo en esta computadora.</p>
+          <p className="text-xs text-muted-foreground">Cada cambio se guarda solo, para todas las computadoras de la empresa.</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => { setOpen(false); props.onDialogClosed?.(); }}>Cancelar</Button>
-            <Button type="button" variant="outline" onClick={printTest}>Hoja de prueba</Button>
-            <Button type="button" variant="outline" onClick={() => void showPreview()}>Vista previa</Button>
-            <Button type="button" onClick={() => void print()}>Guardar e imprimir</Button>
+            <Button type="button" variant="outline" onClick={printTest} disabled={status === 'loading' || status === 'missing'}>Hoja de prueba</Button>
+            <Button type="button" variant="outline" onClick={() => void showPreview()} disabled={status === 'loading' || status === 'missing'}>Vista previa</Button>
+            <Button type="button" onClick={() => void print()} disabled={printing || status === 'loading' || status === 'missing'}>Imprimir</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
