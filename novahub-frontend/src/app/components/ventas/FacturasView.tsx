@@ -3599,7 +3599,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   <div className="flex min-w-[9rem] items-center justify-end gap-2"><span className="w-8 shrink-0 text-right text-xs font-black">{localDoc?.currency === 'USD' ? '$' : 'C$'}</span><Input type="text" value={formatSalesAmount(localDoc?.subtotal)} readOnly className="h-8 w-24 max-w-full text-right font-bold tabular-nums bg-muted/20" /></div></div>
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted-foreground">Descuento</span>
                   <div className="flex min-w-[9rem] flex-wrap items-center justify-end gap-2 text-rose-500">
-                    <div className="flex items-center mr-2">{pricingMode === 'global' ? <Input type="number" min="0" max="100" value={localRates.dRate || ''} placeholder="0" onChange={(e) => {
+                    <div className="flex items-center mr-2">{pricingMode === 'global' ? <Input type="number" min="0" max="100" step="any" value={localRates.dRate ? Math.round(localRates.dRate * 10000) / 10000 : ''} placeholder="0" onChange={(e) => {
                       const newRate = Number(e.target.value); setLocalRates(p => ({ ...p, dRate: newRate }));
                       const calc = recalcTotals(localDoc?.items || [], newRate, localRates.tRate);
                       setLocalDoc({ ...localDoc, ...calc });
@@ -3668,7 +3668,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   <span>Producto</span>
                   {showPriceListColumn && <span>Lista de precios</span>}
                 </div>
-                {pricingMode === 'individual' && <div className="grid grid-cols-2 gap-1.5">
+                {pricingMode === 'individual' && <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-1.5">
                   <div>Aplicar</div>
                   <div className="text-right">Desc.</div>
                 </div>}
@@ -3892,7 +3892,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                     )}
                   </div>
                   {pricingMode === 'individual' && (
-                    <div data-invoice-label="Descuento e IVA" className="invoice-line-tax-options grid min-w-0 grid-cols-2 items-start gap-1.5 text-[10px]">
+                    <div data-invoice-label="Descuento e IVA" className="invoice-line-tax-options grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-1.5 text-[10px]">
                       <label className="relative flex min-w-0 flex-1 items-center font-black uppercase tracking-wider">
                         <span className="flex h-8 w-full items-center gap-1.5 rounded-md border border-input bg-background px-2">
                           <input type="checkbox" checked={Number(item.taxRate || 0) > 0} onChange={(event) => {
@@ -3901,15 +3901,16 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                           <span className="text-xs">IVA</span>
                         </span>
                       </label>
-                      <label className="relative flex min-w-0 flex-1 items-center font-black uppercase tracking-wider">
-                        <Input type="number" min="0" max="100" value={item.discount || ''} onChange={(event) => {
+                      <label className="flex h-8 min-w-0 flex-1 cursor-text items-center gap-1 overflow-hidden rounded-[6px] border border-[var(--input-border)] bg-input-background px-2 font-black uppercase tracking-wider focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/50 has-[[aria-invalid=true]]:border-destructive">
+                        {/* El ancho sigue al texto para que "%" quede pegado al número. */}
+                        <Input type="number" min="0" max="100" step="any" style={{ fieldSizing: 'content', width: 'auto', minWidth: '2ch', maxWidth: '7ch' } as React.CSSProperties} aria-label={`Descuento en porcentaje de la línea ${idx + 1}`} value={item.discount || ''} onChange={(event) => {
                           const nextItems = [...(localDoc.items || [])];
                           nextItems[idx] = { ...nextItems[idx], discount: Number(event.target.value) || 0 };
                           const recalculated = recalcTotals(nextItems, 0, 0);
                           setLocalDoc({ ...localDoc, ...recalculated });
                           if (!isCreating) void handleUpdate(localDoc!.id, recalculated as any);
-                        }} className="h-8 w-full rounded-md border border-input bg-background pr-6 text-left text-xs" disabled={isInvoiceLocked} />
-                        <span className="pointer-events-none absolute right-2 text-[10px] text-muted-foreground">%</span>
+                        }} className="!h-full !min-h-0 shrink-0 !rounded-none !border-0 !bg-transparent !p-0 text-left text-xs !shadow-none !ring-0" disabled={isInvoiceLocked} />
+                        <span className="min-w-0 truncate whitespace-nowrap text-[10px] tabular-nums text-muted-foreground">%{Number(item.discount || 0) > 0 && ` (${localDoc?.currency === 'USD' ? '$' : 'C$'} ${formatSalesAmount(Number(item.quantity || 0) * Number(item.unitPrice || 0) * Number(item.discount || 0) / 100)})`}</span>
                       </label>
                     </div>
                   )}

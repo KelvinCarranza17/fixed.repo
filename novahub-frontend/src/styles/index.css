@@ -2385,7 +2385,7 @@ th .column-filter-menu .column-filter-icon,
 }
 
 .invoice-lines[data-pricing-mode="individual"] {
-  --invoice-line-columns: minmax(0, 1fr) minmax(8rem, 0.4fr) 14rem minmax(7rem, 0.3fr) minmax(7rem, 0.3fr) minmax(9rem, 0.4fr);
+  --invoice-line-columns: minmax(0, 1fr) minmax(15rem, 0.5fr) 14rem minmax(7rem, 0.3fr) minmax(7rem, 0.3fr) minmax(9rem, 0.4fr);
 }
 
 .invoice-line-header {
