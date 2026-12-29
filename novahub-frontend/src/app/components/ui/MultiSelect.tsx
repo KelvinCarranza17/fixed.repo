@@ -123,7 +123,7 @@ export function MultiSelect({
                       onSelect={() => handleSelect(option.value)}
                       className={cn(
                         "text-xs rounded-lg mb-1 py-2 cursor-pointer transition-colors",
-                        isSelected ? "bg-primary/10 text-primary font-bold" : "hover:bg-muted"
+                        isSelected && "bg-primary/10 text-primary font-bold"
                       )}
                     >
                       <div className={cn(

@@ -167,7 +167,7 @@ function PdfFontFamilyPicker({ value, disabled, onChange, packagedFamilies = [] 
                 event.currentTarget.closest('details')?.removeAttribute('open');
                 setQuery('');
               }}
-              className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-border/40 px-2.5 py-1.5 text-left last:border-b-0 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-border/40 px-2.5 py-1.5 text-left last:border-b-0 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="min-w-0 truncate text-xs font-medium">{family}</span>
               <span className="shrink-0 text-lg leading-none text-foreground/90" style={{ fontFamily: `"${family}", ${fallbackFor(group.label)}` }}>Aa Bb Cc 123</span>
@@ -188,7 +188,7 @@ function PdfFontFamilyPicker({ value, disabled, onChange, packagedFamilies = [] 
               event.currentTarget.closest('details')?.removeAttribute('open');
               setQuery('');
             }}
-            className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-border/40 px-2.5 py-1.5 text-left last:border-b-0 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-border/40 px-2.5 py-1.5 text-left last:border-b-0 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="min-w-0 truncate text-xs font-medium">{family}</span>
             <span className="shrink-0 text-lg leading-none text-foreground/90" style={{ fontFamily: `"${family}", sans-serif` }}>Aa Bb Cc 123</span>

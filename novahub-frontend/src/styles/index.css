@@ -2753,6 +2753,52 @@ th .column-filter-menu .column-filter-icon,
   color: var(--primary-foreground) !important;
 }
 
+/* Opciones resaltadas (mouse o teclado) de buscadores, selects y menús: fondo y
+   texto salen siempre del par --primary / --primary-foreground del tema, así que
+   se adaptan a claro, oscuro y a la paleta configurada. Sin esto, la regla de
+   contraste de arriba pintaba el texto interno de negro o blanco sobre el fondo
+   primario. Los hijos con color o fondo propio (casillas, etiquetas, precios,
+   descripciones) también se invierten para seguir viéndose. */
+:where(body) :is(
+  [data-slot='command-item']:is(:hover, [data-selected='true']):not([data-disabled='true']),
+  [data-slot^='context-menu'][data-highlighted],
+  [data-slot^='menubar'][data-highlighted]
+):not([data-variant='destructive']) {
+  background-color: var(--primary) !important;
+}
+
+:where(body) :is(
+  [data-slot='command-item']:is(:hover, [data-selected='true']):not([data-disabled='true']),
+  [data-slot^='context-menu'][data-highlighted],
+  [data-slot^='menubar'][data-highlighted],
+  [data-slot='select-item'][data-highlighted],
+  [data-slot^='dropdown-menu'][data-highlighted]
+):not([data-variant='destructive']) {
+  &, & * {
+    color: var(--primary-foreground) !important;
+  }
+
+  & :is([class*='bg-muted'], [class*='bg-background'], [class*='bg-card'], [class*='bg-primary/'], [class*='bg-accent/'], [data-slot='badge']) {
+    background-color: transparent !important;
+  }
+
+  & :is([class*='border-primary'], [data-slot='badge']) {
+    border-color: currentColor !important;
+  }
+
+  & [class~='bg-primary'] {
+    background-color: var(--primary-foreground) !important;
+  }
+
+  & [class~='bg-primary'], & [class~='bg-primary'] * {
+    color: var(--primary) !important;
+  }
+
+  & [class*='opacity-50'] {
+    opacity: 1 !important;
+  }
+}
+
 /* Los estados con opacity-* no deben atenuar texto visible. Las transiciones
    opacity-0 se conservan para contenido que aparece al interactuar. */
 :where(body) [class*="opacity-"]:not([class*="opacity-0"]):has(
