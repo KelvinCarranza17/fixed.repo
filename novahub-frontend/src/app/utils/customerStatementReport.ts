@@ -1,4 +1,5 @@
 import { overdueDays } from './overdueDays';
+import { advanceDetail } from './statementFavor';
 import { loadDebitNoteDocuments } from './debitNoteDocuments';
 import { previewExcelFile } from './filePreview';
 import { oldestFirst } from './reportOrder';
@@ -14,7 +15,7 @@ import { buildCustomerLedger, paymentBank, type ClosingDetail, type LedgerGroup,
 const OPEN = new Set(['PENDING', 'PARTIAL', 'OVERDUE', 'CREDIT', 'ISSUED', 'SENT', 'UNPAID']);
 const DAY = 86_400_000;
 
-export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance' | 'favor'; routes?: StatementRoute[] };
+export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance' | 'favor'; routes?: StatementRoute[]; detail?: string };
 
 const dayOnly = (value?: string | null) => String(value || '').slice(0, 10);
 export const shortDate = (value: string) => { const [y, m, d] = value.split('-'); return d && m && y ? `${d}/${m}/${y}` : value; };
@@ -37,7 +38,7 @@ export function buildPendingRows(invoices: any[], payments: any[]): StatementRow
       if (payment.isCustomerAdvance && free > 0.005) {
         const label = ledgerReceiptLabel(payment.number).replace(/^0+/, '');
         const date = dayOnly(payment.date);
-        advances.push({ id: String(payment.id), kind: 'advance', date, number: `ANT-${label}`, order: '', terms: 0, due: date, total: -free, paid: 0, balance: -free, late: 0, currency });
+        advances.push({ id: String(payment.id), kind: 'advance', date, number: `Anticipo ${label}`, detail: advanceDetail(payment, (value) => statementMoney(value, currency)), order: '', terms: 0, due: date, total: -free, paid: 0, balance: -free, late: 0, currency });
       }
       continue;
     }

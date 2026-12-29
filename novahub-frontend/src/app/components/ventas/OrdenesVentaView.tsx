@@ -701,6 +701,19 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
       let savedOrderId = String(localDoc.id);
       let persistedOrder: SalesOrder = { ...localDoc, status: saveStatus } as SalesOrder;
       if (String(localDoc.id).startsWith('local-')) {
+        // La remisión se guarda después de crear la orden: si ya está usada, la orden quedaría emitida sin ella.
+        const newTrip = pendingTripRef.current?.trip;
+        const remissions = [newTrip, ...(newTrip?.extraOrders || [])].map((entry) => String(entry?.remisionNumber || '').trim()).filter(Boolean).join(',');
+        if (remissions) {
+          try { await flotaService.checkRemission(remissions); }
+          catch (checkError: any) {
+            // Con cualquier otro fallo de la consulta decide el servidor al guardar la remisión.
+            if (checkError?.status === 409) {
+              toast.error(`No se guardó la orden. ${checkError.message}`, { id: saveToastId });
+              return false;
+            }
+          }
+        }
         // Sin productos ni servicios, el servidor suma los cargos (coste extra y delivery) al total recibido:
         // se le manda la base en cero para que no queden sumados dos veces.
         const onlyCharges = !(localDoc.items || []).length;
