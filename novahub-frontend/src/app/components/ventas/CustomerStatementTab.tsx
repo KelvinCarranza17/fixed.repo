@@ -4,8 +4,9 @@ import { Download, Loader2, Printer } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { currencyName, downloadStatementExcel, groupStatementByCurrency, loadCustomerStatementRows, printStatementPdf, shortDate, statementMoney as money, type StatementRow as Row, loadCustomerLedger, downloadLedgerExcel, printLedgerPdf, ledgerPeriod } from '../../utils/customerStatementReport';
-import { closingDetail, filterLedger, filterLedgerDocs, filterLedgerProduct, filterPendingRows, type LedgerDocKind, type LedgerGroup, type LedgerProduct, LEDGER_PRODUCT_LABEL } from '../../utils/customerLedger';
+import { closingDetail, filterLedger, filterLedgerDocs, filterLedgerProduct, filterLedgerRoute, filterPendingRows, ledgerRoutePlaces, matchesRoute, type LedgerDocKind, type LedgerGroup, type LedgerProduct, LEDGER_PRODUCT_LABEL } from '../../utils/customerLedger';
 import { favorTerms } from '../../utils/favorTerminology';
+import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
 
 /** Hasta esta fecha el saldo viene de la carga de saldos del sistema anterior; después, de facturas registradas en el ERP. */
 const BALANCE_LOAD_CUTOFF = '2026-11-30';
@@ -48,18 +49,31 @@ export function CustomerStatementTab({ customerId, customerName, customerDoc, te
     return () => { live = false; };
   }, [customerId, ledger]);
 
+  // Origen y destino solo si Ventas → Configuraciones generales lo activa; apagado, no filtra nada.
+  const routeFilterEnabled = useSalesGeneralSettings().data?.statementRouteFilterEnabled === true;
+  // La elección queda atada al cliente: al cambiar de cliente vuelve a «Todos».
+  const [route, setRoute] = useState({ customerId, origin: '', destination: '' });
+  const own = routeFilterEnabled && route.customerId === customerId;
+  const origin = own ? route.origin : '';
+  const destination = own ? route.destination : '';
+  const setOrigin = (value: string) => setRoute({ customerId, origin: value, destination });
+  const setDestination = (value: string) => setRoute({ customerId, origin, destination: value });
+  const places = useMemo(() => ledgerRoutePlaces(ledger || []), [ledger]);
+  const routeLedger = useMemo(() => filterLedgerRoute(ledger || [], { origin, destination }), [ledger, origin, destination]);
+
   // El combustible y el tipo de documento salen del historial: sin él no se pueden filtrar las pendientes.
   const needsLedger = docKind !== 'all' || product !== 'all';
-  const pending = useMemo(() => (rows && (!needsLedger || ledger) ? filterPendingRows(rows, ledger || [], { from, to, kind: docKind, product }) : null), [rows, ledger, needsLedger, from, to, docKind, product]);
+  const pending = useMemo(() => (rows && (!needsLedger || ledger) ? filterPendingRows(rows.filter((row) => matchesRoute(row.routes, { origin, destination })), ledger || [], { from, to, kind: docKind, product }) : null), [rows, ledger, needsLedger, from, to, docKind, product, origin, destination]);
   const groups = useMemo(() => groupStatementByCurrency(pending || []), [pending]);
 
-  const shown = useMemo(() => filterLedgerDocs(filterLedger(filterLedgerProduct(ledger || [], product), from, to), docKind, docQuery), [ledger, from, to, docKind, docQuery, product]);
-  const closings = useMemo(() => (to ? (ledger || []).map((group) => ({ currency: group.currency, to, ...closingDetail(group, to) })).filter((closing) => closing.pending.length || closing.advances) : []), [ledger, to]);
+  const shown = useMemo(() => filterLedgerDocs(filterLedger(filterLedgerProduct(routeLedger, product), from, to), docKind, docQuery), [routeLedger, from, to, docKind, docQuery, product]);
+  const closings = useMemo(() => (to ? routeLedger.map((group) => ({ currency: group.currency, to, ...closingDetail(group, to) })).filter((closing) => closing.pending.length || closing.advances) : []), [routeLedger, to]);
   const sum = (list: Row[], key: 'total' | 'paid' | 'balance') => list.reduce((acc, row) => acc + row[key], 0);
 
   const docFilterActive = docKind !== 'all' || !!docQuery.trim() || product !== 'all';
-  const period = ledgerPeriod(from, to) + (docFilterActive ? ` · ${DOC_KIND_LABEL[docKind]}${docQuery.trim() ? ` «${docQuery.trim()}»` : ''}${product !== 'all' ? ` · ${LEDGER_PRODUCT_LABEL[product]}` : ''}` : '');
-  const filtersActive = !!from || !!to || docFilterActive;
+  const routeLabel = [origin && `Origen: ${origin}`, destination && `Destino: ${destination}`].filter(Boolean).join(' · ');
+  const period = ledgerPeriod(from, to) + (routeLabel ? ` · ${routeLabel}` : '') + (docFilterActive ? ` · ${DOC_KIND_LABEL[docKind]}${docQuery.trim() ? ` «${docQuery.trim()}»` : ''}${product !== 'all' ? ` · ${LEDGER_PRODUCT_LABEL[product]}` : ''}` : '');
+  const filtersActive = !!from || !!to || docFilterActive || !!routeLabel;
   const pendingPeriod = `Solo pendientes${filtersActive ? ` · facturas: ${period}` : ''}`;
   const downloadExcel = () => full ? downloadLedgerExcel(customerName, customerDoc, shown, period, closings, branding) : downloadStatementExcel(customerName, customerDoc, pending || [], branding, pendingPeriod);
   const printPdf = () => full ? printLedgerPdf(customerName, customerDoc, shown, period, closings, branding) : printStatementPdf(customerName, customerDoc, pending || [], branding, pendingPeriod);
@@ -96,11 +110,19 @@ export function CustomerStatementTab({ customerId, customerName, customerDoc, te
               {(Object.keys(LEDGER_PRODUCT_LABEL) as LedgerProduct[]).map((key) => <option key={key} value={key}>{LEDGER_PRODUCT_LABEL[key]}</option>)}
             </select>
           </label>
-          {(filtersActive || pendingOnly) && <Button type="button" variant="ghost" size="sm" className="rounded-xl text-xs font-bold" onClick={() => { setFrom(''); setTo(''); setDocKind('all'); setDocQuery(''); setProduct('all'); setPendingOnly(false); }}>Quitar filtros</Button>}
+          {routeFilterEnabled && ([['Origen', origin, setOrigin, places.origins], ['Destino', destination, setDestination, places.destinations]] as const).map(([label, value, setValue, options]) => (
+            <label key={label} className="flex min-w-0 max-w-full flex-col gap-1 font-bold">{label}
+              <select value={value} onChange={(event) => setValue(event.target.value)} className="h-9 max-w-full rounded-xl border border-border bg-background px-2 font-normal">
+                <option value="">Todos</option>
+                {options.map((place) => <option key={place} value={place}>{place}</option>)}
+              </select>
+            </label>
+          ))}
+          {(filtersActive || pendingOnly) && <Button type="button" variant="ghost" size="sm" className="rounded-xl text-xs font-bold" onClick={() => { setFrom(''); setTo(''); setDocKind('all'); setDocQuery(''); setProduct('all'); setPendingOnly(false); setRoute({ customerId, origin: '', destination: '' }); }}>Quitar filtros</Button>}
         </div>
       {full && ledger === null && !ledgerFailed && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Cargando historial…</p>}
       {full && ledgerFailed && <p className="text-xs font-bold text-rose-600">No se pudo cargar el historial. Intente de nuevo.</p>}
-      {full && ledger && !shown.length && <p className="text-xs text-muted-foreground">No hay facturas ni recibos{from || to || docFilterActive ? ' con esos filtros' : ''}.</p>}
+      {full && ledger && !shown.length && <p className="text-xs text-muted-foreground">No hay facturas ni recibos{filtersActive ? ' con esos filtros' : ''}.</p>}
       {full && shown.map((group) => (
         <div key={group.currency} className="mb-5 overflow-x-auto">
           <p className="mb-1 text-sm font-black">{currencyName(group.currency)}</p>

@@ -9,12 +9,12 @@ import { invoicesService, paymentsService, salesReturnsService } from '../servic
 import { inventoryService } from '../services/inventario.service';
 import type { Invoice } from '../types';
 import { formatCurrencyAmount, getCurrencySymbol } from './currency';
-import { buildCustomerLedger, paymentBank, type ClosingDetail, type LedgerGroup } from './customerLedger';
+import { buildCustomerLedger, paymentBank, type ClosingDetail, type LedgerGroup, type StatementRoute } from './customerLedger';
 
 const OPEN = new Set(['PENDING', 'PARTIAL', 'OVERDUE', 'CREDIT', 'ISSUED', 'SENT', 'UNPAID']);
 const DAY = 86_400_000;
 
-export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance' };
+export type StatementRow = { id: string; date: string; number: string; order: string; terms: number; due: string; total: number; paid: number; balance: number; late: number; currency: string; receipts?: string[]; kind?: 'invoice' | 'advance'; routes?: StatementRoute[] };
 
 const dayOnly = (value?: string | null) => String(value || '').slice(0, 10);
 export const shortDate = (value: string) => { const [y, m, d] = value.split('-'); return d && m && y ? `${d}/${m}/${y}` : value; };
@@ -61,7 +61,7 @@ export function buildPendingRows(invoices: any[], payments: any[]): StatementRow
 export async function loadCustomerStatementRows(customerId: string): Promise<StatementRow[]> {
   const all: Invoice[] = [];
   for (let page = 1; page <= 20; page += 1) {
-    const res: any = await invoicesService.getAll({ customerId, page, pageSize: 200 } as any);
+    const res: any = await invoicesService.getAll({ customerId, page, pageSize: 200, withRoutes: true } as any);
     const batch: Invoice[] = res?.data || [];
     all.push(...batch);
     if (batch.length < 200) break;
@@ -93,7 +93,7 @@ export async function loadCustomerStatementRows(customerId: string): Promise<Sta
       const terms = Math.max(0, Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / DAY));
       const late = overdueDays(due);
       const total = Number(invoice.total || 0); const balance = Number(invoice.balance || 0);
-      return { receipts: receiptsByInvoice.get(invoice.id) || [], id: invoice.id, date, number: String(invoice.number || ''), order: String(invoice.salesOrder?.number || invoice.orderNumber || '0'), terms, due, total, paid: Math.max(0, total - balance), balance, late, currency: String(invoice.currency || 'NIO') };
+      return { routes: invoice.routes || [], receipts: receiptsByInvoice.get(invoice.id) || [], id: invoice.id, date, number: String(invoice.number || ''), order: String(invoice.salesOrder?.number || invoice.orderNumber || '0'), terms, due, total, paid: Math.max(0, total - balance), balance, late, currency: String(invoice.currency || 'NIO') };
     })
     .sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
 }
@@ -250,7 +250,7 @@ export async function loadCustomerLedger(customerId: string): Promise<LedgerGrou
     return all;
   };
   const [invoices, payments, returns, debitNotes] = await Promise.all([
-    fetchAll((page) => invoicesService.getAll({ customerId, page, pageSize: 200 } as any)),
+    fetchAll((page) => invoicesService.getAll({ customerId, page, pageSize: 200, withRoutes: true } as any)),
     fetchAll((page) => paymentsService.getAll({ customerId, page, pageSize: 200, light: true } as any)),
     // Sin permiso de notas de crédito (o sin el módulo) el historial se arma sin cupones.
     fetchAll((page) => salesReturnsService.getAll({ customerId, status: 'APPLIED', report: true, page, pageSize: 200 } as any)).catch(() => []),

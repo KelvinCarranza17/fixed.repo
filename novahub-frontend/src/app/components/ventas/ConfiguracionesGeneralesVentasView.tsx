@@ -134,6 +134,27 @@ export function ConfiguracionesGeneralesVentasView() {
         {settingsQuery.data && (
           <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
+              <label htmlFor="sales-statement-route-filter" className="cursor-pointer text-sm font-semibold">
+                Filtrar estado de cuenta por origen y destino
+              </label>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Muestra en el estado de cuenta del cliente los filtros de origen y destino, tomados de los datos de emisión
+                de la orden de venta. El Excel y el PDF salen con el filtro aplicado.
+              </p>
+            </div>
+            <Switch
+              id="sales-statement-route-filter"
+              className="shrink-0"
+              checked={settingsQuery.data.statementRouteFilterEnabled === true}
+              disabled={saving || settingsQuery.isLoading}
+              onCheckedChange={(value) => void save({ statementRouteFilterEnabled: value })}
+              aria-label="Habilitar filtro de origen y destino en el estado de cuenta"
+            />
+          </div>
+        )}
+        {settingsQuery.data && (
+          <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <label htmlFor="sales-credit-note-detail" className="cursor-pointer text-sm font-semibold">
                 Notas de crédito por tipo y ajuste de precio
               </label>

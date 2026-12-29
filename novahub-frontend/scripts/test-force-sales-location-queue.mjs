@@ -144,7 +144,7 @@ await queue.saveLocationPoint(identity, point(12, { lat: 200 })); // nunca entra
 assert.equal((await queue.getLocationQueueStatus(identity)).pending, 2, 'Un punto inválido no entra a la cola y el estado se cuenta sin leer todos los puntos');
 
 responses = [{ status: 400, body: { message: ['points.0.accuracy must not be greater than 10000'] } }];
-await assert.rejects(queue.flushLocationQueue(identity), /rechaz/i);
+await assert.rejects(queue.flushLocationQueue(identity), /accuracy must not be greater than 10000/, 'El error conserva el motivo que dio el servidor');
 assert.equal(requests.length, 1);
 assert.equal('accuracy' in requests[0].body.points.find((p) => p.eventId === uuid(10)), false, 'La precisión fuera de rango no viaja');
 assert.deepEqual(Object.keys(requests[0].body.points.find((p) => p.eventId === uuid(11))).sort(), ['accuracy', 'capturedAt', 'eventId', 'lat', 'lng'], 'Solo viajan los campos del contrato');
