@@ -7,6 +7,9 @@ import type { PdfDownloadFormat } from '../../utils/pdfDownloadFormats';
 import { previewSalesTransactionPDF } from '../../utils/pdfGenerator';
 import { PdfDownloadButton } from '../ui/PdfDownloadButton';
 
+/** Dos por fila cuando caben; el formato oficial, con su botón de ajuste, ocupa la fila completa. */
+export const DEBIT_NOTE_ACTIONS_CLASS = 'grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 [&>button]:h-auto [&>button]:min-h-9 [&>button]:w-full [&>button]:whitespace-normal [&>span]:order-last [&>span]:col-span-full [&>span]:flex [&>span]:min-w-0 [&>span>button:first-child]:h-auto [&>span>button:first-child]:min-h-9 [&>span>button:first-child]:min-w-0 [&>span>button:first-child]:flex-1 [&>span>button:first-child]:whitespace-normal';
+
 /** Nota de débito en carta (u otro tamaño) con el mismo diseño de la nota de crédito. */
 export function DebitNotePdfButton({ note, invoice, customer }: {
   note: CustomerDebitNote;
