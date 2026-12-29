@@ -1,324 +1,320 @@
-import { useEffect, useRef, useState } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Plus, Star, Tags, Trash2, Truck, Upload } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, CircleDollarSign, Download, ListChecks, Loader2, Package, Pencil, Plus, Search, Star, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../contexts/AuthContext';
 import { getApiErrorMessage } from '../../services/api';
-import { supplierPriceListsService, type SupplierPriceItem, type SupplierPriceList } from '../../services/supplier-price-lists.service';
+import { supplierPriceListsService, type SupplierMatrixItem, type SupplierMatrixProduct, type SupplierPriceList } from '../../services/supplier-price-lists.service';
 import { buildDownloadFileName } from '../../utils/exportFileNames';
+import { SalesKpiCard } from '../ventas/SalesKpiCard';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Card, CardContent } from '../ui/card';
-import { Combobox } from '../ui/Combobox';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
-import { Label } from '../ui/label';
-import { Switch } from '../ui/switch';
-import { cn } from '../ui/utils';
+import { Table } from '../ui/table';
+import { SupplierPriceListDialog } from './SupplierPriceListDialog';
 
+const PAGE_SIZE = 50;
 const symbol = (currency: string) => (currency === 'USD' ? '$' : 'C$');
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const rowKey = (row: { productId: string; variantId: string | null }) => `${row.productId}|${row.variantId || ''}`;
+const cellKey = (listId: string, row: { productId: string; variantId: string | null }) => `${listId}|${rowKey(row)}`;
+const money = (item: SupplierMatrixItem) => `${symbol(item.currency)} ${item.price.toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 
-/** Precio editable en la fila: guarda al salir del campo o con Enter. */
-function PriceCell({ item, disabled, onSave }: { item: SupplierPriceItem; disabled: boolean; onSave: (price: number, currency: string) => void }) {
-  const [price, setPrice] = useState(String(item.price));
-  const [currency, setCurrency] = useState(item.currency);
-  useEffect(() => { setPrice(String(item.price)); setCurrency(item.currency); }, [item.price, item.currency]);
-  const commit = (nextCurrency = currency) => {
-    const value = Number(price);
-    if (price.trim() === '' || !Number.isFinite(value) || value < 0) { setPrice(String(item.price)); return; }
-    if (value !== item.price || nextCurrency !== item.currency) onSave(value, nextCurrency);
-  };
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <select aria-label={`Moneda de ${item.name}`} value={currency} disabled={disabled}
-        onChange={(event) => { setCurrency(event.target.value); commit(event.target.value); }}
-        className="h-9 shrink-0 rounded-lg border border-border bg-background px-2 text-xs">
-        <option value="NIO">C$</option>
-        <option value="USD">$</option>
-      </select>
-      <Input aria-label={`Precio de ${item.name}`} inputMode="decimal" value={price} disabled={disabled} className="h-9 w-32 min-w-0 text-right tabular-nums"
-        onChange={(event) => setPrice(event.target.value.replace(',', '.'))} onBlur={() => commit()}
-        onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-    </div>
-  );
+/** Lee «12.5», «1,250.00», «$ 12.5», «USD 12.5» o «C$ 450»; sin moneda escrita usa la elegida en la vista. */
+function parsePrice(raw: unknown, fallback: string): { price: number; currency: string } | null {
+  const match = String(raw ?? '').trim().toUpperCase().match(/^(USD|NIO|C\$|\$)?\s*(\d[\d,]*(?:\.\d+)?|\.\d+)$/);
+  if (!match) return null;
+  const currency = !match[1] ? fallback : match[1] === 'USD' || match[1] === '$' ? 'USD' : 'NIO';
+  const text = /^\d+,\d{1,2}$/.test(match[2]) ? match[2].replace(',', '.') : match[2].replace(/,/g, '');
+  const price = Number(text);
+  return Number.isFinite(price) && price >= 0 ? { price, currency } : null;
 }
+
+type Draft = Record<string, { price: string; currency: string }>;
+type PendingImport = { listId: string; rows: Array<{ code: string; price: number; currency: string }> };
 
 export function SupplierPriceListsView() {
   const { user, canPerform } = useAuth();
   const queryClient = useQueryClient();
-  const tenant = user?.tenantId;
   const canCreate = canPerform('PURCHASES_PRICE_LISTS', 'create');
   const canEdit = canPerform('PURCHASES_PRICE_LISTS', 'edit');
   const canImport = canPerform('PURCHASES_PRICE_LISTS', 'import');
-  const rootKey = ['purchases', 'supplier-price-lists', tenant];
 
-  const [selectedId, setSelectedId] = useState('');
-  const [form, setForm] = useState<{ id?: string; name: string; description: string; isActive: boolean } | null>(null);
-  const [links, setLinks] = useState<Map<string, boolean> | null>(null);
-  const [linkSearch, setLinkSearch] = useState('');
-  const [productSearch, setProductSearch] = useState('');
-  const [newProduct, setNewProduct] = useState('');
-  const [newPrice, setNewPrice] = useState('');
-  const [newCurrency, setNewCurrency] = useState('NIO');
-  const [filter, setFilter] = useState('');
-  const [removing, setRemoving] = useState<SupplierPriceItem | null>(null);
+  const [dialog, setDialog] = useState<{ list?: SupplierPriceList } | null>(null);
+  const [search, setSearch] = useState('');
+  const [supplierId, setSupplierId] = useState('');
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [currency, setCurrency] = useState('NIO');
+  const [editing, setEditing] = useState<{ key: string; values: Draft } | null>(null);
+  const [pending, setPending] = useState<PendingImport[] | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const listsQuery = useQuery({ queryKey: [...rootKey, 'lists'], queryFn: () => supplierPriceListsService.list(), enabled: Boolean(tenant) });
-  const lists = listsQuery.data || [];
-  const selected: SupplierPriceList | undefined = lists.find((list) => list.id === selectedId) || lists[0];
-  const itemsQuery = useQuery({
-    queryKey: [...rootKey, 'items', selected?.id],
-    queryFn: () => supplierPriceListsService.items(selected!.id),
-    enabled: Boolean(selected?.id),
+  const query = useQuery({
+    queryKey: ['purchases', 'supplier-price-lists', user?.tenantId, 'matrix'],
+    queryFn: () => supplierPriceListsService.matrix(),
+    enabled: Boolean(user?.tenantId),
   });
-  const suppliersQuery = useQuery({ queryKey: [...rootKey, 'suppliers'], queryFn: () => supplierPriceListsService.supplierOptions(), enabled: links !== null });
-  const productsQuery = useQuery({
-    queryKey: [...rootKey, 'products', productSearch],
-    queryFn: () => supplierPriceListsService.productOptions(productSearch),
-    enabled: Boolean(selected?.id) && canEdit,
-    placeholderData: keepPreviousData,
+  const lists = query.data?.lists || [];
+  const products = query.data?.products || [];
+  const prices = new Map((query.data?.items || []).map((item) => [cellKey(item.priceListId, item), item]));
+  const suppliers = [...new Map(lists.flatMap((list) => list.suppliers).map((supplier) => [supplier.id, supplier])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const columns = supplierId ? lists.filter((list) => list.suppliers.some((supplier) => supplier.id === supplierId)) : lists;
+
+  const isMissing = (product: SupplierMatrixProduct) => columns.some((list) => !prices.has(cellKey(list.id, product)));
+  const term = plain(search.trim());
+  const filtered = products.filter((product) => (!term || plain(`${product.code} ${product.name} ${product.category || ''}`).includes(term))
+    && (!onlyMissing || isMissing(product)));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const loadedCount = products.reduce((total, product) => total + columns.filter((list) => prices.has(cellKey(list.id, product))).length, 0);
+  const missingCount = columns.length ? products.filter(isMissing).length : 0;
+  const kpi = (value: number) => (query.isPending || query.isError ? '—' : value);
+
+  // La orden de compra lee estas mismas listas.
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['purchases', 'supplier-price-lists'] });
+
+  const beginEdit = (product: SupplierMatrixProduct) => setEditing({
+    key: rowKey(product),
+    values: Object.fromEntries(columns.map((list) => {
+      const item = prices.get(cellKey(list.id, product));
+      return [list.id, { price: item ? String(item.price) : '', currency: item?.currency || currency }];
+    })),
   });
-  const products = productsQuery.data || [];
-  const productValue = (item: { productId: string; variantId: string | null }) => `${item.productId}|${item.variantId || ''}`;
-  const [pickedLabel, setPickedLabel] = useState('');
 
-  const items = (itemsQuery.data || []).filter((item) => `${item.code} ${item.name}`.toLowerCase().includes(filter.trim().toLowerCase()));
-
-  const run = async (action: () => Promise<unknown>, success?: string) => {
+  const saveRow = async (product: SupplierMatrixProduct) => {
+    if (!editing || busy) return;
+    const changes: Array<() => Promise<unknown>> = [];
+    for (const list of columns) {
+      const draft = editing.values[list.id];
+      if (!draft) continue;
+      const item = prices.get(cellKey(list.id, product));
+      // Dejar vacía una casilla que tenía precio lo quita de la lista.
+      if (!draft.price.trim()) {
+        if (item) changes.push(() => supplierPriceListsService.removeItem(list.id, item.id));
+        continue;
+      }
+      const price = Number(draft.price.trim().replace(',', '.'));
+      if (!Number.isFinite(price) || price < 0) { toast.error(`Escribe un precio válido en «${list.name}».`); return; }
+      if (item && item.price === price && item.currency === draft.currency) continue;
+      changes.push(() => supplierPriceListsService.saveItem(list.id, { productId: product.productId, variantId: product.variantId, price, currency: draft.currency }));
+    }
+    if (!changes.length) { setEditing(null); return; }
     setBusy(true);
     try {
-      await action();
-      // La orden de compra lee estas mismas listas.
-      await queryClient.invalidateQueries({ queryKey: ['purchases', 'supplier-price-lists'] });
-      if (success) toast.success(success);
-      return true;
+      for (const change of changes) await change();
+      await refresh();
+      setEditing(null);
+      toast.success('Precios guardados');
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'No se pudo completar la acción.'));
-      return false;
+      await refresh();
+      toast.error(getApiErrorMessage(error, 'No se pudieron guardar los precios.'));
     } finally {
       setBusy(false);
     }
   };
 
-  const saveList = async () => {
-    if (!form) return;
-    const body = { name: form.name.trim(), description: form.description.trim() };
-    if (!body.name) { toast.error('Escribe el nombre de la lista.'); return; }
-    const done = await run(async () => {
-      if (form.id) await supplierPriceListsService.update(form.id, { ...body, isActive: form.isActive });
-      else setSelectedId((await supplierPriceListsService.create(body)).id);
-    }, 'Lista guardada.');
-    if (done) setForm(null);
-  };
-
-  const addItem = async () => {
-    const [productId, variantId] = newProduct.split('|');
-    const price = Number(newPrice);
-    if (!selected || !productId) { toast.error('Elige un producto.'); return; }
-    if (newPrice.trim() === '' || !Number.isFinite(price) || price < 0) { toast.error('Escribe un precio válido.'); return; }
-    const done = await run(() => supplierPriceListsService.saveItem(selected.id, { productId, variantId: variantId || null, price, currency: newCurrency }), 'Precio agregado.');
-    if (done) { setNewProduct(''); setNewPrice(''); setPickedLabel(''); }
-  };
-
   const downloadTemplate = () => {
-    const rows = (itemsQuery.data || []).map((item) => [item.code, item.name, item.price, item.currency]);
-    const sheet = XLSX.utils.aoa_to_sheet([['Código', 'Producto', 'Precio', 'Moneda'], ...rows]);
-    sheet['!cols'] = [{ wch: 18 }, { wch: 44 }, { wch: 14 }, { wch: 10 }];
+    const data = filtered.map((product) => [product.code, product.name, ...columns.map((list) => {
+      const item = prices.get(cellKey(list.id, product));
+      if (!item) return '';
+      return item.currency === currency ? item.price : `${item.currency} ${item.price}`;
+    })]);
+    const sheet = XLSX.utils.aoa_to_sheet([['Código', 'Producto', ...columns.map((list) => list.name)], ...data]);
+    sheet['!cols'] = [{ wch: 18 }, { wch: 44 }, ...columns.map(() => ({ wch: 18 }))];
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Precios');
-    XLSX.writeFile(book, buildDownloadFileName(['precios_proveedor', selected?.name || ''], 'xlsx'));
+    XLSX.writeFile(book, buildDownloadFileName(['precios_proveedor'], 'xlsx'));
   };
 
-  const importFile = async (file: File) => {
-    if (!selected) return;
+  const readFile = async (file: File) => {
     try {
       const book = XLSX.read(await file.arrayBuffer());
       const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(book.Sheets[book.SheetNames[0]], { defval: '' });
-      const rows = raw
-        .map((row) => ({ code: String(row['Código'] ?? row['Codigo'] ?? '').trim(), price: Number(row['Precio']), currency: String(row['Moneda'] || 'NIO').trim().toUpperCase(), blank: String(row['Precio'] ?? '') === '' }))
-        .filter((row) => row.code && !row.blank && Number.isFinite(row.price) && row.price >= 0)
-        .map(({ code, price, currency }) => ({ code, price, currency }));
-      if (!rows.length) { toast.error('El archivo no tiene filas con «Código» y «Precio».'); return; }
-      await run(async () => {
-        const result = await supplierPriceListsService.importItems(selected.id, rows);
-        toast.success(`${result.saved} precios cargados.`);
-        if (result.unknown.length) toast.warning(`Sin producto para: ${result.unknown.slice(0, 8).join(', ')}${result.unknown.length > 8 ? '…' : ''}`);
-      });
+      const byCode = new Map(products.map((product) => [plain(product.code), product]));
+      let invalid = 0;
+      const result = lists.map((list) => ({
+        listId: list.id,
+        rows: raw.flatMap((row) => {
+          const code = String(row['Código'] ?? row['Codigo'] ?? '').trim();
+          if (!code || String(row[list.name] ?? '').trim() === '') return [];
+          const value = parsePrice(row[list.name], currency);
+          if (!value) { invalid += 1; return []; }
+          // Solo se envía lo que cambia.
+          const product = byCode.get(plain(code));
+          const item = product ? prices.get(cellKey(list.id, product)) : undefined;
+          return item && item.price === value.price && item.currency === value.currency ? [] : [{ code, ...value }];
+        }),
+      })).filter((entry) => entry.rows.length);
+      if (invalid) toast.warning(`${invalid} casillas no tienen un precio válido y se omiten.`);
+      if (!result.length) { toast.error('El archivo no trae precios nuevos. Usa la plantilla: una columna por lista, con su nombre.'); return; }
+      setPending(result);
     } catch {
       toast.error('No se pudo leer el archivo.');
     }
   };
 
-  const saveLinks = async () => {
-    if (!selected || !links) return;
-    const done = await run(() => supplierPriceListsService.setSuppliers(selected.id, [...links].map(([supplierId, isPrimary]) => ({ supplierId, isPrimary }))), 'Proveedores actualizados.');
-    if (done) setLinks(null);
+  const confirmImport = async () => {
+    if (!pending) return;
+    setBusy(true);
+    let saved = 0;
+    const unknown = new Set<string>();
+    try {
+      for (const entry of pending) {
+        const result = await supplierPriceListsService.importItems(entry.listId, entry.rows);
+        saved += result.saved;
+        result.unknown.forEach((code) => unknown.add(code));
+      }
+      toast.success(`${saved} precios cargados.`);
+      if (unknown.size) toast.warning(`Sin producto para: ${[...unknown].slice(0, 8).join(', ')}${unknown.size > 8 ? '…' : ''}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, `No se pudo completar la importación. Se cargaron ${saved} precios.`));
+    } finally {
+      await refresh();
+      setPending(null);
+      setBusy(false);
+    }
   };
 
-  const supplierRows = (suppliersQuery.data || []).filter((supplier) => `${supplier.code} ${supplier.name}`.toLowerCase().includes(linkSearch.trim().toLowerCase()));
-
   return (
-    <div className="min-w-0 max-w-full space-y-4">
-      <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <Tags className="size-6 shrink-0 text-primary" aria-hidden />
-          <div className="min-w-0">
-            <h2 className="nh-module-title">Listas de precios de proveedor</h2>
-            <p className="text-sm text-muted-foreground">Precios a los que te venden, según proveedor y origen.</p>
-          </div>
+    <div className="min-w-0 max-w-full space-y-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <h2 className="nh-module-title">Listas de precios de proveedor</h2>
+          <p className="text-sm text-muted-foreground">Precios a los que te venden. Se usan en las órdenes de compra del proveedor vinculado.</p>
         </div>
-        {canCreate && <Button onClick={() => setForm({ name: '', description: '', isActive: true })}><Plus className="size-4" /> Nueva lista</Button>}
+        <div className="flex flex-wrap gap-2">
+          {canCreate && <Button variant="outline" className="rounded-xl" onClick={() => setDialog({})}><Plus className="mr-2 size-4" /> Nueva lista</Button>}
+          <Button variant="outline" className="rounded-xl" onClick={downloadTemplate} disabled={!columns.length || !filtered.length}><Download className="mr-2 size-4" /> Plantilla ({filtered.length})</Button>
+          {canImport && <Button className="rounded-xl" onClick={() => fileRef.current?.click()} disabled={busy || !lists.length}><Upload className="mr-2 size-4" /> Importar precios</Button>}
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void readFile(file); }} />
+        </div>
       </div>
 
-      {listsQuery.isLoading && <p role="status" className="text-sm text-muted-foreground">Cargando listas…</p>}
-      {listsQuery.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(listsQuery.error, 'No se pudieron cargar las listas.')}</p>}
-      {listsQuery.isSuccess && lists.length === 0 && (
-        <Card className="rounded-2xl"><CardContent className="py-10 text-center text-sm text-muted-foreground">Aún no hay listas. Crea la primera, por ejemplo con el proveedor y el origen en el nombre.</CardContent></Card>
-      )}
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <SalesKpiCard title="Productos" value={kpi(products.length)} icon={Package} color="text-primary" bg="bg-primary/10" kind="indicator" />
+        <SalesKpiCard title="Listas visibles" value={kpi(columns.length)} icon={ListChecks} color="text-primary" bg="bg-primary/10" kind="indicator" />
+        <SalesKpiCard title="Precios cargados" value={kpi(loadedCount)} icon={CircleDollarSign} color="text-primary" bg="bg-primary/10" kind="indicator" />
+        <SalesKpiCard title="Productos con precios faltantes" value={kpi(missingCount)} icon={AlertTriangle} color="text-primary" bg="bg-primary/10" kind="filter" active={onlyMissing} onClick={() => { setOnlyMissing((value) => !value); setPage(1); }} />
+      </div>
 
-      {lists.length > 0 && (
-        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <ul className="min-w-0 space-y-2">
-            {lists.map((list) => (
-              <li key={list.id}>
-                <button type="button" aria-pressed={list.id === selected?.id} onClick={() => { setSelectedId(list.id); setFilter(''); }}
-                  className={cn('w-full rounded-2xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary', list.id === selected?.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:bg-muted/50')}>
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 break-words text-sm font-semibold">{list.name}</span>
-                    {!list.isActive && <Badge variant="outline" className="shrink-0">Inactiva</Badge>}
-                  </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">{list.itemCount} productos · {list.suppliers.length} proveedores</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          {selected && (
-            <Card className="min-w-0 rounded-2xl">
-              <CardContent className="space-y-4 py-5">
-                <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div className="min-w-0">
-                    <h3 className="break-words text-lg font-semibold">{selected.name}</h3>
-                    {selected.description && <p className="text-sm text-muted-foreground">{selected.description}</p>}
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {selected.suppliers.length === 0 && <span className="text-xs text-muted-foreground">Sin proveedores vinculados: no aparecerá en ninguna compra.</span>}
-                      {selected.suppliers.map((supplier) => (
-                        <Badge key={supplier.id} variant="secondary" className="max-w-full whitespace-normal">{supplier.isPrimary && <Star className="mr-1 size-3 fill-current" aria-label="Lista principal" />}{supplier.name}</Badge>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {canEdit && <Button variant="outline" size="sm" onClick={() => { setLinkSearch(''); setLinks(new Map(selected.suppliers.map((supplier) => [supplier.id, Boolean(supplier.isPrimary)]))); }}><Truck className="size-4" /> Proveedores</Button>}
-                    {canEdit && <Button variant="outline" size="sm" onClick={() => setForm({ id: selected.id, name: selected.name, description: selected.description || '', isActive: selected.isActive })}><Pencil className="size-4" /> Editar</Button>}
-                    <Button variant="outline" size="sm" onClick={downloadTemplate} disabled={itemsQuery.isLoading}><Download className="size-4" /> Excel</Button>
-                    {canImport && <Button variant="outline" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}><Upload className="size-4" /> Importar</Button>}
-                    <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void importFile(file); }} />
-                  </div>
-                </div>
-
-                {canEdit && (
-                  <div className="grid min-w-0 grid-cols-1 items-end gap-2 rounded-2xl border border-border/60 p-3 md:grid-cols-[minmax(0,1fr)_90px_140px_auto]">
-                    <div className="min-w-0 space-y-1">
-                      <Label>Producto</Label>
-                      <Combobox ariaLabel="Producto para agregar a la lista" value={newProduct} placeholder={pickedLabel || 'Buscar producto'} onSearchChange={setProductSearch}
-                        onChange={(value) => { setNewProduct(value); const found = products.find((product) => productValue(product) === value); setPickedLabel(found?.name || ''); }}
-                        options={products.map((product) => ({ value: productValue(product), label: product.name, description: product.code }))} />
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="supplier-price-currency">Moneda</Label>
-                      <select id="supplier-price-currency" value={newCurrency} onChange={(event) => setNewCurrency(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-sm">
-                        <option value="NIO">C$</option>
-                        <option value="USD">$</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="supplier-price-value">Precio</Label>
-                      <Input id="supplier-price-value" inputMode="decimal" value={newPrice} onChange={(event) => setNewPrice(event.target.value.replace(',', '.'))} onKeyDown={(event) => { if (event.key === 'Enter') void addItem(); }} />
-                    </div>
-                    <Button onClick={() => void addItem()} disabled={busy}><Plus className="size-4" /> Agregar</Button>
-                  </div>
-                )}
-
-                <Input aria-label="Buscar en la lista" placeholder="Buscar en esta lista…" value={filter} onChange={(event) => setFilter(event.target.value)} />
-                {itemsQuery.isLoading && <p role="status" className="text-sm text-muted-foreground">Cargando precios…</p>}
-                {itemsQuery.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(itemsQuery.error, 'No se pudieron cargar los precios.')}</p>}
-                {itemsQuery.isSuccess && items.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No hay precios que mostrar.</p>}
-                <ul className="divide-y divide-border/60">
-                  {items.map((item) => (
-                    <li key={item.id} className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="break-words text-sm font-semibold">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">{item.code} · actualizado {new Date(item.updatedAt).toLocaleDateString('es-NI')}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {canEdit
-                          ? <PriceCell item={item} disabled={busy} onSave={(price, currency) => void run(() => supplierPriceListsService.saveItem(selected.id, { productId: item.productId, variantId: item.variantId, price, currency }), 'Precio actualizado.')} />
-                          : <span className="font-semibold tabular-nums">{symbol(item.currency)} {item.price.toLocaleString('es-NI', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}</span>}
-                        {canEdit && <Button variant="ghost" size="icon" aria-label={`Quitar ${item.name} de la lista`} disabled={busy} onClick={() => setRemoving(item)}><Trash2 className="size-4 text-destructive" /></Button>}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          )}
+      <div className="flex min-w-0 flex-col gap-2 md:flex-row">
+        <div className="relative min-w-0 md:flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="h-10 pl-9" placeholder="Buscar producto, código o categoría…" aria-label="Buscar producto, código o categoría" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
         </div>
+        <select aria-label="Filtrar listas por proveedor" value={supplierId} onChange={(event) => { setSupplierId(event.target.value); setEditing(null); setPage(1); }} className="h-10 min-w-0 max-w-full border border-border bg-background px-3 text-sm md:w-64">
+          <option value="">Todos los proveedores</option>
+          {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+        </select>
+        <select aria-label="Moneda para precios nuevos" value={currency} onChange={(event) => setCurrency(event.target.value)} className="h-10 border border-border bg-background px-3 text-sm">
+          <option value="NIO">Precios nuevos en C$</option>
+          <option value="USD">Precios nuevos en $</option>
+        </select>
+      </div>
+
+      {query.isLoading && <p role="status" className="text-sm text-muted-foreground">Cargando matriz…</p>}
+      {query.isError && <p role="alert" className="text-sm text-destructive">{getApiErrorMessage(query.error, 'No se pudieron cargar las listas.')}</p>}
+      {query.isSuccess && !lists.length && (
+        <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">Aún no hay listas. Crea la primera con «Nueva lista» y marca qué proveedores venden con ella.</p>
       )}
 
-      <Dialog open={form !== null} onOpenChange={(open) => { if (!open && !busy) setForm(null); }}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
-          <DialogHeader>
-            <DialogTitle>{form?.id ? 'Editar lista' : 'Nueva lista'}</DialogTitle>
-            <DialogDescription>El nombre es lo que verás al hacer la compra.</DialogDescription>
-          </DialogHeader>
-          {form && (
-            <div className="space-y-3">
-              <div className="space-y-1"><Label htmlFor="list-name">Nombre</Label><Input id="list-name" maxLength={120} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></div>
-              <div className="space-y-1"><Label htmlFor="list-description">Descripción (opcional)</Label><Input id="list-description" maxLength={500} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></div>
-              {form.id && <div className="flex items-center justify-between gap-3"><Label htmlFor="list-active">Activa</Label><Switch id="list-active" checked={form.isActive} onCheckedChange={(isActive) => setForm({ ...form, isActive })} /></div>}
+      {query.isSuccess && lists.length > 0 && (
+        <>
+          <div className="max-h-[70vh] min-w-0 max-w-full overflow-auto rounded-2xl border bg-card focus-visible:outline-primary" tabIndex={0} role="region" aria-label="Precios por producto y lista de proveedor">
+            <Table bare responsiveCards={false} copyableCells={false} className="w-max min-w-full border-collapse text-sm text-foreground">
+              <thead className="sticky top-0 z-20 bg-muted">
+                <tr>
+                  <th className="sticky left-0 z-10 w-44 min-w-44 border-b border-r bg-muted px-3 py-2 text-left font-bold sm:w-80 sm:min-w-80">Producto</th>
+                  {columns.map((list) => (
+                    <th key={list.id} className="w-48 min-w-48 border-b border-r px-3 py-2 text-right align-top font-bold">
+                      <span className="flex items-center justify-end gap-1">
+                        <span className="min-w-0 break-words">{list.name}</span>
+                        {canEdit && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Editar ${list.name}`} title="Editar nombre y proveedores" onClick={() => setDialog({ list })}><Pencil className="size-3.5" /></Button>}
+                      </span>
+                      <span className="block max-w-56 truncate text-xs font-normal text-muted-foreground" title={list.suppliers.map((supplier) => supplier.name).join(', ')}>
+                        {list.suppliers.length
+                          ? <>{list.suppliers.some((supplier) => supplier.isPrimary) && <Star className="mr-1 inline size-3 fill-current" aria-label="Lista principal" />}{list.suppliers.map((supplier) => supplier.name).join(', ')}</>
+                          : <span className="text-amber-600">Sin proveedor vinculado</span>}
+                      </span>
+                      {!list.isActive && <Badge variant="outline">Inactiva</Badge>}
+                    </th>
+                  ))}
+                  {canEdit && <th className="w-24 min-w-24 border-b px-2 py-2 text-center font-bold">Acciones</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((product) => {
+                  const key = rowKey(product);
+                  const active = editing?.key === key;
+                  return (
+                    <tr key={key} className="border-b hover:bg-muted/40">
+                      <th scope="row" className="sticky left-0 w-44 min-w-44 max-w-44 border-r bg-card px-3 py-2 text-left font-medium sm:w-80 sm:min-w-80 sm:max-w-80">
+                        <span className="block break-all font-mono text-[10px] font-bold text-primary">{product.code}</span>
+                        <span className="block break-words">{product.name}</span>
+                        <span className="block text-xs font-normal text-muted-foreground">{product.category || 'Sin categoría'}</span>
+                      </th>
+                      {columns.map((list) => {
+                        const item = prices.get(cellKey(list.id, product));
+                        const draft = active ? editing.values[list.id] : undefined;
+                        return (
+                          <td key={list.id} className="border-r px-2 py-1 text-right tabular-nums">
+                            {draft ? (
+                              <span className="flex items-center justify-end gap-1">
+                                <select aria-label={`Moneda de ${product.name} en ${list.name}`} value={draft.currency} disabled={busy} className="h-8 shrink-0 rounded-md border border-border bg-background px-1 text-xs"
+                                  onChange={(event) => setEditing({ key, values: { ...editing!.values, [list.id]: { ...draft, currency: event.target.value } } })}>
+                                  <option value="NIO">C$</option>
+                                  <option value="USD">$</option>
+                                </select>
+                                <Input inputMode="decimal" className="h-8 w-28 text-right" aria-label={`Precio de ${product.name} en ${list.name}`} value={draft.price} disabled={busy}
+                                  onChange={(event) => setEditing({ key, values: { ...editing!.values, [list.id]: { ...draft, price: event.target.value } } })}
+                                  onKeyDown={(event) => { if (event.key === 'Enter') void saveRow(product); if (event.key === 'Escape') setEditing(null); }} />
+                              </span>
+                            ) : item ? <span className="font-semibold">{money(item)}</span> : <span className="text-muted-foreground">—</span>}
+                          </td>
+                        );
+                      })}
+                      {canEdit && (
+                        <td className="px-2 py-1">
+                          <span className="flex justify-center gap-1">
+                            {active ? (
+                              <>
+                                <Button type="button" variant="ghost" size="icon" className="size-8 text-emerald-600" aria-label={`Guardar precios de ${product.name}`} disabled={busy} onClick={() => void saveRow(product)}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}</Button>
+                                <Button type="button" variant="ghost" size="icon" className="size-8 text-red-600" aria-label="Cancelar edición" disabled={busy} onClick={() => setEditing(null)}><X className="size-4" /></Button>
+                              </>
+                            ) : (
+                              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Editar precios de ${product.name}`} disabled={busy || !columns.length} onClick={() => beginEdit(product)}><Pencil className="size-4" /></Button>
+                            )}
+                          </span>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+                {!rows.length && <tr><td colSpan={columns.length + 2} className="p-6 text-center text-muted-foreground">No hay productos que coincidan.</td></tr>}
+              </tbody>
+            </Table>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>Mostrando {rows.length} de {filtered.length} productos{canEdit ? '. Con el lápiz editas la fila; una casilla vacía quita el precio.' : ''}</span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="h-8" aria-label="Página anterior" disabled={currentPage <= 1} onClick={() => { setEditing(null); setPage(currentPage - 1); }}><ChevronLeft className="size-4" /></Button>
+              <span>Página {currentPage} de {totalPages}</span>
+              <Button variant="outline" size="sm" className="h-8" aria-label="Página siguiente" disabled={currentPage >= totalPages} onClick={() => { setEditing(null); setPage(currentPage + 1); }}><ChevronRight className="size-4" /></Button>
             </div>
-          )}
-          <DialogFooter><Button variant="outline" onClick={() => setForm(null)} disabled={busy}>Cancelar</Button><Button onClick={() => void saveList()} disabled={busy}>Guardar</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </>
+      )}
 
-      <Dialog open={links !== null} onOpenChange={(open) => { if (!open && !busy) setLinks(null); }}>
-        <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-lg flex-col">
-          <DialogHeader>
-            <DialogTitle>Proveedores de «{selected?.name}»</DialogTitle>
-            <DialogDescription>Marca quiénes venden con esta lista. La estrella la deja como principal del proveedor.</DialogDescription>
-          </DialogHeader>
-          <Input aria-label="Buscar proveedor" placeholder="Buscar proveedor…" value={linkSearch} onChange={(event) => setLinkSearch(event.target.value)} />
-          <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
-            {suppliersQuery.isLoading && <li className="py-3 text-sm text-muted-foreground">Cargando proveedores…</li>}
-            {links && supplierRows.map((supplier) => {
-              const linked = links.has(supplier.id);
-              const primary = links.get(supplier.id) === true;
-              const toggle = () => { const next = new Map(links); if (linked) next.delete(supplier.id); else next.set(supplier.id, false); setLinks(next); };
-              return (
-                <li key={supplier.id} className="flex items-center gap-3 py-2">
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm">
-                    <input type="checkbox" checked={linked} onChange={toggle} className="size-4 shrink-0 accent-[var(--primary)]" />
-                    <span className="min-w-0 break-words">{supplier.name} <span className="text-xs text-muted-foreground">{supplier.code}</span></span>
-                  </label>
-                  <Button variant="ghost" size="icon" disabled={!linked} aria-pressed={primary} aria-label={`Lista principal de ${supplier.name}`} onClick={() => setLinks(new Map(links).set(supplier.id, !primary))}>
-                    <Star className={cn('size-4', primary && 'fill-current text-primary')} />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-          <DialogFooter><Button variant="outline" onClick={() => setLinks(null)} disabled={busy}>Cancelar</Button><Button onClick={() => void saveLinks()} disabled={busy}>Guardar</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null); }} title="Quitar precio" variant="destructive" confirmLabel="Quitar"
-        description={`Se quitará «${removing?.name}» de la lista. Las compras ya guardadas no cambian.`}
-        onConfirm={async () => { if (removing && selected) await run(() => supplierPriceListsService.removeItem(selected.id, removing.id), 'Precio quitado.'); setRemoving(null); }} />
+      {dialog && <SupplierPriceListDialog key={dialog.list?.id || 'new'} list={dialog.list} canAssign={canEdit} onClose={() => setDialog(null)} />}
+      <ConfirmDialog open={pending !== null} onOpenChange={(open) => { if (!open && !busy) setPending(null); }} title="Actualizar precios" confirmLabel="Actualizar"
+        description={`Se actualizarán ${(pending || []).reduce((total, entry) => total + entry.rows.length, 0)} precios en ${pending?.length || 0} listas. Las casillas vacías no cambian nada.`}
+        onConfirm={confirmImport} />
     </div>
   );
 }

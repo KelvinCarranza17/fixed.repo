@@ -39,9 +39,27 @@ export interface SupplierListForOrder {
 
 export interface ProductOption { productId: string; variantId: string | null; code: string; name: string }
 
+export interface SupplierMatrixProduct extends ProductOption { category: string | null }
+
+export interface SupplierMatrixItem {
+  id: string;
+  priceListId: string;
+  productId: string;
+  variantId: string | null;
+  price: number;
+  currency: string;
+}
+
+export interface SupplierPriceMatrix {
+  lists: SupplierPriceList[];
+  products: SupplierMatrixProduct[];
+  items: SupplierMatrixItem[];
+}
+
 const BASE = '/purchases/supplier-price-lists';
 
 export const supplierPriceListsService = {
+  matrix: () => api.get<SupplierPriceMatrix>(`${BASE}/matrix`),
   getSettings: () => api.get<PurchaseGeneralSettings>('/purchases/general-settings'),
   saveSettings: (body: Partial<PurchaseGeneralSettings>) => api.put<PurchaseGeneralSettings>('/purchases/general-settings', body),
   list: () => api.get<SupplierPriceList[]>(BASE),
