@@ -154,7 +154,9 @@ export function SalesDocumentDetailSheet({
     ? 'Activo (Atrasado)'
     : status === 'PAID' && entity === 'CREDIT_NOTE'
       ? 'Pagado'
-      : statusLabels[status] || managerStatusLabel(document.status);
+      : status === 'CANCELLED' && entity === 'EXPENSE'
+        ? 'Anulado'
+        : statusLabels[status] || managerStatusLabel(document.status);
   const statusColor = status;
 
   return (

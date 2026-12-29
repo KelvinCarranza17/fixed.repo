@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { 
-  Wallet, Plus, Eye, TrendingDown, Clock, Tag, ChevronLeft, CalendarRange, FileText, Upload, FileDown, Ban, Lock, CircleDollarSign, Send, Pencil, Trash2, X
+  Wallet, Plus, Eye, TrendingDown, Clock, Tag, ChevronLeft, CheckCircle2, FileText, Upload, FileDown, Ban, Lock, CircleDollarSign, Send, Pencil, Trash2, X
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
@@ -11,7 +11,6 @@ import { DateField } from '../ui/DateField';
 import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Combobox } from '../ui/Combobox';
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { expensesService } from '../../services/compras.service';
 import { contabilidadService } from '../../services/contabilidad.service';
@@ -19,7 +18,7 @@ import type { ExpenseSummary } from '../../services/compras.service';
 import type { Expense, Supplier } from '../../types';
 import type { SalesPaginationControls } from '../../types';
 import { EditableDataTable, ColumnDef } from '../ui/EditableDataTable';
-import { ViewLayoutSelect } from '../ui/ViewLayoutSelect';
+import { ViewLayoutSelect, useCardsOnlyBelowTableBreakpoint } from '../ui/ViewLayoutSelect';
 import { toast } from '@/app/services/toast';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { RequiredReasonField } from '../ui/RequiredReasonField';
@@ -69,7 +68,7 @@ import { beginNotificationAction, completeNotificationAction, failNotificationAc
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 
 interface Props { data: Expense[]; summaryData?: ExpenseSummary; summaryLoading?: boolean; summaryError?: boolean; loading: boolean; onRefresh: () => void; supplierCatalog?: Supplier[]; expenseCategoryCatalog?: any[]; accountCatalog?: any[]; accountCatalogLoading?: boolean; canCreateCategoryInline?: boolean; pagination?: SalesPaginationControls; onSearchChange?: (value: string) => void; onDateChange?: (from?: string, to?: string) => void; purchaseAlert?: PurchaseAlertDetail; targetId?: string | null; onClearTargetId?: () => void; isSidebarCollapsed?: boolean; }
-type KpiFilter = { type: 'none' } | { type: 'draft' } | { type: 'pending' } | { type: 'category'; category: string };
+type KpiFilter = { type: 'none' } | { type: 'draft' } | { type: 'pending' } | { type: 'paid' } | { type: 'category'; category: string };
 type DateFilterPreset = 'all' | 'month' | 'year' | 'range';
 type ExpensePermissionAction = Extract<PermissionAction, 'edit' | 'delete' | 'cancel' | 'export' | 'submit' | 'pay'>;
 const expensePermissionModule = (expense?: Partial<Expense> | null) =>
@@ -96,10 +95,13 @@ const statusOpts = [
   { label: 'Borrador',  value: 'DRAFT',    color: 'bg-primary/10 text-primary' },
   { label: 'Pendiente', value: 'PENDING',  color: 'bg-primary/10 text-primary' },
   { label: 'Pagado',    value: 'PAID',     color: 'bg-primary/10 text-primary' },
+  { label: 'Anulado',   value: 'CANCELLED', color: 'bg-muted/20 text-muted-foreground' },
 ];
 
 export function GastosView({ data, summaryData, summaryLoading, summaryError, loading, onRefresh, supplierCatalog = [], expenseCategoryCatalog = [], accountCatalog = [], accountCatalogLoading = false, canCreateCategoryInline = false, pagination, onSearchChange, onDateChange, purchaseAlert, targetId, onClearTargetId, isSidebarCollapsed = true }: Props) {
   const guard = useSingleFlight();
+  // En pantallas angostas la tabla se muestra como tarjetas; en escritorio "Lista" respeta la tabla.
+  const isCompactViewport = useCardsOnlyBelowTableBreakpoint();
   const { canPerform, user } = useAuth();
   const queryClient = useQueryClient();
   const canCreateExpenseCategory = canPerform('ACCOUNTING_EXPENSE_CATEGORIES', 'create');
@@ -149,7 +151,14 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
   const [datePreset, setDatePreset] = useState<DateFilterPreset>('all');
   const [rangeFrom, setRangeFrom] = useState<string>('');
   const [rangeTo, setRangeTo] = useState<string>('');
-  const [appliedRange, setAppliedRange] = useState<{ from: string; to: string } | null>(null);
+  const [appliedRange, setAppliedRange] = useState<{ from?: string; to?: string } | null>(null);
+  // Las fechas filtran al elegirlas; basta con una para dejar el otro extremo abierto.
+  const applyDateRange = (from: string, to: string) => {
+    setRangeFrom(from);
+    setRangeTo(to);
+    setAppliedRange(from || to ? { from: from || undefined, to: to || undefined } : null);
+    setDatePreset(from || to ? 'range' : 'all');
+  };
 
   useEffect(() => {
     if (datePreset === 'range') {
@@ -281,6 +290,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
 
     if (activeKpiFilter.type === 'draft') return String(g.status || '').toUpperCase() === 'DRAFT';
     if (activeKpiFilter.type === 'pending') return String(g.status || '').toUpperCase() === 'PENDING';
+    if (activeKpiFilter.type === 'paid') return String(g.status || '').toUpperCase() === 'PAID';
     if (activeKpiFilter.type === 'category') return String(g.category || '').toUpperCase() === activeKpiFilter.category;
     return true;
   });
@@ -298,9 +308,12 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
     selectedSummaryCategories.length === 0 || selectedSummaryCategories.includes(group.category),
   );
   const summaryMonthlyGroups = (summaryData?.monthlyGroups || []).filter((group) => {
+    // Los gastos anulados conservan su historial, pero no suman al total del mes.
+    if (group.status === 'CANCELLED') return false;
     if (selectedSummaryCategories.length > 0 && !selectedSummaryCategories.includes(group.category)) return false;
     if (activeKpiFilter.type === 'draft' && group.status !== 'DRAFT') return false;
     if (activeKpiFilter.type === 'pending' && group.status !== 'PENDING') return false;
+    if (activeKpiFilter.type === 'paid' && group.status !== 'PAID') return false;
     if (activeKpiFilter.type === 'category' && group.category !== activeKpiFilter.category) return false;
     return true;
   });
@@ -332,6 +345,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
         if (!matchesSearch) return false;
         if (activeKpiFilter.type === 'draft') return String(expense.status || '').toUpperCase() === 'DRAFT';
         if (activeKpiFilter.type === 'pending') return String(expense.status || '').toUpperCase() === 'PENDING';
+        if (activeKpiFilter.type === 'paid') return String(expense.status || '').toUpperCase() === 'PAID';
         if (activeKpiFilter.type === 'category') return String(expense.category || '').toUpperCase() === activeKpiFilter.category;
         return true;
       });
@@ -384,6 +398,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
         if (!matchesSearch) return false;
         if (activeKpiFilter.type === 'draft') return String(expense.status || '').toUpperCase() === 'DRAFT';
         if (activeKpiFilter.type === 'pending') return String(expense.status || '').toUpperCase() === 'PENDING';
+        if (activeKpiFilter.type === 'paid') return String(expense.status || '').toUpperCase() === 'PAID';
         if (activeKpiFilter.type === 'category') return String(expense.category || '').toUpperCase() === activeKpiFilter.category;
         return true;
       });
@@ -1443,6 +1458,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
     { key: 'all', title: 'Gastos Operativos', value: hasExpenseSummary ? countSummaryRows() : '—', icon: Wallet, color: 'text-blue-500', bg: 'bg-blue-500/10', interactive: true },
     { key: 'draft', title: 'Borradores', value: hasExpenseSummary ? countSummaryRows('DRAFT') : '—', icon: FileText, color: 'text-primary', bg: 'bg-primary/10', interactive: true },
     { key: 'pending', title: 'Pendientes', value: hasExpenseSummary ? countSummaryRows('PENDING') : '—', icon: Clock, color: 'text-primary', bg: 'bg-primary/10', interactive: true },
+    { key: 'paid', title: 'Pagados', value: hasExpenseSummary ? countSummaryRows('PAID') : '—', icon: CheckCircle2, color: 'text-primary', bg: 'bg-primary/10', interactive: true },
     { key: 'category', title: 'Por Categoría', value: hasExpenseSummary ? categoryCount : '—', icon: Tag, color: 'text-purple-500', bg: 'bg-purple-500/10', interactive: true },
   ];
 
@@ -1478,7 +1494,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
       <div><div className="flex min-w-0 items-center gap-2"><h2 className="nh-module-title" data-tour="purchases-list-title">Gastos</h2><PurchaseViewTutorial view="expenses" /></div></div>
       <div className="space-y-2" data-tour="purchases-list-kpis" aria-busy={Boolean(summaryLoading)}>
         <KpiSummaryNotice loading={summaryLoading} error={summaryError} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 ${displayMode !== 'ORIGINAL' || originalMonthlyAmounts.length === 1 ? 'min-[1500px]:grid-cols-[minmax(0,1.35fr)_repeat(5,minmax(0,1fr))]' : ''}`}>
         {!hasExpenseSummary ? <PurchaseKpiCard title="Total del Mes" value="—" icon={TrendingDown} color="text-rose-500" bg="bg-rose-500/10" /> : displayMode === 'ORIGINAL'
           ? originalMonthlyAmounts.map((summary) => <PurchaseKpiCard key={`month-${summary.currency}`} title={`Total del Mes (${summary.currency})`} value={formatExplicitAmount(summary.amount, summary.currency)} icon={TrendingDown} color="text-rose-500" bg="bg-rose-500/10" />)
           : <PurchaseKpiCard title={`Total del Mes (${displayCurrency}${valuationModeSuffix})`} value={formatCurrentAmount(monthlyTotalInDisplayCurrency, displayCurrency)} icon={TrendingDown} color="text-rose-500" bg="bg-rose-500/10" />}
@@ -1486,6 +1502,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
           const isActive =
             (k.key === 'all' && activeKpiFilter.type === 'none') ||
             (k.key === 'pending' && activeKpiFilter.type === 'pending') ||
+            (k.key === 'paid' && activeKpiFilter.type === 'paid') ||
             (k.key === 'draft' && activeKpiFilter.type === 'draft') ||
             (k.key === 'category' && activeKpiFilter.type === 'category');
           return (
@@ -1506,6 +1523,10 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
               }
               if (k.key === 'pending') {
                 setActiveKpiFilter(prev => prev.type === 'pending' ? { type: 'none' } : { type: 'pending' });
+                return;
+              }
+              if (k.key === 'paid') {
+                setActiveKpiFilter(prev => prev.type === 'paid' ? { type: 'none' } : { type: 'paid' });
                 return;
               }
               if (k.key === 'draft') {
@@ -1534,53 +1555,11 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
           moreLabel="gastos"
           preferenceKey="purchases.expenses"
           columnOptions={columns.map((column) => ({ key: String(column.key), label: typeof column.header === 'string' ? column.header : String(column.key) }))}
-          filterActive={activeKpiFilter.type !== 'none' || datePreset !== 'all' || layoutMode !== 'table'}
-          filters={<>
-            <Select
-              value={activeKpiFilter.type === 'none' ? 'all' : activeKpiFilter.type}
-              onValueChange={(value) => {
-                if (value === 'all') setActiveKpiFilter({ type: 'none' });
-                else if (value === 'draft') setActiveKpiFilter({ type: 'draft' });
-                else if (value === 'pending') setActiveKpiFilter({ type: 'pending' });
-                else if (value === 'category') {
-                  const category = selectedCategory || uniqueCategories[0];
-                  if (category) { setSelectedCategory(category); setActiveKpiFilter({ type: 'category', category }); }
-                }
-              }}
-            >
-              <SelectTrigger className="h-10 min-w-0 rounded-xl text-xs"><SelectValue placeholder="Estado o categoría" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los gastos</SelectItem>
-                <SelectItem value="draft">Borradores</SelectItem>
-                <SelectItem value="pending">Pendientes</SelectItem>
-                <SelectItem value="category" disabled={!uniqueCategories.length}>Por categoría</SelectItem>
-              </SelectContent>
-            </Select>
-            {activeKpiFilter.type === 'category' && <Select value={selectedCategory} onValueChange={(category) => { setSelectedCategory(category); setActiveKpiFilter({ type: 'category', category }); }}>
-              <SelectTrigger className="h-10 min-w-0 rounded-xl text-xs"><SelectValue placeholder="Categoría" /></SelectTrigger>
-              <SelectContent>{uniqueCategories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent>
-            </Select>}
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button type="button" variant={datePreset === 'range' ? 'secondary' : 'outline'} className="h-10 min-w-0 justify-start gap-2 rounded-xl text-xs">
-                  <CalendarRange className="size-4" />
-                  {datePreset === 'range' && appliedRange ? `${appliedRange.from} → ${appliedRange.to}` : 'Rango de fechas'}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-3" align="start">
-                <div className="space-y-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                    <div className="space-y-1"><p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Desde</p><DateField value={rangeFrom} onChange={setRangeFrom} maxDate={rangeTo || undefined} className="h-9 w-full text-xs sm:w-40" placeholder="Fecha desde" title="Fecha desde" /></div>
-                    <div className="space-y-1"><p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Hasta</p><DateField value={rangeTo} onChange={setRangeTo} minDate={rangeFrom || undefined} className="h-9 w-full text-xs sm:w-40" placeholder="Fecha hasta" title="Fecha hasta" /></div>
-                  </div>
-                  <Button type="button" className="h-9 w-full rounded-xl text-[10px] font-black uppercase tracking-widest" disabled={!rangeFrom || !rangeTo || rangeFrom > rangeTo} onClick={() => { setAppliedRange({ from: rangeFrom, to: rangeTo }); setDatePreset('range'); }}>Aplicar rango</Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-            {datePreset !== 'all' && <Button type="button" variant="outline" className="h-10 rounded-xl text-xs" onClick={() => { setDatePreset('all'); setAppliedRange(null); setRangeFrom(''); setRangeTo(''); }}>Limpiar fechas</Button>}
-            {activeKpiFilter.type !== 'none' && <Button type="button" variant="outline" className="h-10 rounded-xl text-xs" onClick={() => setActiveKpiFilter({ type: 'none' })}>Limpiar filtro</Button>}
-            <ViewLayoutSelect preferenceKey="purchases.expenses" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de gastos" />
+          leadingFilters={<>
+            <div className="w-40 min-w-0 shrink-0 max-md:w-full"><DateField clearable value={rangeFrom} onChange={(value) => applyDateRange(value, rangeTo)} maxDate={rangeTo || undefined} className="h-10 w-full !rounded-none text-xs" placeholder="Fecha desde" title="Fecha desde" ariaLabel="Fecha desde" /></div>
+            <div className="w-40 min-w-0 shrink-0 max-md:w-full"><DateField clearable value={rangeTo} onChange={(value) => applyDateRange(rangeFrom, value)} minDate={rangeFrom || undefined} className="h-10 w-full !rounded-none text-xs" placeholder="Fecha hasta" title="Fecha hasta" ariaLabel="Fecha hasta" /></div>
           </>}
+          viewControl={<ViewLayoutSelect preferenceKey="purchases.expenses" value={layoutMode} onChange={(value) => setLayoutMode(value === 'kanban' ? 'table' : value)} ariaLabel="Elegir distribución de gastos" className="!h-10 !rounded-none" />}
           notificationAction={purchaseAlert && <PurchaseAlertsButton alert={purchaseAlert} onItemSelect={setHighlightedAlertId} showLabel buttonLabel="Novedades" />}
           moreOptions={<>
             {canExportExpenseList && <PdfDownloadButton asSubmenu label="Exportar" includePageSizes includeRoll={false} scopeSelector={{ pageCount: filteredData.length, totalCount: pagination?.total || filteredData.length }} onDownload={(format, scope) => void handleExportListPdf(format, scope)} onExcel={() => void handleExportExcel()} />}
@@ -1590,7 +1569,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
         />
         <div className="min-w-0">
           <div className="min-w-0">
-        <EditableDataTable preferenceKey="purchases.expenses" showColumnVisibility={false} applySavedColumnVisibility data={filteredData} columns={columns} onRowUpdate={handleUpdate} showRowEditAction={false} isLoading={loading} pagination={pagination} layoutMode={layoutMode === 'cards' ? 'cards' : 'responsive'} highlightedRowId={highlightedAlertId} canEditRow={(row) => canExpensePerform(row, 'edit')} showSelection={filteredData.some((row) => canDeleteExpense(row))} isRowSelectable={(row) => canDeleteExpense(row)} onRowClick={(row) => setSelectedExpenseDetail(row)}
+        <EditableDataTable preferenceKey="purchases.expenses" showColumnVisibility={false} applySavedColumnVisibility data={filteredData} columns={columns} onRowUpdate={handleUpdate} showRowEditAction={false} isLoading={loading} pagination={pagination} layoutMode={layoutMode === 'cards' ? 'cards' : isCompactViewport ? 'responsive' : 'table'} highlightedRowId={highlightedAlertId} canEditRow={(row) => canExpensePerform(row, 'edit')} showSelection={filteredData.some((row) => canDeleteExpense(row))} isRowSelectable={(row) => canDeleteExpense(row)} onRowClick={(row) => setSelectedExpenseDetail(row)}
           onBulkDelete={filteredData.some((row) => canDeleteExpense(row)) ? async (ids) => {
             const deleteToastId = toast.loading(`Eliminando ${ids.length} borrador${ids.length === 1 ? '' : 'es'}...`);
             try {
