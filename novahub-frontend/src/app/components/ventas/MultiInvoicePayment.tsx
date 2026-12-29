@@ -301,7 +301,7 @@ export function useMultiInvoicePayment({ invoices, groupMembers, customerId, cus
       const created = await paymentsService.createBatch(lines);
       const createdRows = (Array.isArray(created) ? created : []).filter(Boolean);
       if (createdRows.length) setPrintedReceipt({ rows: createdRows, customerName: customerName || createdRows[0]?.customer?.name || '' });
-      toast.success(applied.length ? `Pago registrado en ${applied.length} documento${applied.length === 1 ? '' : 's'}${advanceAmount > 0 ? ' y ${favorTerms().term} por el sobrante' : ''}.` : favorTerms().Term + ' registrado para el cliente.');
+      toast.success(applied.length ? `Pago registrado en ${applied.length} documento${applied.length === 1 ? '' : 's'}${advanceAmount > 0 ? ` y ${favorTerms().term} por el sobrante` : ''}.` : favorTerms().Term + ' registrado para el cliente.');
       reset();
       onDone(true);
     } catch (error: any) {
@@ -421,7 +421,7 @@ export function MultiInvoiceReceiptPanel({ m }: { m: MultiInvoiceState }) {
       </div>
       {m.debitNoteWithFavor && <p role="alert" className="text-xs text-destructive">Una nota de débito se paga con efectivo, transferencia, cheque o tarjeta.</p>}
       <Button type="button" className="w-full rounded-xl font-black uppercase text-[10px] tracking-widest" onClick={() => void m.submit()} disabled={!m.canSubmit}>
-        {m.saving ? 'Registrando…' : (count ? `Registrar pago en ${count} documento${count === 1 ? '' : 's'}${m.advanceAmount > 0 ? ' + ${favorTerms().term}' : ''}` : 'Registrar como ' + favorTerms().term)}
+        {m.saving ? 'Registrando…' : (count ? `Registrar pago en ${count} documento${count === 1 ? '' : 's'}${m.advanceAmount > 0 ? ` + ${favorTerms().term}` : ''}` : 'Registrar como ' + favorTerms().term)}
       </Button>
     </div>
   );

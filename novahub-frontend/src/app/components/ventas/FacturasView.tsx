@@ -3,6 +3,7 @@ import { useDocumentNumberAvailability } from '../../hooks/useDocumentNumberAvai
 import { api } from '../../services/api';
 import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
+import { isPartiallyPaidInvoice } from '../../utils/invoicePartialStatus';
 import { DinicoFormButton } from './dinico/DinicoFormButton';
 import { receiptFormData } from './dinico/formData';
 import { matchesSalesDocumentSearch, purchaseLinkDetails } from './purchaseLinks';
@@ -144,6 +145,7 @@ const statusOptions = [
   { label: 'Borrador', value: 'DRAFT', color: SALES_WORKFLOW_STATUS_COLORS.DRAFT },
   { label: 'Pendiente de cobro', value: 'PENDING', color: SALES_WORKFLOW_STATUS_COLORS.IN_PROCESS },
   { label: 'Enviada a caja', value: 'CASH_QUEUE', color: SALES_STATUS_COLORS.CREDIT },
+  { label: 'Pago parcial', value: 'PARTIAL', color: SALES_STATUS_COLORS.CREDIT },
   { label: 'A crédito', value: 'CREDIT', color: SALES_STATUS_COLORS.CREDIT },
   { label: 'Pagada', value: 'PAID', color: SALES_STATUS_COLORS.PAID },
   { label: 'Pagada · A crédito', value: 'PAID_CREDIT', color: SALES_STATUS_COLORS.PAID },
@@ -168,7 +170,8 @@ const invoiceStatusFilterKey = (invoice: Partial<Invoice>) => {
   if (isInvoiceInCashQueue(invoice)) return 'CASH_QUEUE';
   const status = String(invoice.status || '').toUpperCase();
   if (status === 'PAID' && invoice.wasFinanced) return 'PAID_CREDIT';
-  if (['PARTIAL', 'OVERDUE'].includes(status)) return 'CREDIT';
+  if (isPartiallyPaidInvoice(invoice)) return 'PARTIAL';
+  if (status === 'OVERDUE') return 'CREDIT';
   return status;
 };
 
@@ -185,6 +188,7 @@ const invoiceIsOverdue = (invoice: Partial<Invoice>) => {
 const invoiceStatusLabel = (invoice: Partial<Invoice>) => {
   const key = invoiceStatusFilterKey(invoice);
   if (key === 'CREDIT' && invoiceIsOverdue(invoice)) return 'A crédito · Atrasada';
+  if (key === 'PARTIAL' && invoiceIsOverdue(invoice)) return 'Pago parcial · Atrasada';
   return statusOptions.find((option) => option.value === key)?.label || String(invoice.status || '—');
 };
 
@@ -272,7 +276,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     }
   });
   const [layoutMode, setLayoutMode] = useState<'table' | 'cards'>('table');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'BILLED' | 'RECEIVABLE' | 'OVERDUE' | 'DRAFT' | 'PENDING' | 'CASH_QUEUE' | 'CREDIT' | 'PAID' | 'PAID_CREDIT' | 'CANCELLATION_REQUESTED' | 'VOIDED' | 'CANCELLED'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'BILLED' | 'RECEIVABLE' | 'OVERDUE' | 'DRAFT' | 'PENDING' | 'CASH_QUEUE' | 'PARTIAL' | 'CREDIT' | 'PAID' | 'PAID_CREDIT' | 'CANCELLATION_REQUESTED' | 'VOIDED' | 'CANCELLED'>('ALL');
   useEffect(() => { try { sessionStorage.removeItem('global-search-term') } catch {} }, [])
   const [pendingCancelIds, setPendingCancelIds] = useState<string[] | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -837,7 +841,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     const key = invoiceStatusFilterKey(invoice);
     if (statusFilterValue === 'ALL') return true;
     if (statusFilterValue === 'BILLED') return !['DRAFT', 'CANCELLED', 'VOIDED'].includes(key);
-    if (statusFilterValue === 'RECEIVABLE') return ['PENDING', 'CASH_QUEUE', 'CREDIT'].includes(key);
+    if (statusFilterValue === 'RECEIVABLE') return ['PENDING', 'CASH_QUEUE', 'PARTIAL', 'CREDIT'].includes(key);
     if (statusFilterValue === 'OVERDUE') return invoiceIsOverdue(invoice);
     if (statusFilterValue === 'PAID') return ['PAID', 'PAID_CREDIT'].includes(key);
     return key === statusFilterValue;
@@ -913,11 +917,11 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const summaryGroups = summaryData?.groups || [];
   const summaryRowsWithoutStatusFilter = colFilters.applyTo(summarySearchRows, filterGetters);
   const summaryFilteredData = colFilters.applyTo(summarySearchRows.filter((invoice) => matchesInvoiceStatus(invoice)), filterGetters);
-  const summaryReceivableRows = summaryRowsWithoutStatusFilter.filter((invoice) => ['PENDING', 'CASH_QUEUE', 'CREDIT'].includes(invoiceStatusFilterKey(invoice)));
+  const summaryReceivableRows = summaryRowsWithoutStatusFilter.filter((invoice) => ['PENDING', 'CASH_QUEUE', 'PARTIAL', 'CREDIT'].includes(invoiceStatusFilterKey(invoice)));
   const summaryPaidRows = summaryRowsWithoutStatusFilter.filter((invoice) => ['PAID', 'PAID_CREDIT'].includes(invoiceStatusFilterKey(invoice)));
   const summaryCreditCount = hasColumnValueFilters
     ? summaryRowsWithoutStatusFilter.filter((invoice) => invoiceStatusFilterKey(invoice) === 'CREDIT').length
-    : summaryGroups.filter((group) => ['CREDIT', 'PARTIAL', 'OVERDUE'].includes(group.status)).reduce((total, group) => total + group.count, 0);
+    : summaryGroups.filter((group) => ['CREDIT', 'OVERDUE'].includes(group.status)).reduce((total, group) => total + group.count, 0);
   const isKpiSummaryLoading = hasColumnValueFilters
     ? columnFilterSummaryQuery.isPending || columnFilterSummaryQuery.isFetching
     : summaryLoading;
@@ -2103,6 +2107,12 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     || Boolean(paymentInvoice && invoiceCanProceedWithoutCreditLimit(paymentInvoice))
     || paymentRemainingBase <= paymentCreditAvailableBase + 0.01;
   const paymentPartialActive = partialPaymentEnabled && paymentPartialCreditFits;
+  const paymentKeepsBalanceOnInvoice = salesGeneralSettingsQuery.data?.partialPaymentKeepsInvoiceBalance === true
+    && !paymentHasActiveCredit
+    && String(paymentInvoice?.status || '').toUpperCase() !== 'CREDIT';
+  useEffect(() => {
+    if (paymentKeepsBalanceOnInvoice && paymentCreditPlanEnabled) setPaymentCreditPlanEnabled(false);
+  }, [paymentKeepsBalanceOnInvoice, paymentCreditPlanEnabled]);
   const paymentCustomer = paymentInvoice?.customer || (paymentInvoice?.customerId ? customers.find((customer) => customer.id === paymentInvoice.customerId) : undefined);
   const paymentCustomerFavorBase = getCustomerFavorAmount(paymentCustomer);
   const paymentCustomerFavorAppliedBase = Number(paymentLines
@@ -2706,6 +2716,14 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
         </span>
       )
     },
+    ...(salesGeneralSettingsQuery.data?.partialPaymentKeepsInvoiceBalance ? [{
+      key: 'amountPaid',
+      header: 'Monto abonado',
+      width: '140px',
+      render: (val: unknown, row: any) => (
+        <span className="text-[13px] font-black tabular-nums text-foreground">{formatInvoiceAmount(Number(val || 0), row.currency, row.exchangeRate)}</span>
+      ),
+    }] : []),
     {
       key: 'balance',
       header: 'Saldo pendiente',
@@ -3187,7 +3205,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                       </div>
                       <p className={cn('font-bold', paymentPartialCreditFits ? 'text-emerald-600' : 'text-rose-600')}>
                         {paymentPartialCreditFits
-                          ? 'El saldo restante se enviará a crédito con la fecha indicada.'
+                          ? (paymentKeepsBalanceOnInvoice ? 'El saldo restante queda pendiente en la factura; no se crea un crédito.' : 'El saldo restante se enviará a crédito con la fecha indicada.')
                           : 'El saldo restante supera el límite de crédito disponible.'}
                       </p>
                     </div>
@@ -3217,7 +3235,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   readOnly={paymentCreditPlanEnabled}
                 />
               )}
-              {paymentHasRemaining && paymentPartialActive && !paymentHasActiveCredit && <CustomerCreditPlanEditor
+              {paymentHasRemaining && paymentPartialActive && !paymentHasActiveCredit && !paymentKeepsBalanceOnInvoice && <CustomerCreditPlanEditor
                 idPrefix="invoice-partial-credit"
                 enabled={paymentCreditPlanEnabled}
                 onEnabledChange={(enabled) => {
@@ -4089,7 +4107,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
               <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as typeof statusFilter)}>
                 <SelectTrigger aria-label="Filtrar facturas por estado" className="h-10 w-full rounded-xl border-border/50 bg-background/50 px-3 text-xs font-bold uppercase tracking-widest"><SelectValue placeholder="Todos los estados" /></SelectTrigger>
                 <SelectContent align="start">
-                  <SelectItem value="ALL">Todos los estados</SelectItem><SelectItem value="BILLED">Facturadas</SelectItem><SelectItem value="DRAFT">Borrador</SelectItem><SelectItem value="PENDING">Pendiente de cobro</SelectItem><SelectItem value="CASH_QUEUE">Enviada a caja</SelectItem><SelectItem value="CREDIT">A crédito</SelectItem><SelectItem value="OVERDUE">A crédito · Atrasada</SelectItem><SelectItem value="PAID">Pagada</SelectItem><SelectItem value="PAID_CREDIT">Pagada · A crédito</SelectItem><SelectItem value="CANCELLATION_REQUESTED">Enviada a anulación</SelectItem><SelectItem value="VOIDED">Anulada</SelectItem><SelectItem value="CANCELLED">Cancelada (borrador)</SelectItem>
+                  <SelectItem value="ALL">Todos los estados</SelectItem><SelectItem value="BILLED">Facturadas</SelectItem><SelectItem value="DRAFT">Borrador</SelectItem><SelectItem value="PENDING">Pendiente de cobro</SelectItem><SelectItem value="CASH_QUEUE">Enviada a caja</SelectItem><SelectItem value="PARTIAL">Pago parcial</SelectItem><SelectItem value="CREDIT">A crédito</SelectItem><SelectItem value="OVERDUE">A crédito · Atrasada</SelectItem><SelectItem value="PAID">Pagada</SelectItem><SelectItem value="PAID_CREDIT">Pagada · A crédito</SelectItem><SelectItem value="CANCELLATION_REQUESTED">Enviada a anulación</SelectItem><SelectItem value="VOIDED">Anulada</SelectItem><SelectItem value="CANCELLED">Cancelada (borrador)</SelectItem>
                 </SelectContent>
               </Select>
             </label>

@@ -229,6 +229,18 @@ export function ConfiguracionesGeneralesVentasView() {
         {settingsQuery.data && (
           <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
+              <label htmlFor="sales-partial-keeps-balance" className="cursor-pointer text-sm font-semibold">Un pago parcial no envía la factura a crédito</label>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                La factura queda en «Pago parcial» con su monto abonado y saldo pendiente, sin crear un crédito. El límite de crédito del
+                cliente se sigue validando según la opción de crédito sin límite. Las facturas que ya están a crédito no cambian.
+              </p>
+            </div>
+            <Switch id="sales-partial-keeps-balance" className="shrink-0" checked={settingsQuery.data.partialPaymentKeepsInvoiceBalance === true} disabled={saving || settingsQuery.isLoading} onCheckedChange={(value) => void save({ partialPaymentKeepsInvoiceBalance: value })} aria-label="Un pago parcial no envía la factura a crédito" />
+          </div>
+        )}
+        {settingsQuery.data && (
+          <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <label htmlFor="sales-excess-payment-advance" className="cursor-pointer text-sm font-semibold">Enviar el excedente de un cobro como {term} del cliente</label>
               <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
                 Si un cobro supera el saldo de la factura o del crédito, no se rechaza: se aplica el saldo pendiente y lo que sobra queda como {term}
