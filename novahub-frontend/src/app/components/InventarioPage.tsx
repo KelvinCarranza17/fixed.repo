@@ -33,6 +33,7 @@ import { TransferenciasView } from './inventory/TransferenciasView';
 import { ControlStockView } from './inventory/ControlStockView';
 import { MovimientosView, type MovementExportOptions } from './inventory/MovimientosView';
 import { PreciosSemanalesView, useWeeklyPricesEnabled } from './inventory/PreciosSemanalesView';
+import { usePurchaseGeneralSettings } from '../hooks/usePurchaseGeneralSettings';
 import { ReposicionView } from './inventory/ReposicionView';
 import { MobiliarioEquiposView } from './inventory/MobiliarioEquiposView';
 import { ConfiguracionInventarioView } from './inventory/ConfiguracionInventarioView';
@@ -129,7 +130,9 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
   const [debouncedSearchState, setDebouncedSearchState] = useState<Record<string, string>>({});
   const [statusState, setStatusState] = useState<Record<string, string>>({});
   const [movementFilters, setMovementFilters] = useState({ type: 'all', warehouseId: 'all', from: '', to: '' });
-  const weeklyPricesEnabled = useWeeklyPricesEnabled();
+  // Las listas de precios de proveedor reemplazan a los precios semanales.
+  const priceListsReplaceWeekly = usePurchaseGeneralSettings().supplierPriceListsEnabled;
+  const weeklyPricesEnabled = useWeeklyPricesEnabled() && !priceListsReplaceWeekly;
   const [movementsView, setMovementsView] = useState<'list' | 'weekly'>('list');
   const [movementKpi, setMovementKpi] = useState<'all' | 'PURCHASE' | 'SALE' | 'PENDING'>('all');
   const [productFilters, setProductFilters] = useState<Record<string, { categoryIds: string[]; warehouseIds: string[] }>>({});

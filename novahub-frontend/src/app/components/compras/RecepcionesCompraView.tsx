@@ -55,6 +55,7 @@ import { fetchAllReportPages } from '../../hooks/useTenantQuery';
 import { firstReadable } from '../../utils/displayText';
 import { unitAllowsFractions, useProductCatalogOptions } from '../inventory/ProductCatalogOptions';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
+import { LinkInvoiceDialog, PayInvoiceGroupDialog, ReceiptSelectionBar } from './ReceiptInvoiceGroup';
 
 interface Props { data: PurchaseReceipt[]; summaryData?: PurchaseReceiptSummary; summaryLoading?: boolean; summaryError?: boolean; summarySearch?: string; loading: boolean; onRefresh: () => void; supplierCatalog?: Supplier[]; accountCatalog?: any[]; warehouseCatalog?: Warehouse[]; orderCatalog?: PurchaseOrder[]; productCatalog?: any[]; productCategories?: any[]; selectedBranchId?: string; pagination?: SalesPaginationControls; onSearchChange?: (value: string) => void; purchaseAlert?: PurchaseAlertDetail; targetId?: string | null; onClearTargetId?: () => void; }
 
@@ -651,6 +652,10 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detailReceipt, setDetailReceipt] = useState<PurchaseReceipt | null>(null);
+  // Se guarda el registro completo: la selección sobrevive a búsquedas y cambios de página.
+  const [selection, setSelection] = useState<PurchaseReceipt[]>([]);
+  const [linkingInvoice, setLinkingInvoice] = useState(false);
+  const [payGroupId, setPayGroupId] = useState<string | null>(null);
 
   // Mantiene el panel de detalle sincronizado con la lista: si el documento cambia de estado, se actualiza sin cerrar el panel.
 
@@ -1004,13 +1009,50 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
     }
   };
 
+  const canLinkInvoices = canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice');
+  const canCancelReceipts = canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'cancel');
+  // Marcar sirve para dos cosas que no se mezclan: vincular factura (recibidas sin factura) o cancelar (pendientes).
+  const selectionKind = (receipt: any): 'link' | 'cancel' | null => {
+    const status = getReceiptDisplayStatus(receipt);
+    if (status === 'PENDING') return canCancelReceipts ? 'cancel' : null;
+    if (!canLinkInvoices || !['RECEIVED', 'WITH_INCIDENTS'].includes(status)) return null;
+    const hasInvoice = (receipt.supplierInvoices || []).some((invoice: any) => String(invoice.status || '').toUpperCase() !== 'CANCELLED');
+    const pendingInventory = (receipt.items || []).some((item: any) => item.stockApplies !== false && Number(item.quantityReceived || 0) > Number(item.inventoryProcessedQuantity || 0));
+    return hasInvoice || pendingInventory ? null : 'link';
+  };
+  const fitsSelection = (receipt: any, current: any[]) => {
+    const kind = selectionKind(receipt);
+    if (!kind) return false;
+    const first = current[0];
+    if (!first) return true;
+    if (kind !== selectionKind(first)) return false;
+    return kind === 'cancel' || (receipt.supplierId === first.supplierId && normalizeReceiptCurrency(receipt.currency) === normalizeReceiptCurrency(first.currency));
+  };
+  const selectedKind = selection.length ? selectionKind(selection[0]) : null;
+  const handleSelectionChange = (ids: (string | number)[]) => {
+    setSelection((current) => {
+      const wanted = new Set(ids.map(String));
+      const next = current.filter((receipt) => wanted.has(String(receipt.id)));
+      for (const receipt of filteredData) {
+        if (wanted.has(String(receipt.id)) && !next.some((item) => item.id === receipt.id) && fitsSelection(receipt, next)) next.push(receipt);
+      }
+      return next;
+    });
+  };
+
   const distinctSuppliers = [...new Map(filtered.map((r) => [r.supplier?.name || '-', r.supplier?.name || '-'])).entries()]
     .map(([, label]) => ({ value: label, label, count: filtered.filter((r) => (r.supplier?.name || '-') === label).length }));
   const statusOptionsForFilter = statusOpts.map((o) => ({ value: o.value, label: o.label, count: filtered.filter((r) => getReceiptDisplayStatus(r) === o.value).length }));
 
   const columns: ColumnDef<PurchaseReceipt>[] = [
     { key: 'number',    header: 'N° Recepción',    width: '120px',
-      render: (val) => <span className="font-black font-mono text-primary text-xs">{val}</span> },
+      render: (val, row) => {
+        const invoice = (row.supplierInvoices || []).find((item: any) => String(item.status || '').toUpperCase() !== 'CANCELLED') as any;
+        return <div className="flex min-w-0 flex-col">
+          <span className="font-black font-mono text-primary text-xs">{val}</span>
+          {invoice?.number && <span className="break-words text-[10px] text-muted-foreground">Fact. {invoice.number}{invoice.groupId ? ' · compartida' : ''}</span>}
+        </div>;
+      } },
     { key: 'supplier',  header: 'Proveedor',   width: '200px',
       headerExtra: <ColumnFilterMenu label="Proveedor" options={distinctSuppliers} selected={colFilters.state.supplier?.values || []} onSelect={(values) => colFilters.setValues('supplier', values)} sort={colFilters.state.supplier?.sort || null} onSort={(sort) => colFilters.setSort('supplier', sort)} />,
       render: (_v, row) => <span className="font-bold text-sm">{row.supplier?.name||'-'}</span> },
@@ -1170,6 +1212,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
       }
       else toast.success(`${cancelled} recepción${cancelled === 1 ? '' : 'es'} cancelada${cancelled === 1 ? '' : 's'}.`, { id: cancelToastId });
       if (ids.some((id) => id === editingId)) closeReceiptEditor();
+      setSelection([]);
       setPendingCancelIds(null);
       setCancelReason('');
       setCancelReasonAttempted(false);
@@ -1189,6 +1232,10 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
     const receiptStatus = getReceiptDisplayStatus(receipt);
     if (!['RECEIVED', 'WITH_INCIDENTS'].includes(receiptStatus)) {
       toast.error('El pago solo se puede registrar cuando la recepción está recibida o recibida con incidencias.');
+      return;
+    }
+    if (invoice?.groupId) {
+      setPayGroupId(String(invoice.groupId));
       return;
     }
     const receiptTotals = calculateReceiptTotalsForForm(receipt.items || []);
@@ -2239,17 +2286,20 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           moreOptions={canPerform('PURCHASES_RECEIPTS', 'export') && <PdfDownloadButton asSubmenu label="Exportar" includePageSizes includeRoll={false} scopeSelector={{ pageCount: filteredData.length, totalCount: pagination?.total || filteredData.length }} filterSelector={{ label: 'Estado de recepciones', defaultValue: 'all', options: [{ value: 'all', label: 'Todas las recepciones', description: 'Incluye todos los estados' }, { value: 'paid', label: 'Solo pagadas', description: 'Incluye únicamente estado Pagada' }] }} onDownload={(format, scope, filter) => void handleExportListPdf(format, scope, filter)} onExcel={() => void handleExportExcel()} />}
           createAction={canPerform('PURCHASES_RECEIPTS', 'create') && <Button onClick={() => openReceiptEditor('NEW')} className="h-10 gap-2 rounded-xl px-4 text-[10px] font-black uppercase tracking-widest"><Plus className="size-4" /> Nueva Recepción</Button>}
         />
-        <EditableDataTable preferenceKey="purchases.receipts" showColumnVisibility={false} applySavedColumnVisibility data={filteredData} columns={columns} onRowUpdate={handleUpdate} onRowClick={(row) => setDetailReceipt(row)} isLoading={loading} pagination={pagination} showSelection={canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'cancel')} layoutMode={layoutMode === 'cards' ? 'cards' : 'responsive'} highlightedRowId={highlightedAlertId} bulkAction="cancel"
-          onBulkDelete={canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'cancel') ? async (ids) => {
-            const validIds = ids.map(String).filter((id) => {
-              const receipt = data.find((candidate) => candidate.id === id);
-              return !id.startsWith('new-') && Boolean(receipt) && getReceiptDisplayStatus(receipt as PurchaseReceipt) === 'PENDING';
-            });
-            if (validIds.length === 0) return;
-            setCancelReason('');
-            setCancelReasonAttempted(false);
-            setPendingCancelIds(validIds);
-          } : undefined}
+        <ReceiptSelectionBar
+          receipts={selection}
+          canLink={selectedKind === 'link'}
+          canCancel={selectedKind === 'cancel'}
+          onRemove={(id) => setSelection((current) => current.filter((receipt) => String(receipt.id) !== id))}
+          onClear={() => setSelection([])}
+          onLink={() => setLinkingInvoice(true)}
+          onCancel={() => { setCancelReason(''); setCancelReasonAttempted(false); setPendingCancelIds(selection.map((receipt) => String(receipt.id))); }}
+        />
+        <EditableDataTable preferenceKey="purchases.receipts" showColumnVisibility={false} applySavedColumnVisibility data={filteredData} columns={columns} onRowUpdate={handleUpdate} onRowClick={(row) => setDetailReceipt(row)} isLoading={loading} pagination={pagination} showSelection={canLinkInvoices || canCancelReceipts} layoutMode={layoutMode === 'cards' ? 'cards' : 'responsive'} highlightedRowId={highlightedAlertId}
+          selectedRowIds={selection.map((receipt) => receipt.id)}
+          onSelectedRowIdsChange={handleSelectionChange}
+          preserveSelectionAcrossPages
+          isRowSelectable={(row) => selection.some((receipt) => receipt.id === row.id) || fitsSelection(row, selection)}
           actions={(row) => {
             const receiptStatus = getReceiptDisplayStatus(row);
             const canReceiveRow = receiptStatus === 'PENDING'
@@ -2381,6 +2431,19 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
       </div>
       {paymentDialog}
       {creditDialog}
+      {linkingInvoice && <LinkInvoiceDialog
+        receipts={selection}
+        onClose={() => setLinkingInvoice(false)}
+        onSaved={() => { setLinkingInvoice(false); setSelection([]); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
+      />}
+      {payGroupId && <PayInvoiceGroupDialog
+        key={payGroupId}
+        groupId={payGroupId}
+        onClose={() => setPayGroupId(null)}
+        onSaved={() => { setPayGroupId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
+        accountingConnectionEnabled={accountingConnectionEnabled}
+        financeConnectionEnabled={financeConnectionEnabled}
+      />}
 
       <SalesDocumentDetailSheet
         key={detailReceipt?.id || 'receipt-detail'}

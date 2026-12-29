@@ -43,6 +43,8 @@ import { FacturasProveedorRecView } from './compras/FacturasProveedorRecView';
 import { FacturasProveedorView }   from './compras/FacturasProveedorView';
 import { PagosRealizadosView }     from './compras/PagosRealizadosView';
 import { SolicitudCompraView }     from './compras/SolicitudCompraView';
+import { SupplierPriceListsView } from './compras/SupplierPriceListsView';
+import { usePurchaseGeneralSettings } from '../hooks/usePurchaseGeneralSettings';
 import { SupplierLoansView }       from './finanzas/SupplierLoansView';
 import type { PurchaseAlertDetail, PurchaseAlertItem } from './compras/PurchaseAlertsButton';
 import { normalizePurchaseOrderStatus, PURCHASE_ORDER_ACTIONABLE_STATUSES } from '../utils/purchaseOrderStatus';
@@ -50,6 +52,7 @@ import { normalizePurchaseOrderStatus, PURCHASE_ORDER_ACTIONABLE_STATUSES } from
 const COMPRAS_SECTIONS = [
   { id: 'solicitudes',   label: 'Solicitudes',         icon: ClipboardPen,   description: 'Solicitudes de compra', requiredModules: ['PURCHASES_REQUESTS', 'PURCHASES'] },
   { id: 'proveedores',   label: 'Proveedores',          icon: Truck,          description: 'Directorio de proveedores', requiredModules: ['PURCHASES_PROVIDERS', 'PURCHASES'] },
+  { id: 'listas-proveedor', label: 'Listas de precios', icon: Tags,          description: 'Precios de proveedores', requiredModules: ['PURCHASES_PRICE_LISTS'] },
   { id: 'gastos',        label: 'Gastos',               icon: Wallet,         description: 'Registro de gastos', requiredModules: ['PURCHASES_EXPENSES', 'PURCHASES'] },
   { id: 'gastos-rec',    label: 'Gastos Recurrentes',   icon: CalendarClock,  description: 'Gastos fijos periódicos', requiredModules: ['PURCHASES_EXPENSES_REC', 'PURCHASES'] },
   { id: 'ordenes',       label: 'Órdenes de Compra',    icon: ClipboardList,  description: 'Pedidos a proveedores', requiredModules: ['PURCHASES_ORDERS', 'PURCHASES'] },
@@ -112,10 +115,14 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const canReadChartAccounts = canPerform('ACCOUNTING_CHART', 'view');
   const canCreateRecurringExpenseCategory = canReadAccounting && canCreateExpenseCategory && canReadChartAccounts;
   const canReadInventory = canPerform('INVENTORY', 'view');
+  const priceListSettings = usePurchaseGeneralSettings();
+  // Mientras carga la configuración no se expulsa a quien entró directo a las listas.
+  const priceListsOff = !priceListSettings.query.isPending && !priceListSettings.supplierPriceListsEnabled;
   const canViewPurchasesSection = useCallback((sectionId: string) => {
+    if (sectionId === 'listas-proveedor' && priceListsOff) return false;
     const section = COMPRAS_SECTIONS.find((candidate) => candidate.id === sectionId);
     return Boolean(section?.requiredModules.some((module) => canPerform(module, 'view')));
-  }, [canPerform]);
+  }, [canPerform, priceListsOff]);
   const canReadPurchases = canPerform('PURCHASES', 'view')
     || COMPRAS_SECTIONS.some((section) => canViewPurchasesSection(section.id));
   const purchasesStaleTime = 15_000;
@@ -568,6 +575,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
         <ModuleSubnavigation
           listRef={tabsRef}
           items={COMPRAS_SECTIONS.filter((section) => canViewPurchasesSection(section.id)
+            && (section.id !== 'listas-proveedor' || priceListSettings.supplierPriceListsEnabled)
             && (section.id !== 'prestamos-proveedores' || activeSection === section.id
               || !(hasAccess('finanzas') && hasFinanceModule(user?.enabledModules)))).map((section) => ({ id: section.id, label: section.label, icon: <section.icon className="size-4" /> }))}
           value={activeSection}
@@ -595,6 +603,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
                  >
                     {section.id === 'solicitudes'  && <SolicitudCompraView  {...commonProps} summaryData={requestsSummaryQuery.data} summaryLoading={requestsSummaryQuery.isPending || requestsSummaryQuery.isFetching} summaryError={requestsSummaryQuery.isError} purchaseAlert={purchaseAlert || undefined} warehouseCatalog={warehouseCatalog} supplierCatalog={supplierCatalog} supplierCatalogLoading={suppliersCatalogQuery.isLoading} supplierCatalogError={suppliersCatalogQuery.isError} productCatalog={productCatalog} selectedBranchId={selectedBranchId || ''} data={filteredData.solicitudes} pagination={pagination.solicitudes} onSearchChange={(value) => updateSearch('solicitudes', value)} onStatusChange={(value) => updateStatus('solicitudes', value)} />}
                     {section.id === 'compras-configuracion' && <ConfiguracionComprasView />}
+                    {section.id === 'listas-proveedor' && <SupplierPriceListsView />}
                     {section.id === 'proveedores'  && <ProveedoresView    {...commonProps} summaryData={suppliersSummaryQuery.data} summaryLoading={suppliersSummaryQuery.isPending || suppliersSummaryQuery.isFetching} summaryError={suppliersSummaryQuery.isError} data={filteredData.proveedores} pagination={pagination.proveedores} onSearchChange={(value) => updateSearch('proveedores', value)} />}
                     {section.id === 'gastos'        && <GastosView         {...commonProps} summaryData={expensesSummaryQuery.data} summaryLoading={expensesSummaryQuery.isPending || expensesSummaryQuery.isFetching} summaryError={expensesSummaryQuery.isError} purchaseAlert={purchaseAlert || undefined} targetId={targetRecord?.section === 'gastos' ? targetRecord.id : null} onClearTargetId={() => setTargetRecord(null)} supplierCatalog={supplierCatalog} expenseCategoryCatalog={expenseCategoryCatalog} accountCatalog={chartAccountCatalog} accountCatalogLoading={chartAccountsQuery.isPending || chartAccountsQuery.isFetching} canCreateCategoryInline={canCreateRecurringExpenseCategory} data={filteredData.gastos} pagination={pagination.gastos} onSearchChange={(value) => updateSearch('gastos', value)} onDateChange={updateExpenseDate} />}
                     {section.id === 'gastos-rec'    && <GastosRecurrentesView {...commonProps} summaryData={recurringExpensesSummaryQuery.data} summaryLoading={recurringExpensesSummaryQuery.isPending || recurringExpensesSummaryQuery.isFetching} summaryError={recurringExpensesSummaryQuery.isError} supplierCatalog={supplierCatalog} expenseCategoryCatalog={expenseCategoryCatalog} accountCatalog={chartAccountCatalog} accountCatalogLoading={chartAccountsQuery.isPending || chartAccountsQuery.isFetching} canCreateCategoryInline={canCreateRecurringExpenseCategory} data={filteredData.gastosRec} pagination={pagination.gastosRec} onSearchChange={(value) => updateSearch('gastos-rec', value)} />}

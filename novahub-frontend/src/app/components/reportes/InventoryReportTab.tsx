@@ -152,6 +152,8 @@ interface ProdRow {
   unit: string;
   categoryName: string;
   costPrice: number;
+  /** Valor por bodega cuando el costo es por pedido. */
+  warehouseValue?: Record<string, number>;
   salePrice: number;
   salePriceOriginal: number;
   priceCurrency: SupportedCurrency;
@@ -246,7 +248,8 @@ export const InventoryReportTab = forwardRef<ReportExportRef, ReportProps>(({ da
           brand: p.brand,
           unit: p.unit || 'unidad',
           categoryName: p.category?.name || (typeof p.category === 'string' ? p.category : 'Sin categoría'),
-          costPrice: Number(p.costPrice || 0),
+          costPrice: Number(p.costLayers?.unitCost ?? p.costPrice ?? 0),
+          warehouseValue: p.costLayers?.byWarehouse,
           salePrice: Number(p.salePrice || 0),
           salePriceOriginal,
           priceCurrency,
@@ -584,7 +587,7 @@ export const InventoryReportTab = forwardRef<ReportExportRef, ReportProps>(({ da
           if (l.quantity <= 0) continue;
           const q = l.quantity * factor;
           if (q <= 0) continue;
-          add(l.warehouseName, q * r.costPrice, q, r.id);
+          add(l.warehouseName, r.warehouseValue?.[l.warehouseId] ?? q * r.costPrice, q, r.id);
         }
       }
     } else if (distMode === 'marca') {
@@ -766,7 +769,7 @@ export const InventoryReportTab = forwardRef<ReportExportRef, ReportProps>(({ da
               product.levels.forEach((level) => {
                 if (level.quantity <= 0) return;
                 const units = level.quantity * factor;
-                addSegment(level.warehouseName, units * product.costPrice, units, product.id);
+                addSegment(level.warehouseName, product.warehouseValue?.[level.warehouseId] ?? units * product.costPrice, units, product.id);
               });
               return;
             }

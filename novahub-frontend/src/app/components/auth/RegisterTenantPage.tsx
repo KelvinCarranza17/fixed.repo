@@ -134,6 +134,7 @@ const SUBMODULE_NAMES_ES: Record<string, string> = {
   PURCHASES_EXPENSES: 'Gastos',
   PURCHASES_EXPENSES_REC: 'Gastos Recurrentes',
   PURCHASES_REQUESTS: 'Solicitudes',
+  PURCHASES_PRICE_LISTS: 'Listas de precios de proveedor',
   PURCHASES_QUOTES: 'Cotizaciones',
   PURCHASES_ORDERS: 'Órdenes de Compra',
   PURCHASES_RECEIPTS: 'Recepciones de Compra',

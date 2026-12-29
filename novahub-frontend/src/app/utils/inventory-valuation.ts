@@ -35,6 +35,23 @@ export const resolveInventoryValuation = (
     ? (Array.isArray(product?.variants) ? product.variants : [])
     : [];
 
+  // Con costo por pedido el valor es el de sus grupos; lo que no tenga grupo va al costo del producto.
+  const byStock = product?.costLayers?.byStock as Record<string, { quantity: number; value: number }> | undefined;
+  if (byStock) {
+    const stock = hasLevelSnapshot
+      ? levels.reduce((total: number, level: any) => total + numericValue(level?.quantity), 0)
+      : numericValue(product?.stock);
+    let layeredQuantity = 0;
+    let layeredValue = 0;
+    for (const [key, entry] of Object.entries(byStock)) {
+      if (hasWarehouseFilter && !warehouseIds?.has(key.split('|')[2])) continue;
+      layeredQuantity += numericValue(entry.quantity);
+      layeredValue += numericValue(entry.value);
+    }
+    const stockValue = layeredValue + Math.max(0, stock - layeredQuantity) * baseCost;
+    return { stock, costPrice: stock > 0 ? stockValue / stock : baseCost, stockValue };
+  }
+
   if (variants.length === 0) {
     const stock = hasLevelSnapshot
       ? levels.reduce((total: number, level: any) => total + numericValue(level?.quantity), 0)

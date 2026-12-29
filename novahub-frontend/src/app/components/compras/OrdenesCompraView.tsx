@@ -1,5 +1,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
+import { supplierPriceListsService } from '../../services/supplier-price-lists.service';
+import { applyPendingListPrices } from '../../utils/supplierPriceList';
+import { SupplierPriceListSelect } from './SupplierPriceListSelect';
 import { 
   ClipboardList, Plus, Eye, Trash2, Ban, CheckCircle2, Clock, ChevronLeft, ChevronRight, Pencil, Download, FileText, X, Upload, AlertTriangle, Check, CircleHelp, ArrowRight
 } from 'lucide-react';
@@ -2610,6 +2614,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
       const withholding = calcItemWithholding({ ...it, quantity, unitPrice });
       return {
         ...it,
+        supplierPriceListId: it.productId ? (it.supplierPriceListId || null) : null,
         quantity,
         unitPrice,
         taxType,
@@ -2735,6 +2740,36 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
     return { subtotal, taxAmount, withholdingTotal, withholdingBase, total };
   };
 
+  // Con el interruptor activo, el precio de cada línea sale de las listas vinculadas al proveedor.
+  const { supplierPriceListsEnabled, supplierPriceManualEdit } = usePurchaseGeneralSettings();
+  const supplierListsQuery = useQuery({
+    queryKey: ['purchases', 'supplier-price-lists', user?.tenantId, 'for-supplier', localDoc?.supplierId],
+    queryFn: () => supplierPriceListsService.forSupplier(String(localDoc?.supplierId)),
+    enabled: supplierPriceListsEnabled && Boolean(editingId && localDoc?.supplierId),
+  });
+  const supplierLists = supplierListsQuery.data || [];
+
+  useEffect(() => {
+    const lists = supplierListsQuery.data;
+    if (!supplierPriceListsEnabled || !lists || !localDoc?.items?.length) return;
+    // En una orden nueva sin edición manual, las líneas importadas, clonadas o precargadas también toman la lista.
+    const items = (localDoc.items as any[]).map((item) => (
+      !supplierPriceManualEdit && editingId === 'NEW' && item.productId && item.listPending === undefined
+        ? { ...item, listPending: true } : item));
+    if (!items.some((item) => item.listPending && item.productId)) return;
+    const currency = normalizePurchaseCurrency(localDoc.currency || displayCurrency);
+    const priced = applyPendingListPrices(items, lists, {
+      currency, exchangeRate: currency === 'NIO' ? 1 : (Number(localDoc.exchangeRate) > 1 ? Number(localDoc.exchangeRate) : globalRate),
+    }).map((item: any, index) => {
+      if (item === items[index]) return item;
+      const fresh = { ...item, taxBase: 0, withholdingBase: 0 };
+      const tax = calcItemTax(fresh);
+      const withholding = calcItemWithholding(fresh);
+      return { ...fresh, ...tax, withholdingBase: withholding.withholdingBase, withholdingRate: withholding.withholdingRate };
+    });
+    recalculateTotals(priced);
+  }, [supplierListsQuery.data, localDoc?.items, supplierPriceListsEnabled, supplierPriceManualEdit, editingId]);
+
   const handleItemChange = (idx: number, field: string, value: any) => {
     if (!localDoc) return;
     const currentItem = (localDoc.items || [])[idx] as any;
@@ -2833,6 +2868,9 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
       stock: Number(currentStock),
       currentStock: Number(currentStock),
       unitPrice: purchasePrice,
+      // La lista del proveedor, si la función está activa, reemplaza este precio en cuanto se conozca.
+      supplierPriceListId: null,
+      listPending: true,
       taxType,
       taxRate: isTaxExempt(taxType) ? 0 : taxRate,
       taxBase,
@@ -3086,7 +3124,14 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                       .filter(s => (s.status || '').toUpperCase() === 'ACTIVE' || s.id === localDoc.supplierId)
                       .map(s => ({ label: s.name, value: s.id, description: (s.code ? `[${s.code}] ` : '') + (s.phone || 'Sin teléfono') }))}
                     value={localDoc.supplierId || ''}
-                    onChange={(val) => setLocalDoc({ ...localDoc, supplierId: val })}
+                    onChange={(val) => setLocalDoc({
+                      ...localDoc,
+                      supplierId: val,
+                      // Las listas son de cada proveedor: al cambiarlo, las líneas toman las del nuevo.
+                      ...(supplierPriceListsEnabled && val !== localDoc.supplierId
+                        ? { items: (localDoc.items || []).map((item: any) => ({ ...item, ...(item.supplierPriceListId ? { unitPrice: 0 } : {}), supplierPriceListId: null, listPending: true })) as any }
+                        : {}),
+                    })}
                     placeholder="Seleccionar Proveedor"
                   />
                   </div>
@@ -3412,8 +3457,25 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                     </div>
                     <div className="col-span-1 min-w-0 xl:col-span-2">
                         <p className="text-[9px] font-black uppercase tracking-widest text-foreground mb-1">Costo unitario</p>
+                      {supplierPriceListsEnabled && !pricesLocked(editingId) && (
+                        <SupplierPriceListSelect
+                          className="mb-1 h-8"
+                          lists={supplierLists}
+                          productId={item.productId}
+                          variantId={item.variantId}
+                          value={item.supplierPriceListId}
+                          allowNone={supplierPriceManualEdit}
+                          disabled={!canEditOrderItems}
+                          onChange={(listId) => {
+                            const items = (localDoc.items || []).map((line: any, lineIndex: number) => (
+                              lineIndex === idx ? { ...line, supplierPriceListId: listId, listPending: Boolean(listId) } : line));
+                            setLocalDoc({ ...localDoc, items: items as any });
+                          }}
+                        />
+                      )}
                       <Input
                         data-testid="purchase-order-item-price"
+                        readOnly={supplierPriceListsEnabled && !supplierPriceManualEdit && Boolean(item.supplierPriceListId)}
                         disabled={!canEditOrderItems || pricesLocked(editingId)}
                         type={pricesLocked(editingId) ? 'password' : 'text'}
                         inputMode="decimal"

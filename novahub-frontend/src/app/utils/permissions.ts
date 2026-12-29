@@ -273,6 +273,7 @@ export const APPROVAL_PERMISSION_MODULES = [
   'RETAIL_CASH_CONTROL',
   'HOTEL_RESERVATIONS',
   'PURCHASES_REQUESTS',
+  'PURCHASES_PRICE_LISTS',
   'PURCHASES_ORDERS',
   'PURCHASES_RECEIPTS',
   'PURCHASES_RETURNS',
@@ -363,6 +364,7 @@ const VIEW_PERMISSION_ACTIONS: Record<string, readonly PermissionMatrixAction[]>
   HOTEL_RESERVATIONS: ['read', 'create', 'edit', 'checkIn', 'checkOut', 'payAtCheckout', 'cancelReservation', 'markNoShow', 'issueGuestLink', 'revokeGuestLink', 'export'],
 
   PURCHASES_REQUESTS: ['read', 'create', 'edit', 'submit', 'approve', 'cancel', 'reject', 'convert', 'deleteManagement', 'export'],
+  PURCHASES_PRICE_LISTS: ['read', 'create', 'edit', 'import'],
   PURCHASES_PROVIDERS: ['read', 'create', 'edit', 'delete', 'deactivate', 'import', 'export'],
   PURCHASES_EXPENSES: ['read', 'create', 'edit', 'delete', 'submit', 'pay', 'cancel', 'import', 'export'],
   PURCHASES_EXPENSES_REC: ['read', 'create', 'edit', 'delete', 'pause', 'resume', 'cancel', 'export'],

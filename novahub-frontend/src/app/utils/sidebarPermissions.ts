@@ -89,6 +89,7 @@ export const SIDEBAR_PERMISSION_SUBMODULES: SidebarPermissionDefinition[] = [
   // Compras
   { id: 'PURCHASES_REQUESTS', label: 'Solicitudes', parent: 'PURCHASES' },
   { id: 'PURCHASES_PROVIDERS', label: 'Proveedores', parent: 'PURCHASES' },
+  { id: 'PURCHASES_PRICE_LISTS', label: 'Listas de precios de proveedor', parent: 'PURCHASES' },
   { id: 'PURCHASES_EXPENSES', label: 'Gastos', parent: 'PURCHASES' },
   { id: 'PURCHASES_EXPENSES_REC', label: 'Gastos recurrentes', parent: 'PURCHASES' },
   { id: 'PURCHASES_ORDERS', label: 'Órdenes de compra', parent: 'PURCHASES' },
@@ -308,6 +309,7 @@ export const SIDEBAR_SUBMENU_MODULE_REQUIREMENTS: Record<string, string[]> = {
 
   solicitudes: ['PURCHASES_REQUESTS', 'PURCHASES'],
   proveedores: ['PURCHASES_PROVIDERS'],
+  'listas-proveedor': ['PURCHASES_PRICE_LISTS'],
   gastos: ['PURCHASES_EXPENSES'],
   'gastos-recurrentes': ['PURCHASES_EXPENSES_REC'],
   'ordenes-compra': ['PURCHASES_ORDERS'],
