@@ -132,7 +132,7 @@ function SupplierPriceListsSummary({ supplierId }: { supplierId: string }) {
     <Card className="space-y-2 rounded-2xl border-border/60 bg-card p-5 shadow-sm">
       <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground/80">Listas de precios</h3>
       <p className="break-words text-sm">
-        {query.data.length === 0 ? 'Sin listas vinculadas.' : query.data.map((list) => `${list.name}${list.isPrimary ? ' (principal)' : ''}`).join(' · ')}
+        {query.data.length === 0 ? 'Sin listas vinculadas.' : query.data.map((list) => list.name).join(' · ')}
       </p>
     </Card>
   );

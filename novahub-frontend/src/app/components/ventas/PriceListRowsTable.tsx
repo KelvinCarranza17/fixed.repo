@@ -5,30 +5,39 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { MultiSelect } from '../ui/MultiSelect';
 import { toast } from '@/app/services/toast';
-import { priceListsService, type PriceList, type PriceListItem, type PriceListMatrixProduct } from '../../services/price-lists.service';
+import { priceListsService } from '../../services/price-lists.service';
 import { formatSalesAmount } from '../../utils/salesPriceList';
 
-interface Props {
-  lists: PriceList[];
-  products: PriceListMatrixProduct[];
-  items: PriceListItem[];
+type RowList = { id: string; name: string };
+type RowProduct = { id: string; code: string; name: string; variants?: unknown[] };
+type RowItem = { priceListId: string; productId: string; variantId?: string | null; price: number | string; currency: string; exchangeRate?: number | string };
+
+interface Props<L extends RowList> {
+  lists: L[];
+  products: RowProduct[];
+  items: RowItem[];
   canEdit: boolean;
   baseCurrency: string;
   onSaved: () => Promise<unknown>;
-  onHistory: (list: PriceList) => void;
+  onHistory?: (list: L) => void;
   tariffProducts?: Array<{ priceListId: string; productId: string }>;
   onVariants?: (listId: string, productId: string) => void;
-  /** Editar el nombre de la lista y sus clientes. */
-  onEdit?: (list: PriceList) => void;
+  /** Editar el nombre de la lista y a quién está vinculada. */
+  onEdit?: (list: L) => void;
+  editTitle?: string;
   /** Muestra el botón de variantes en todos los productos, no solo en los que ya tienen. */
   variantsForAll?: boolean;
+  /** Guardado propio (listas de proveedor). `null` = se vació una casilla que tenía precio. */
+  onSavePrice?: (listId: string, productId: string, price: number | null) => Promise<unknown>;
+  /** Aviso corto bajo el nombre de la lista. */
+  listNote?: (list: L) => string | null;
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const symbol = (currency: string) => (currency === 'USD' ? '$' : 'C$');
 
 /** Una fila por lista (cliente) y una columna por producto. El precio se edita tocando la celda. */
-export function PriceListRowsTable({ lists, products, items, canEdit, baseCurrency, onSaved, onHistory, tariffProducts = [], onVariants, onEdit, variantsForAll }: Props) {
+export function PriceListRowsTable<L extends RowList>({ lists, products, items, canEdit, baseCurrency, onSaved, onHistory, tariffProducts = [], onVariants, onEdit, editTitle = 'Editar nombre y clientes', variantsForAll, onSavePrice, listNote }: Props<L>) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ listId: string; productId: string; value: string } | null>(null);
   const [saving, setSaving] = useState('');
@@ -53,16 +62,18 @@ export function PriceListRowsTable({ lists, products, items, canEdit, baseCurren
     const current = prices.get(key);
     const text = editing.value.trim().replace(',', '.');
     const price = Number(text);
-    if (!text || (current && price === Number(current.price))) { setEditing(null); return; }
+    const clearing = !text && Boolean(current) && Boolean(onSavePrice);
+    if ((!text && !clearing) || (current && text && price === Number(current.price))) { setEditing(null); return; }
     if (!Number.isFinite(price) || price < 0) { toast.error('Escriba un precio válido.'); return; }
     setSaving(key);
     try {
-      await priceListsService.updateItem(listId, productId, {
+      if (onSavePrice) await onSavePrice(listId, productId, clearing ? null : price);
+      else await priceListsService.updateItem(listId, productId, {
         price, currency: current?.currency || baseCurrency, exchangeRate: Number(current?.exchangeRate) || 1, variantId: null, pricingMode: 'FIXED', marginPercent: null,
       });
       await onSaved();
       setEditing(null);
-      toast.success('Precio guardado');
+      toast.success(clearing ? 'Precio quitado' : 'Precio guardado');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo guardar el precio');
     } finally {
@@ -82,7 +93,7 @@ export function PriceListRowsTable({ lists, products, items, canEdit, baseCurren
       </div>
     </div>
     <p className="text-sm text-foreground">{rows.length} de {lists.length} listas.{canEdit ? ' Toque un precio para cambiarlo; se guarda con Enter o al salir de la casilla. Escape cancela.' : ''}</p>
-    <div className="max-h-[70vh] min-w-0 max-w-full overflow-auto rounded-xl border bg-card focus-visible:outline-primary" tabIndex={0} role="region" aria-label="Precios por cliente y producto">
+    <div className="max-h-[70vh] min-w-0 max-w-full overflow-auto rounded-xl border bg-card focus-visible:outline-primary" tabIndex={0} role="region" aria-label="Precios por lista y producto">
       <Table bare responsiveCards={false} copyableCells={false} className="w-max min-w-full border-collapse text-sm text-foreground">
         <thead className="sticky top-0 z-20 bg-muted">
           <tr>
@@ -94,10 +105,13 @@ export function PriceListRowsTable({ lists, products, items, canEdit, baseCurren
           {rows.map((list) => <tr key={list.id} className="border-b hover:bg-muted/40">
             <th scope="row" className="sticky left-0 w-32 min-w-32 max-w-32 border-r bg-card px-3 py-1 text-left font-medium sm:w-[22rem] sm:min-w-[14rem] sm:max-w-[22rem]">
               <span className="flex items-center justify-between gap-2">
-                <span className="truncate" title={list.name}>{list.name}</span>
+                <span className="min-w-0">
+                  <span className="block truncate" title={list.name}>{list.name}</span>
+                  {listNote?.(list) && <span className="block truncate text-xs font-normal text-amber-600">{listNote(list)}</span>}
+                </span>
                 <span className="flex shrink-0 items-center">
-                {onEdit && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Editar ${list.name}`} title="Editar nombre y clientes" onClick={() => onEdit(list)}><Pencil className="size-3.5" /></Button>}
-                <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Ver historial de ${list.name}`} title="Ver historial" onClick={() => onHistory(list)}><History className="size-3.5" /></Button>
+                {onEdit && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Editar ${list.name}`} title={editTitle} onClick={() => onEdit(list)}><Pencil className="size-3.5" /></Button>}
+                {onHistory && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`Ver historial de ${list.name}`} title="Ver historial" onClick={() => onHistory(list)}><History className="size-3.5" /></Button>}
                 </span>
               </span>
             </th>
