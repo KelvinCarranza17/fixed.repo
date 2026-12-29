@@ -1183,7 +1183,16 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
   };
   const [allStatementsBusy, setAllStatementsBusy] = useState(false);
   const [statementsFormatOpen, setStatementsFormatOpen] = useState(false);
-  const [statementsWithFavor, setStatementsWithFavor] = useState(false);
+  // La casilla queda guardada en la cuenta del usuario (por empresa), también en otro equipo.
+  // `visibleKpiKeys` es la lista de opciones activas que el servidor ya sabe guardar.
+  const statementPreferences = useUserViewPreferences('sales.customers.statements');
+  const [favorChoice, setFavorChoice] = useState<boolean | null>(null);
+  const statementsWithFavor = favorChoice ?? statementPreferences.preferences.visibleKpiKeys?.includes('include-favor') === true;
+  const setStatementsWithFavor = (value: boolean) => {
+    setFavorChoice(value);
+    void statementPreferences.save({ visibleKpiKeys: value ? ['include-favor'] : [] })
+      .then((saved) => { if (!saved) toast.error('No se pudo guardar la casilla; vale solo por ahora.'); });
+  };
   /** Estados de cuenta de todos los clientes en un solo archivo. */
   const downloadAllStatements = async (format: 'pdf' | 'xlsx') => {
     if (allStatementsBusy) return;
@@ -2268,15 +2277,15 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
             <DialogDescription>Elige el formato del archivo con los estados de cuenta de todos los clientes.</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Button type="button" variant="outline" disabled={allStatementsBusy} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('pdf'); }}>
+            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('pdf'); }}>
               <FileText className="size-6 text-primary" /> <span className="text-sm font-bold">PDF</span>
             </Button>
-            <Button type="button" variant="outline" disabled={allStatementsBusy} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('xlsx'); }}>
+            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('xlsx'); }}>
               <FileSpreadsheet className="size-6 text-primary" /> <span className="text-sm font-bold">Excel (.xlsx)</span>
             </Button>
           </div>
           <label className="flex cursor-pointer items-start gap-2 text-sm">
-            <Checkbox checked={statementsWithFavor} onCheckedChange={(value) => setStatementsWithFavor(value === true)} className="mt-0.5 shrink-0" />
+            <Checkbox checked={statementsWithFavor} disabled={statementPreferences.isLoading} onCheckedChange={(value) => setStatementsWithFavor(value === true)} className="mt-0.5 shrink-0" />
             <span className="min-w-0">Incluir saldos a favor de los clientes en el reporte</span>
           </label>
           <DialogFooter>
