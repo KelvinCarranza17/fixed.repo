@@ -650,7 +650,7 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
     try {
       const tenantName = user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa';
       await previewSalesTransactionPDF({
-        document: { ...withDiscountLine(row), number: row.number, customer: row.customer },
+        document: row,
         tenantName,
         formatAmount: formatConvertedAmount,
         tenantLogo: themeConfig?.logo,
@@ -685,7 +685,7 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
       })),
     metadata: [
       { label: 'Fecha', value: formatCivilDateTime(row.date, row.createdAt) },
-      { label: 'Factura origen', value: row.invoice?.number || (isDeferredNote(row) ? (String(row.status).toUpperCase() === 'APPROVED' ? 'Pendiente de aplicar' : 'Sin factura') : isFavorCoupon(row) ? 'Sin factura (cupón)' : 'No disponible') },
+      { label: 'Factura origen', value: row.invoice?.number || (isDeferredNote(row) ? (String(row.status).toUpperCase() === 'APPROVED' ? 'Pendiente de aplicar' : 'Sin factura') : isFavorCoupon(row) ? (String(row.status).toUpperCase() === 'APPLIED' ? 'Saldo a favor del cliente' : 'Sin factura (cupón)') : 'No disponible') },
     ],
     lines: (withDiscountLine(row).items || []).map((item) => ({
       id: item.id,
@@ -709,11 +709,11 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
     } catch (e: any) { toast.error(e?.response?.data?.message || e?.message || 'Error al aprobar', { id: approveToastId }); }
   });
 
-  const handleProcess = guard('handleProcess', async (id: string, invoiceId?: string) => {
+  const handleProcess = guard('handleProcess', async (id: string, invoiceId?: string, keepAsFavor = false) => {
     if (!canPerform('SALES_RETURNS', 'process')) return;
     const note = data.find((row) => row.id === id);
-    // Una nota registrada sin factura pide primero a cuál se aplica.
-    if (note && isDeferredNote(note) && !note.invoiceId && !invoiceId) { setDetailReturn(null); setApplyingNote(note); return; }
+    // Una nota registrada sin factura (también un cupón) pide primero a cuál se aplica.
+    if (note && (isDeferredNote(note) || (isFavorCoupon(note) && !keepAsFavor)) && !note.invoiceId && !invoiceId) { setDetailReturn(null); setApplyingNote(note); return; }
     const processToastId = toast.loading('Aplicando saldo y actualizando inventario...');
     try {
       await salesReturnsService.process(id, undefined, invoiceId);
@@ -764,7 +764,7 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
       const opt = statusOptions.find(o => o.value === (val||'').toUpperCase());
       return <Badge variant="outline" className={cn("text-[9px] font-black uppercase tracking-widest px-2 py-0.5 border-none shadow-none", opt?.color || 'bg-muted/20 text-muted-foreground')}>{opt?.label || val}</Badge>; } },
     { key: 'total', header: 'Total', width: '130px', headerExtra: <ColumnFilterMenu label="Total" sort={colFilters.state.total?.sort || null} onSort={(sort) => colFilters.setSort('total', sort)} />, render: (val, row) => <span className="text-[13px] font-black tabular-nums text-rose-500">{formatConvertedAmount(Number(val||0), (row as any).currency, (row as any).exchangeRate)}</span> },
-    { key: 'invoice', header: 'Factura Origen', render: (_, row) => <span className="text-xs font-bold text-primary">{row.invoice?.number || (isDeferredNote(row) && String(row.status).toUpperCase() === 'APPROVED' ? 'Pendiente de aplicar' : isDeferredNote(row) || isFavorCoupon(row) ? 'Sin factura' : 'N/A')}</span> },
+    { key: 'invoice', header: 'Factura Origen', render: (_, row) => <span className="text-xs font-bold text-primary">{row.invoice?.number || ((isDeferredNote(row) || isFavorCoupon(row)) && String(row.status).toUpperCase() === 'APPROVED' ? 'Pendiente de aplicar' : isFavorCoupon(row) && String(row.status).toUpperCase() === 'APPLIED' ? 'Saldo a favor' : isDeferredNote(row) || isFavorCoupon(row) ? 'Sin factura' : 'N/A')}</span> },
     { key: 'isPartial', header: 'Tipo', width: '95px', render: (_, row) => <Badge variant="outline" className={cn('border-none text-[9px] font-black uppercase', isLossNote(row) ? 'bg-rose-500/10 text-rose-600' : isFavorCoupon(row) ? 'bg-emerald-500/10 text-emerald-600' : isInvoiceDiscount(row) ? 'bg-sky-500/10 text-sky-600' : isReturnPartial(row) ? 'bg-amber-500/10 text-amber-500' : 'bg-primary/10 text-primary')}>{noteTypeLabel(row)}</Badge> },
   ];
 
@@ -972,13 +972,14 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
                 <p className="font-black uppercase tracking-widest text-primary">Cargos seleccionados</p>
                 {selectedCharges.map((charge, index) => <div key={`${charge.kind}-${charge.sourceIndex}-${index}`} className="mt-1 flex justify-between gap-3 text-muted-foreground"><span>{charge.description || (charge.kind === 'DELIVERY' ? 'Delivery' : `Coste extra ${index + 1}`)}</span><span className="shrink-0 font-black text-foreground">{formatConvertedAmount(Number(charge.amount || 0), editorCurrency, localDoc?.exchangeRate)}</span></div>)}
               </div>}
-              {!isCreating && String(localDoc?.status || '').toUpperCase() === 'APPROVED' && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-bold text-amber-700 dark:text-amber-300">{isLoss ? 'Aprobada y contabilizada, pendiente de aplicar: pulsa «Aplicar» y elige la factura.' : <>Aprobada, pero todavía sin efecto: pulsa «Aplicar» para que {isDiscount ? 'rebaje la factura' : 'genere el saldo'}.</>}</p>}
+              {!isCreating && String(localDoc?.status || '').toUpperCase() === 'APPROVED' && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-bold text-amber-700 dark:text-amber-300">{isLoss ? 'Aprobada y contabilizada, pendiente de aplicar: pulsa «Aplicar» y elige la factura.' : isCoupon ? 'Aprobado, pero todavía sin efecto: pulsa «Aplicar» y elige la factura o déjalo como saldo a favor.' : <>Aprobada, pero todavía sin efecto: pulsa «Aplicar» para que {isDiscount ? 'rebaje la factura' : 'genere el saldo'}.</>}</p>}
               <p className="text-[10px] text-muted-foreground italic">{isLoss ? 'Al aprobar se contabiliza. Con factura, además rebaja su saldo; sin factura queda pendiente de aplicar. No mueve inventario.' : isDiscount && !localDoc?.invoiceId ? 'Al aprobar se contabiliza y queda pendiente; después eliges a qué factura aplicarlo. No mueve inventario.' : isDiscount ? 'Al aprobar y aplicar, rebaja el saldo de la factura y al cobrarla solo se pide la diferencia. No mueve inventario.' : isCoupon ? 'Al aprobar y aplicar, queda como ' + favorTerms().term + ' del cliente. Se usa al cobrar una factura eligiendo «' + favorTerms().Term + '». No mueve inventario.' : 'Al aplicar esta nota, el sistema actualiza la factura, el inventario y el saldo del cliente.'}</p>
             </CardContent>
           </Card>
         </div>
         <ApplyLossNoteDialog key={applyingNote?.id || 'sin-nota'} note={applyingNote} invoices={applicableInvoices} loading={customerInvoicesQuery.isFetching}
-    formatAmount={formatConvertedAmount} onClose={() => setApplyingNote(null)} onApply={(invoiceId) => { if (applyingNote) void handleProcess(applyingNote.id, invoiceId); }} />
+    formatAmount={formatConvertedAmount} onClose={() => setApplyingNote(null)} onApply={(invoiceId) => { if (applyingNote) void handleProcess(applyingNote.id, invoiceId); }}
+    onKeepAsFavor={applyingNote && isFavorCoupon(applyingNote) ? () => { void handleProcess(applyingNote.id, undefined, true); } : undefined} />
 
         {isDiscount && priceByProduct && selectedInvoice && <PriceAdjustmentEditor
           lines={buildInvoiceReturnItems(selectedInvoice).map((item) => ({ invoiceItemId: item.invoiceItemId, description: item.description, quantity: item.originalQuantity, unitPrice: item.unitPrice, lineTotal: item.total }))}
@@ -1124,7 +1125,8 @@ export function DevolucionesView({ data, summaryData, summaryLoading, summaryErr
       />
 
       <ApplyLossNoteDialog key={applyingNote?.id || 'sin-nota'} note={applyingNote} invoices={applicableInvoices} loading={customerInvoicesQuery.isFetching}
-    formatAmount={formatConvertedAmount} onClose={() => setApplyingNote(null)} onApply={(invoiceId) => { if (applyingNote) void handleProcess(applyingNote.id, invoiceId); }} />
+    formatAmount={formatConvertedAmount} onClose={() => setApplyingNote(null)} onApply={(invoiceId) => { if (applyingNote) void handleProcess(applyingNote.id, invoiceId); }}
+    onKeepAsFavor={applyingNote && isFavorCoupon(applyingNote) ? () => { void handleProcess(applyingNote.id, undefined, true); } : undefined} />
 
       <ConfirmDialog
         open={pendingDeleteId !== null}

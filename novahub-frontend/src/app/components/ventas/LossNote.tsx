@@ -86,20 +86,22 @@ export function LossNoteFields({ doc, onChange }: { doc: any; onChange: (patch: 
 }
 
 /** Elige la factura de una pérdida que quedó aprobada sin aplicar. */
-export function ApplyLossNoteDialog({ note, invoices, loading, formatAmount, onClose, onApply }: {
+export function ApplyLossNoteDialog({ note, invoices, loading, formatAmount, onClose, onApply, onKeepAsFavor }: {
   note: any | null;
   invoices: Array<{ id: string; number: string; balance: number }>;
   loading: boolean;
   formatAmount: (amount: number, currency?: string, rate?: number) => string;
   onClose: () => void;
   onApply: (invoiceId: string) => void;
+  /** Solo cupones: aplicarlo sin factura, como saldo a favor del cliente. */
+  onKeepAsFavor?: () => void;
 }) {
   const [invoiceId, setInvoiceId] = useState('');
   return <Dialog open={Boolean(note)} onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>Aplicar a factura</DialogTitle>
-        <DialogDescription>{note ? `${note.number} por ${formatAmount(Number(note.total || 0), note.currency, note.exchangeRate)}: se rebaja del saldo de la factura que elijas.` : ''}</DialogDescription>
+        <DialogDescription>{note ? `${note.number} por ${formatAmount(Number(note.total || 0), note.currency, note.exchangeRate)}: se rebaja del saldo de la factura que elijas.${onKeepAsFavor ? ' También puedes dejarlo como saldo a favor del cliente.' : ''}` : ''}</DialogDescription>
       </DialogHeader>
       <Combobox ariaLabel="Factura a la que se aplica" placeholder={loading ? 'Cargando facturas…' : 'Seleccionar factura'}
         options={invoices.map((invoice) => ({ value: invoice.id, label: `${invoice.number} — saldo ${formatAmount(invoice.balance, note?.currency, note?.exchangeRate)}` }))}
@@ -107,6 +109,7 @@ export function ApplyLossNoteDialog({ note, invoices, loading, formatAmount, onC
       {!loading && invoices.length === 0 && <p className="text-xs text-muted-foreground">El cliente no tiene facturas en esta moneda con saldo suficiente.</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
+        {onKeepAsFavor && <Button type="button" variant="outline" onClick={onKeepAsFavor}>Dejar como saldo a favor</Button>}
         <Button type="button" disabled={!invoiceId} onClick={() => onApply(invoiceId)}>Aplicar</Button>
       </DialogFooter>
     </DialogContent>
