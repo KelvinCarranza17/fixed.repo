@@ -64,7 +64,20 @@ export const purchaseReceiptsService = {
   cancel: (id: string, reason?: string) => api.post<PurchaseReceipt>(`/purchases/receipts/${id}/cancel`, { reason }),
   registerInvoice: (id: string, data: { number: string; date?: string; dueDate?: string; subtotal?: number; taxAmount?: number; withholdingTotal?: number; withholdingBase?: number; total?: number; currency?: string; exchangeRate?: number; status?: 'PENDING' | 'CREDIT'; notes?: string; attachments: Array<{ fileName: string; fileType: string; fileSize: number; fileUrl: string }> }) =>
     api.post<SupplierInvoice>(`/purchases/receipts/${id}/invoice`, data),
+  registerInvoiceGroup: (data: { receiptIds: string[]; number: string; date?: string; dueDate?: string; attachments: Array<{ fileName: string; fileType: string; fileSize: number; fileUrl: string }> }) =>
+    api.idempotentPost<{ groupId: string; number: string }>('/purchases/receipts/invoice-group', data),
+  getInvoiceGroup: (groupId: string) => api.get<SupplierInvoiceGroup>(`/purchases/invoice-groups/${groupId}`),
+  payInvoiceGroup: (groupId: string, data: { method: string; bankAccountId?: string; reference?: string; date?: string; notes?: string }) =>
+    api.idempotentPost<{ groupId: string; number: string }>(`/purchases/invoice-groups/${groupId}/pay`, data),
 };
+
+export interface SupplierInvoiceGroup {
+  groupId: string;
+  number: string;
+  currency: string;
+  supplier?: { id: string; name: string };
+  invoices: Array<{ id: string; balance: number | string; total: number | string; purchaseReceipt?: { number: string } | null; purchaseOrder?: { number: string } | null }>;
+}
 
 export interface PurchaseReceiptSummary {
   total: number;

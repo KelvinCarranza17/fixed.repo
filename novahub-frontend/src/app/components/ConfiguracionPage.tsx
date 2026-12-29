@@ -130,6 +130,7 @@ export const LEGACY_SUBMODULES_FOR_PERMS = [
   // Compras
   { id: 'PURCHASES_PROVIDERS', label: 'Proveedores', parent: 'PURCHASES' },
   { id: 'PURCHASES_REQUESTS', label: 'Solicitudes de compra', parent: 'PURCHASES' },
+  { id: 'PURCHASES_PRICE_LISTS', label: 'Listas de precios de proveedor', parent: 'PURCHASES' },
   { id: 'PURCHASES_EXPENSES', label: 'Gastos', parent: 'PURCHASES' },
   { id: 'PURCHASES_EXPENSES_REC', label: 'Gastos Recurrentes', parent: 'PURCHASES' },
   { id: 'PURCHASES_ORDERS', label: 'Órdenes de Compra', parent: 'PURCHASES' },

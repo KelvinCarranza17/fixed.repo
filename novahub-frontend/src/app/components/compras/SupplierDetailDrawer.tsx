@@ -43,6 +43,9 @@ import { suppliersService } from '../../services/compras.service';
 import { supplierLoansService } from '../../services/finanzas.service';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useQuery } from '@tanstack/react-query';
+import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
+import { supplierPriceListsService } from '../../services/supplier-price-lists.service';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { Supplier } from '../../types';
 import { cn } from '../ui/utils';
@@ -114,6 +117,26 @@ const transactionStatus = (status?: string) => {
   };
   return labels[normalized] || status || 'Registrado';
 };
+
+/** Listas de precios vinculadas al proveedor; solo con la función activa. */
+function SupplierPriceListsSummary({ supplierId }: { supplierId: string }) {
+  const { user, canPerform } = useAuth();
+  const { supplierPriceListsEnabled } = usePurchaseGeneralSettings();
+  const query = useQuery({
+    queryKey: ['purchases', 'supplier-price-lists', user?.tenantId, 'for-supplier', supplierId],
+    queryFn: () => supplierPriceListsService.forSupplier(supplierId),
+    enabled: supplierPriceListsEnabled && canPerform('PURCHASES_PRICE_LISTS', 'view'),
+  });
+  if (!supplierPriceListsEnabled || !query.data) return null;
+  return (
+    <Card className="space-y-2 rounded-2xl border-border/60 bg-card p-5 shadow-sm">
+      <h3 className="text-xs font-black uppercase tracking-widest text-muted-foreground/80">Listas de precios</h3>
+      <p className="break-words text-sm">
+        {query.data.length === 0 ? 'Sin listas vinculadas.' : query.data.map((list) => `${list.name}${list.isPrimary ? ' (principal)' : ''}`).join(' · ')}
+      </p>
+    </Card>
+  );
+}
 
 export function SupplierDetailDrawer({
   supplierId,
@@ -391,6 +414,8 @@ export function SupplierDetailDrawer({
                   <MetricCard label="Préstamos" value={String(loanCount)} icon={Banknote} accent="text-primary" loading={loadingTransactions} />
                   <MetricCard label="Estado" value={currentStatus.label} icon={CheckCircle2} accent={currentStatus.label === 'Activo' ? 'text-primary' : 'text-muted-foreground'} loading={loading} />
                 </div>
+
+                {supplierId && <SupplierPriceListsSummary supplierId={supplierId} />}
 
                 <Card className="space-y-4 rounded-2xl border-border/60 bg-card p-5 shadow-sm">
                   <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground/80"><MapPin className="size-4 text-primary" /> Contacto y ubicación</h3>

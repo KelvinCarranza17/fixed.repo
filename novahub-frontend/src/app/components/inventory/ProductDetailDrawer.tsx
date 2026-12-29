@@ -63,6 +63,7 @@ import { inventoryService } from '../../services/inventario.service';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { CurrencyValuationAmount } from '../ui/CurrencyValuation';
 import { resolveInventoryValuation } from '../../utils/inventory-valuation';
+import { ProductCostLayersCard } from './ProductCostLayersCard';
 import { ProductThumbnail } from '../ui/ProductImage';
 import { toast } from '@/app/services/toast';
 import { beginNotificationAction, completeNotificationAction, failNotificationAction } from '../../services/notification-action-coordinator';
@@ -834,6 +835,10 @@ export function ProductDetailDrawer({
                   </div>
 
                   <Separator />
+
+                  {canViewInventoryCost && product?.costLayers?.layers?.length > 0 && (
+                    <ProductCostLayersCard costLayers={product.costLayers} baseCurrency={baseCurrency} />
+                  )}
 
                   {/* Información adicional */}
                   <Card className="p-4 gap-3">

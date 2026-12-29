@@ -20,7 +20,7 @@ export function DashboardView({ products, warehouses, movements = [], transfers 
       : stock > 0 && stock <= defaultMinimum;
     return { stock, hasLowLevel, outOfStock: stock <= 0 };
   };
-  const productValue = (product: any) => stockInfo(product).stock * Number(product.costPrice ?? product.details?.costPrice ?? 0);
+  const productValue = (product: any) => product.costLayers?.value ?? stockInfo(product).stock * Number(product.costPrice ?? product.details?.costPrice ?? 0);
   const totalValue = products.reduce((acc: number, product: any) => {
     const amount = productValue(product);
     return acc + (valuationMode === 'CURRENT' ? convertCurrentAmount(amount, product.currency) : convertAmount(amount, product.currency, product.exchangeRate));

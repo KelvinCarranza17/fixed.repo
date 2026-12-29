@@ -105,6 +105,9 @@ interface EditableDataTableProps<T> {
   onRowDoubleClick?: (row: T) => void;
   highlightedRowId?: string | number | null;
   showSelection?: boolean;
+  /** Selección controlada por la vista (puede incluir filas de otras páginas o búsquedas). La vista dibuja sus propias acciones. */
+  selectedRowIds?: (string | number)[];
+  onSelectedRowIdsChange?: (ids: (string | number)[]) => void;
   bulkActions?: (selectedIds: (string | number)[]) => React.ReactNode;
   showClearSelection?: boolean;
   onAddRow?: () => void;
@@ -161,6 +164,8 @@ export function EditableDataTable<T extends { [key: string]: any }>({
   onRowDoubleClick,
   highlightedRowId,
   showSelection = true,
+  selectedRowIds,
+  onSelectedRowIdsChange,
   bulkActions,
   pagination,
   actionsWidth = 'w-32',
@@ -243,7 +248,13 @@ export function EditableDataTable<T extends { [key: string]: any }>({
     : explicitLayoutMode;
   const cardFilterColumns = useSalesCards ? displayColumns.filter((column) => column.headerExtra) : [];
   const [data, setData] = useState<T[]>(initialData);
-  const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
+  const [internalSelectedIds, setInternalSelectedIds] = useState<Set<string | number>>(new Set());
+  const isSelectionControlled = selectedRowIds !== undefined;
+  const selectedIds = isSelectionControlled ? new Set(selectedRowIds) : internalSelectedIds;
+  const setSelectedIds = (update: Set<string | number> | ((current: Set<string | number>) => Set<string | number>)) => {
+    if (!isSelectionControlled) return setInternalSelectedIds(update);
+    onSelectedRowIdsChange?.(Array.from(typeof update === 'function' ? update(new Set(selectedRowIds)) : update));
+  };
   const bulkActionLabel = getBulkActionLabel?.(Array.from(selectedIds)) ?? defaultBulkActionLabel;
   const [editingCell, setEditingCell] = useState<{ rowId: string | number; colKey: string } | null>(null);
   const [editValue, setEditValue] = useState<any>(null);
@@ -325,7 +336,7 @@ export function EditableDataTable<T extends { [key: string]: any }>({
   );
 
   useEffect(() => {
-    if (preserveSelectionAcrossPages) return;
+    if (preserveSelectionAcrossPages || isSelectionControlled) return;
     const selectableIdSet = new Set<string | number>(selectableIds as Array<string | number>);
     setSelectedIds((current) => {
       const next = new Set([...current].filter((id) => selectableIdSet.has(id)));
@@ -335,7 +346,7 @@ export function EditableDataTable<T extends { [key: string]: any }>({
   }, [data, idField, isRowSelectable, preserveSelectionAcrossPages]);
 
   useEffect(() => {
-    if (preserveSelectionAcrossPages) setSelectedIds(new Set());
+    if (preserveSelectionAcrossPages && !isSelectionControlled) setSelectedIds(new Set());
   }, [preserveSelectionAcrossPages, selectionScopeKey]);
   const markRowOpening = useCallback((row: T) => {
     const rowId = row[idField];
@@ -785,7 +796,7 @@ export function EditableDataTable<T extends { [key: string]: any }>({
       )}
       {/* Bulk Actions Toolbar */}
       <AnimatePresence>
-        {selectedIds.size > 0 && (
+        {!isSelectionControlled && selectedIds.size > 0 && (
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
