@@ -61,8 +61,8 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
   const [saving, setSaving] = useState(false);
   const [advanceSearch, setAdvanceSearch] = useState('');
   const [invoiceSearch, setInvoiceSearch] = useState('');
-  // La vista se monta de nuevo en cada apertura (ver ConciliacionView): arranca limpia y con su propia clave de idempotencia.
-  const idempotencyKey = useRef<string>(crypto.randomUUID());
+  // La clave de idempotencia va atada a lo que se envía: reintentar lo mismo no duplica y cambiar la selección usa otra.
+  const idempotency = useRef({ payload: '', key: '' });
 
   const candidates = useQuery({
     queryKey: ['sales', 'reconciliations', 'candidates', user?.tenantId, customerId, selectedBranchId || ''],
@@ -78,7 +78,7 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     retry: 2,
   });
 
-  const changeCustomer = (value: string) => { setCustomerId(value); setAdvances({}); setTypedBase({}); setUseModes({}); setOtherUse(null); setTargets({}); setAdvanceSearch(''); setInvoiceSearch(''); idempotencyKey.current = crypto.randomUUID(); };
+  const changeCustomer = (value: string) => { setCustomerId(value); setAdvances({}); setTypedBase({}); setUseModes({}); setOtherUse(null); setTargets({}); setAdvanceSearch(''); setInvoiceSearch(''); };
 
   const toBase = (amount: number, currency: string, rate: number) => round2(toBaseAmount(amount, currency as any, rate));
 
@@ -169,9 +169,11 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
         ...(targets[invoice.id].mode === 'PARTIAL' ? { amount: round2(Number(targets[invoice.id].amount)) } : {}),
       })),
     };
+    const signature = JSON.stringify(payload);
+    if (idempotency.current.payload !== signature) idempotency.current = { payload: signature, key: crypto.randomUUID() };
     setSaving(true);
     try {
-      const created = await reconciliationsService.create(payload, idempotencyKey.current);
+      const created = await reconciliationsService.create(payload, idempotency.current.key);
       toast.success(`Conciliación ${created.number} registrada.`);
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
       onCreated(created);
