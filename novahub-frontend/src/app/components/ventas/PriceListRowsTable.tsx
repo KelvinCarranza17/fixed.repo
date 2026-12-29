@@ -1,4 +1,5 @@
 import { Table } from "@/app/components/ui/table";
+import { HorizontalTableScroller } from '../ui/HorizontalTableScroller';
 import { useState } from 'react';
 import { History, Loader2, Pencil, Search, Tags } from 'lucide-react';
 import { Button } from '../ui/button';
@@ -93,17 +94,17 @@ export function PriceListRowsTable<L extends RowList>({ lists, products, items, 
       </div>
     </div>
     <p className="text-sm text-foreground">{rows.length} de {lists.length} listas.{canEdit ? ' Toque un precio para cambiarlo; se guarda con Enter o al salir de la casilla. Escape cancela.' : ''}</p>
-    <div className="max-h-[70vh] min-w-0 max-w-full overflow-auto rounded-xl border bg-card focus-visible:outline-primary" tabIndex={0} role="region" aria-label="Precios por lista y producto">
+    <HorizontalTableScroller verticalScroll label="Precios por lista y producto" className="max-w-full rounded-xl" tableClassName="!min-h-0 !max-h-[70vh]">
       <Table bare responsiveCards={false} copyableCells={false} className="w-max min-w-full border-collapse text-sm text-foreground">
         <thead className="sticky top-0 z-20 bg-muted">
           <tr>
-            <th className="sticky left-0 z-10 w-32 min-w-32 border-b border-r bg-muted px-3 py-2 text-left font-bold sm:w-[22rem] sm:min-w-[14rem]">Lista de precios</th>
+            <th className="sticky left-0 !z-30 w-32 min-w-32 border-b border-r bg-muted px-3 py-2 text-left font-bold sm:w-[22rem] sm:min-w-[14rem]">Lista de precios</th>
             {columns.map((product) => <th key={product.id} className="w-40 min-w-36 border-b border-r px-3 py-2 text-right font-bold">{product.name}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((list) => <tr key={list.id} className="border-b hover:bg-muted/40">
-            <th scope="row" className="sticky left-0 w-32 min-w-32 max-w-32 border-r bg-card px-3 py-1 text-left font-medium sm:w-[22rem] sm:min-w-[14rem] sm:max-w-[22rem]">
+            <th scope="row" className="sticky left-0 z-10 w-32 min-w-32 max-w-32 border-r bg-card px-3 py-1 text-left font-medium sm:w-[22rem] sm:min-w-[14rem] sm:max-w-[22rem]">
               <span className="flex items-center justify-between gap-2">
                 <span className="min-w-0">
                   <span className="block truncate" title={list.name}>{list.name}</span>
@@ -145,6 +146,6 @@ export function PriceListRowsTable<L extends RowList>({ lists, products, items, 
           {!rows.length && <tr><td colSpan={columns.length + 1} className="p-6 text-center">No hay listas que coincidan.</td></tr>}
         </tbody>
       </Table>
-    </div>
+    </HorizontalTableScroller>
   </div>;
 }
