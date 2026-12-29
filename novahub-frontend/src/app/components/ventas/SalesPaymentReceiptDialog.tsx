@@ -8,7 +8,7 @@ import { paymentMethodLabel } from '../../utils/paymentMethods';
 import { formatCivilDateTime } from '../../utils/dateFormat';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { printThermalPaymentTicket } from '../../utils/thermalPaymentTicket';
+import { printThermalPaymentTicket, type ThermalLine } from '../../utils/thermalPaymentTicket';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { DinicoFormButton } from './dinico/DinicoFormButton';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
@@ -23,6 +23,8 @@ interface SalesPaymentReceiptDialogProps {
   formatAmount: (amount: number, currency?: string, rate?: number) => string;
   onPrint: (copies: number) => void | Promise<void>;
   title?: string;
+  /** Diseño propio para la impresora Bluetooth; sin él sale el comprobante estándar. */
+  thermalLines?: ThermalLine[];
 }
 
 export function SalesPaymentReceiptDialog({
@@ -32,6 +34,7 @@ export function SalesPaymentReceiptDialog({
   formatAmount,
   onPrint,
   title = 'Pago registrado',
+  thermalLines,
 }: SalesPaymentReceiptDialogProps) {
   const { baseCurrency } = useCurrency();
   const autoOpenReceiptForm = useSalesGeneralSettings().data?.autoOpenReceiptForm !== false;
@@ -94,6 +97,7 @@ export function SalesPaymentReceiptDialog({
           amount: Number(row.amount || 0),
           reference: row.reference,
         })),
+        lines: thermalLines,
       }, copyCount);
       setPrintSuccess(`${copyCount} ${copyCount === 1 ? 'ticket enviado' : 'tickets enviados'} a la impresora.`);
     } catch (error) {

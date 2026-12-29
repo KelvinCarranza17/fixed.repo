@@ -5,10 +5,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useSalesIntegrationPolicy } from '../../hooks/useSalesIntegrationPolicy';
 import { paymentsService } from '../../services/ventas.service';
+import { forceSalesPortfoliosService } from '../../services/force-sales-portfolios.service';
 import { createIdempotencyKey } from '../../services/api';
 import { isBankPaymentMethod, requiresPaymentReference } from '../../utils/paymentMethods';
 import { formatCurrencyAmount, getCurrencySymbol, normalizeCurrency } from '../../utils/currency';
-import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
+import { buildPortfolioReceiptLines, printPortfolioReceipt, type PortfolioReceiptData } from '../../utils/portfolioReceipt';
 import { toast } from '@/app/services/toast';
 import { BankAccountSelect } from '../ui/BankAccountSelect';
 import { Badge } from '../ui/badge';
@@ -82,6 +83,14 @@ function CustomerGeneralBalancePaymentForm({ target, open, onOpenChange, onPaid 
     setSaving(true);
     let registeredPayment: PaymentReceived | null = null;
     try {
+      // Para el baucher el crédito es el saldo del cliente: su total es lo que debe hoy más lo que ya abonó.
+      // Si no se puede leer todo el historial, el total sale en blanco antes que incompleto.
+      const history = await forceSalesPortfoliosService.customerHistory(target.customerId, 1, 50).catch(() => null);
+      const creditTotal = history && history.pagination.totalPages <= 1
+        ? history.payments
+          .filter((row: any) => row.balanceApplicationType === 'GENERAL_BALANCE')
+          .reduce((sum: number, row: any) => sum + Number(row.baseAmount ?? row.amount ?? 0) - Number(row.cancelledAmount || 0), balanceInBaseCurrency)
+        : undefined;
       const savedPayment = await paymentsService.create((surplus > 0
         ? { ...payload, favorSurplus: [{ method, amount: surplus, currency: baseCurrency, exchangeRate: 1, bankAccountId: (payload as any).bankAccountId, reference: hasReference ? reference.trim() : undefined }] }
         : payload) as Parameters<typeof paymentsService.create>[0], createIdempotencyKey('force-sales-opening-balance-payment'));
@@ -95,7 +104,19 @@ function CustomerGeneralBalancePaymentForm({ target, open, onOpenChange, onPaid 
         total: Number(savedPayment.amount || numericAmount),
       } as PaymentReceived & { total: number };
       toast.success('Abono aplicado al saldo general.');
-      registeredPayment = receiptPayment;
+      registeredPayment = Object.assign(receiptPayment, {
+        portfolioReceipt: {
+          isCredit: false,
+          reference: savedPayment.number,
+          customerName: target.customerName,
+          paidAt: new Date().toISOString(),
+          currency: baseCurrency,
+          principal: creditTotal,
+          total: creditTotal,
+          previousBalance: balanceInBaseCurrency,
+          payment: numericAmount,
+        } satisfies PortfolioReceiptData,
+      });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || error?.message || 'No se pudo registrar el abono.');
     } finally {
@@ -161,10 +182,13 @@ export function CustomerGeneralBalancePaymentDialog({ target, open, onOpenChange
   onPaid: (payment: PaymentReceived) => void;
 }) {
   const { user } = useAuth();
-  const { baseCurrency, formatAmount } = useCurrency();
-  const [receipt, setReceipt] = useState<PaymentReceived | null>(null);
+  const { formatAmount } = useCurrency();
+  const [receipt,setReceipt] = useState<PaymentReceived | null>(null);
   const tenantName = user?.sessionBranding?.name || user?.tenantName || 'Empresa';
   const tenantLogo = user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined;
+
+  const portfolioReceipt = (receipt as (PaymentReceived & { portfolioReceipt?: PortfolioReceiptData }) | null)?.portfolioReceipt;
+  const receiptContext = { companyName: tenantName, companyLogo: tenantLogo, companyPhone: (user?.clientTenant as { phone?: string } | undefined)?.phone, collectorName: user?.name, collectorPhone: (user as { phone?: string } | null)?.phone };
 
   return <>
     <CustomerGeneralBalancePaymentForm
@@ -179,7 +203,8 @@ export function CustomerGeneralBalancePaymentDialog({ target, open, onOpenChange
       open={Boolean(receipt)}
       onOpenChange={(next) => { if (!next) setReceipt(null); }}
       formatAmount={formatAmount}
-      onPrint={(copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined}
+      onPrint={(copies) => portfolioReceipt ? printPortfolioReceipt(portfolioReceipt, receiptContext, copies) : undefined}
+      thermalLines={portfolioReceipt ? buildPortfolioReceiptLines(portfolioReceipt, receiptContext) : undefined}
       title="Abono registrado"
     />
   </>;

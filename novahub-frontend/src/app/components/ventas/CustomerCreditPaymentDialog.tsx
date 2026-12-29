@@ -16,7 +16,7 @@ import { createIdempotencyKey } from '../../services/api';
 import { isBankPaymentMethod, requiresPaymentReference } from '../../utils/paymentMethods';
 import { formatCurrencyAmount, getCurrencySymbol, normalizeCurrency } from '../../utils/currency';
 import { suggestCustomerLoanPayment } from '../../utils/customerLoanPayment';
-import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
+import { buildPortfolioReceiptLines, printPortfolioReceipt, type PortfolioReceiptData } from '../../utils/portfolioReceipt';
 import { toast } from '@/app/services/toast';
 import { SalesPaymentReceiptDialog } from './SalesPaymentReceiptDialog';
 
@@ -78,6 +78,8 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
     };
     setSaving(true);
     try {
+      // Datos del préstamo o crédito para el baucher; si la consulta falla, el abono se registra igual.
+      const contract: any = await (target.kind === 'CUSTOMER_LOAN' ? customerLoansService.getById(target.id) : creditNotesService.getById(target.id)).catch(() => null);
       let result: any;
       if (target.kind === 'CUSTOMER_LOAN') {
         result = await customerLoansService.applyPayment(target.id, { amount: numericAmount, currency, paymentMethod: method, bankAccountId: payment.bankAccountId, reference: payment.reference, payments: [payment] }, createIdempotencyKey('customer-loan-payment'));
@@ -116,6 +118,22 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
         updatedAt: paymentRecord.updatedAt || now,
         payments: [{ ...paymentRecord, ...payment, amount: numericAmount, exchangeRate: paymentExchangeRate }],
       } as PaymentReceived & { total: number };
+      Object.assign(receiptPayment, {
+        portfolioReceipt: {
+          isCredit: true,
+          reference: target.number || target.invoice?.number,
+          customerName: target.customer?.name || 'Cliente',
+          customerTaxId: contract?.customer?.taxId || contract?.customer?.ruc,
+          paidAt: now,
+          currency,
+          disbursedAt: contract?.disbursedAt || contract?.date || contract?.createdAt,
+          dueDate: contract?.dueDate || contract?.invoice?.dueDate,
+          principal: Number(contract?.principal ?? contract?.principalAmount) || Number(contract?.total || 0),
+          total: Number(contract?.total ?? target.total ?? 0),
+          previousBalance: balance,
+          payment: numericAmount,
+        } satisfies PortfolioReceiptData,
+      });
       toast.success(target.kind === 'CUSTOMER_LOAN' ? 'Abono registrado y enviado a Pagos Recibidos.' : 'Pago registrado y enviado a Pagos Recibidos.');
       onOpenChange(false);
       onPaymentRegistered(receiptPayment);
@@ -149,9 +167,12 @@ export function CustomerCreditPaymentDialog(props: {
 }) {
   const [receipt, setReceipt] = useState<PaymentReceived | null>(null);
   const { user } = useAuth();
-  const { baseCurrency, formatAmount } = useCurrency();
+  const { formatAmount } = useCurrency();
   const tenantName = user?.sessionBranding?.name || user?.tenantName || 'Empresa';
   const tenantLogo = user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined;
+
+  const portfolioReceipt = (receipt as (PaymentReceived & { portfolioReceipt?: PortfolioReceiptData }) | null)?.portfolioReceipt;
+  const receiptContext = { companyName: tenantName, companyLogo: tenantLogo, companyPhone: (user?.clientTenant as { phone?: string } | undefined)?.phone, collectorName: user?.name, collectorPhone: (user as { phone?: string } | null)?.phone };
 
   return <>
     <CustomerCreditPaymentDialogForm
@@ -166,7 +187,8 @@ export function CustomerCreditPaymentDialog(props: {
       open={Boolean(receipt)}
       onOpenChange={(open) => !open && setReceipt(null)}
       formatAmount={formatAmount}
-      onPrint={(copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined}
+      onPrint={(copies) => portfolioReceipt ? printPortfolioReceipt(portfolioReceipt, receiptContext, copies) : undefined}
+      thermalLines={portfolioReceipt ? buildPortfolioReceiptLines(portfolioReceipt, receiptContext) : undefined}
       title={receipt?.sourceType === 'CUSTOMER_LOAN' ? 'Abono del préstamo registrado' : 'Pago registrado'}
     />
   </>;
