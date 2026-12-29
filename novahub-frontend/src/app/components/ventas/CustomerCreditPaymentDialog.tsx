@@ -16,9 +16,10 @@ import { createIdempotencyKey } from '../../services/api';
 import { isBankPaymentMethod, requiresPaymentReference } from '../../utils/paymentMethods';
 import { formatCurrencyAmount, getCurrencySymbol, normalizeCurrency } from '../../utils/currency';
 import { suggestCustomerLoanPayment } from '../../utils/customerLoanPayment';
-import { buildPortfolioReceiptLines, printPortfolioReceipt, type PortfolioReceiptData } from '../../utils/portfolioReceipt';
+import { printSalesPaymentTicket } from '../../utils/pdfGenerator';
 import { toast } from '@/app/services/toast';
 import { SalesPaymentReceiptDialog } from './SalesPaymentReceiptDialog';
+import { useCollectionVoucher } from './useCollectionVoucher';
 
 export type CustomerPaymentTarget = {
   id: string;
@@ -78,8 +79,6 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
     };
     setSaving(true);
     try {
-      // Datos del préstamo o crédito para el baucher; si la consulta falla, el abono se registra igual.
-      const contract: any = target.kind === 'INVOICE' ? null : await (target.kind === 'CUSTOMER_LOAN' ? customerLoansService.getById(target.id) : creditNotesService.getById(target.id)).catch(() => null);
       let result: any;
       if (target.kind === 'INVOICE') {
         result = await paymentsService.create({ ...payment, customerId: target.customerId || undefined, invoiceId: target.id, date: new Date().toISOString() } as Parameters<typeof paymentsService.create>[0], createIdempotencyKey('invoice-payment'));
@@ -120,22 +119,6 @@ function CustomerCreditPaymentDialogForm({ target, open, onOpenChange, onPayment
         updatedAt: paymentRecord.updatedAt || now,
         payments: [{ ...paymentRecord, ...payment, amount: numericAmount, exchangeRate: paymentExchangeRate }],
       } as PaymentReceived & { total: number };
-      Object.assign(receiptPayment, {
-        portfolioReceipt: {
-          isCredit: true,
-          reference: target.number || target.invoice?.number,
-          customerName: target.customer?.name || 'Cliente',
-          customerTaxId: contract?.customer?.taxId || contract?.customer?.ruc,
-          paidAt: now,
-          currency,
-          disbursedAt: contract?.disbursedAt || contract?.date || contract?.createdAt,
-          dueDate: contract?.dueDate || contract?.invoice?.dueDate,
-          principal: Number(contract?.principal ?? contract?.principalAmount) || Number(contract?.total ?? target.total ?? 0),
-          total: Number(contract?.total ?? target.total ?? 0),
-          previousBalance: balance,
-          payment: numericAmount,
-        } satisfies PortfolioReceiptData,
-      });
       toast.success(target.kind === 'CUSTOMER_LOAN' ? 'Abono registrado y enviado a Pagos Recibidos.' : 'Pago registrado y enviado a Pagos Recibidos.');
       onOpenChange(false);
       onPaymentRegistered(receiptPayment);
@@ -166,15 +149,15 @@ export function CustomerCreditPaymentDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPaid?: (payment: PaymentReceived) => void;
+  /** Cartera y visita de ruta: imprime el voucher de cobro de las empresas que lo usan. */
+  collectionVoucher?: boolean;
 }) {
+  const voucher = useCollectionVoucher(Boolean(props.collectionVoucher));
   const [receipt, setReceipt] = useState<PaymentReceived | null>(null);
   const { user } = useAuth();
-  const { formatAmount } = useCurrency();
+  const { baseCurrency, formatAmount } = useCurrency();
   const tenantName = user?.sessionBranding?.name || user?.tenantName || 'Empresa';
   const tenantLogo = user?.sessionBranding?.logo || user?.clientTenant?.logo || undefined;
-
-  const portfolioReceipt = (receipt as (PaymentReceived & { portfolioReceipt?: PortfolioReceiptData }) | null)?.portfolioReceipt;
-  const receiptContext = { companyName: tenantName, companyLogo: tenantLogo, companyPhone: (user?.clientTenant as { phone?: string } | undefined)?.phone, collectorName: user?.name, collectorPhone: (user as { phone?: string } | null)?.phone };
 
   return <>
     <CustomerCreditPaymentDialogForm
@@ -182,15 +165,28 @@ export function CustomerCreditPaymentDialog(props: {
       target={props.target}
       open={props.open}
       onOpenChange={props.onOpenChange}
-      onPaymentRegistered={(payment) => { setReceipt(payment); props.onPaid?.(payment); }}
+      onPaymentRegistered={(payment) => {
+        const target = props.target;
+        if (target?.customerId) voucher.capture({
+          payment,
+          customerId: target.customerId,
+          customerName: target.customer?.name || payment.customer?.name || 'Cliente',
+          loanId: target.kind === 'CUSTOMER_LOAN' ? target.id : undefined,
+          currency: normalizeCurrency(target.currency, baseCurrency),
+          previousBalance: Math.max(0, Number(target.balance ?? target.invoice?.balance ?? Number(target.total || 0) - Number(target.amountPaid || 0))),
+          totalDue: target.total === undefined ? undefined : Number(target.total),
+        });
+        setReceipt(payment);
+        props.onPaid?.(payment);
+      }}
     />
     <SalesPaymentReceiptDialog
       payment={receipt}
       open={Boolean(receipt)}
       onOpenChange={(open) => !open && setReceipt(null)}
       formatAmount={formatAmount}
-      onPrint={(copies) => portfolioReceipt ? printPortfolioReceipt(portfolioReceipt, receiptContext, copies) : undefined}
-      thermalLines={portfolioReceipt ? buildPortfolioReceiptLines(portfolioReceipt, receiptContext) : undefined}
+      onPrint={voucher.print?.onPrint ?? ((copies) => receipt ? printSalesPaymentTicket({ payment: receipt, tenantName, formatAmount, tenantLogo, baseCurrency, copies }) : undefined)}
+      onPrintThermal={voucher.print?.onPrintThermal}
       title={receipt?.sourceType === 'CUSTOMER_LOAN' ? 'Abono del préstamo registrado' : 'Pago registrado'}
     />
   </>;

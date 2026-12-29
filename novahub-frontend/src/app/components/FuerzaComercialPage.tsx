@@ -675,6 +675,7 @@ export function FuerzaComercialPage({ activeSubModule, onSubModuleChange, isSide
         onSelect={selectCustomer}
       />
       <CustomerCreditPaymentDialog
+        collectionVoucher
         target={customerPaymentTarget}
         open={Boolean(customerPaymentTarget)}
         onOpenChange={(open) => { if (!open) { setCustomerPaymentTarget(null); setPaymentProspectId(null); } }}
@@ -686,6 +687,7 @@ export function FuerzaComercialPage({ activeSubModule, onSubModuleChange, isSide
         }}
       />
       <CustomerGeneralBalancePaymentDialog
+        collectionVoucher
         target={generalBalancePaymentTarget}
         open={Boolean(generalBalancePaymentTarget)}
         onOpenChange={(open) => { if (!open) setGeneralBalancePaymentTarget(null); }}

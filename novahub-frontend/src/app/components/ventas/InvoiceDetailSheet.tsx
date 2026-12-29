@@ -19,6 +19,7 @@ import { LinkedReconciliations } from './LinkedReconciliations';
 import { LinkedCreditNotes } from './LinkedCreditNotes';
 import { InvoiceDebitNotes } from './InvoiceDebitNotes';
 import { useInvoiceDebitNotes } from './useInvoiceDebitNotes';
+import { isPartiallyPaidInvoice } from '../../utils/invoicePartialStatus';
 
 type InvoiceSourceBadge = {
   label: string;
@@ -132,7 +133,7 @@ export function InvoiceDetailSheet({
     ? 'CASH_QUEUE'
     : rawStatus === 'PAID' && invoice.wasFinanced
       ? 'PAID_CREDIT'
-      : ['PARTIAL', 'OVERDUE'].includes(rawStatus) ? 'CREDIT' : rawStatus;
+      : isPartiallyPaidInvoice(invoice) ? 'PARTIAL' : rawStatus === 'OVERDUE' ? 'CREDIT' : rawStatus;
   const statusColor = status === 'CASH_QUEUE' ? 'PENDING' : status === 'PAID_CREDIT' ? 'PAID' : status;
   const isDraftInvoice = rawStatus === 'DRAFT';
   const dueDate = invoice.dueDate ? new Date(invoice.dueDate) : null;
@@ -166,7 +167,7 @@ export function InvoiceDetailSheet({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge className={`border-none px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${getSalesInvoiceStatusColor(statusColor)}`}>
-              {isLateCredit ? 'A crédito · Atrasada' : statusLabels[status] || 'Sin estado'}
+              {isLateCredit ? 'A crédito · Atrasada' : status === 'PARTIAL' ? 'Pago parcial' : statusLabels[status] || 'Sin estado'}
             </Badge>
             {sourceBadge && <Badge className={`border-none px-2 py-0.5 text-[10px] font-black ${sourceBadge.className}`}>{sourceBadge.label}</Badge>}
           </div>

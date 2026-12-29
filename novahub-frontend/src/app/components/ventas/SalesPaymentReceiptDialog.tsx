@@ -8,7 +8,7 @@ import { paymentMethodLabel } from '../../utils/paymentMethods';
 import { formatCivilDateTime } from '../../utils/dateFormat';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { printThermalPaymentTicket, type ThermalLine } from '../../utils/thermalPaymentTicket';
+import { printThermalPaymentTicket } from '../../utils/thermalPaymentTicket';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { DinicoFormButton } from './dinico/DinicoFormButton';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
@@ -21,10 +21,10 @@ interface SalesPaymentReceiptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   formatAmount: (amount: number, currency?: string, rate?: number) => string;
-  onPrint: (copies: number) => void | Promise<void>;
+  onPrint: (copies: number) => unknown;
+  /** Reemplaza el ticket térmico genérico cuando la empresa usa un voucher propio. */
+  onPrintThermal?: (copies: number) => Promise<void>;
   title?: string;
-  /** Diseño propio para la impresora Bluetooth; sin él sale el comprobante estándar. */
-  thermalLines?: ThermalLine[];
 }
 
 export function SalesPaymentReceiptDialog({
@@ -33,8 +33,8 @@ export function SalesPaymentReceiptDialog({
   onOpenChange,
   formatAmount,
   onPrint,
+  onPrintThermal,
   title = 'Pago registrado',
-  thermalLines,
 }: SalesPaymentReceiptDialogProps) {
   const { baseCurrency } = useCurrency();
   const autoOpenReceiptForm = useSalesGeneralSettings().data?.autoOpenReceiptForm !== false;
@@ -82,7 +82,8 @@ export function SalesPaymentReceiptDialog({
     setPrintError('');
     setPrintSuccess('');
     try {
-      await printThermalPaymentTicket({
+      if (onPrintThermal) await onPrintThermal(copyCount);
+      else await printThermalPaymentTicket({
         number: payment.number,
         date: formatCivilDateTime(payment.date, payment.createdAt) || payment.date,
         customerName: payment.customer?.name || 'Cliente',
@@ -97,7 +98,6 @@ export function SalesPaymentReceiptDialog({
           amount: Number(row.amount || 0),
           reference: row.reference,
         })),
-        lines: thermalLines,
       }, copyCount);
       setPrintSuccess(`${copyCount} ${copyCount === 1 ? 'ticket enviado' : 'tickets enviados'} a la impresora.`);
     } catch (error) {

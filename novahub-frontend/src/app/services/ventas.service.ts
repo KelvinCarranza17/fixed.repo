@@ -385,6 +385,8 @@ export interface SalesGeneralSettings {
   creditNoteDetailEnabled?: boolean;
   /** Filtro de origen y destino en el estado de cuenta del cliente. Apagado por defecto. */
   statementRouteFilterEnabled?: boolean;
+  /** Un abono parcial deja el saldo en la factura, sin generar un crédito. Apagado por defecto. */
+  partialPaymentKeepsInvoiceBalance?: boolean;
   allowCreditWithoutCustomerLimit: boolean;
   /** Habilita las retenciones del cliente (DGI / IMI) en los formularios de cobro. Apagado por defecto. */
   paymentWithholdingsEnabled: boolean;
