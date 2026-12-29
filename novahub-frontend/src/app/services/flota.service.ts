@@ -164,6 +164,7 @@ export const flotaService = {
   linkedSales: (purchaseOrderId: string, signal?: AbortSignal) => api.get<{ code: string | null; sales: LinkedSale[] }>(`/fleet/supplier-orders/${purchaseOrderId}/linked-sales`, { signal }),
   fuelTrace: (params: { dateFrom?: string; dateTo?: string; search?: string }, signal?: AbortSignal) => api.get<FuelTraceReportData>('/fleet/reports/fuel-trace', { params, signal }),
   /** Camiones y rutas sin costos ni tarifas: para capturar la remisión de una orden de venta. */
+  checkRemission: (numbers: string) => api.get<{ free: boolean }>('/fleet/remission/check', { params: { numbers } }),
   remissionOptions: (signal?: AbortSignal) => api.get<RemissionOptions>('/fleet/remission/options', { signal }),
   inheritedTrip: (invoiceId: string, signal?: AbortSignal) => api.get<InheritedTrip>(`/fleet/trips/inherited/${invoiceId}`, { signal }),
   lastTripOfVehicle: (vehicleId: string, signal?: AbortSignal) => api.get<LastVehicleTrip>(`/fleet/vehicles/${vehicleId}/last-trip`, { signal }),
