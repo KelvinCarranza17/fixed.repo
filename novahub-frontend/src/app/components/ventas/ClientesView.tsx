@@ -59,6 +59,7 @@ import { buildDatedDownloadFileName } from '../../utils/exportFileNames';
 import { createReportWorkbook } from '../../utils/reportWorkbook';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { favorTerms } from '../../utils/favorTerminology';
+import { useTheme } from '../../contexts/ThemeContext';
 import { consumeStaleModuleReload, recoverFromStaleModule } from '../../utils/chunk-recovery';
 import { reportChunkLoadIncident } from '../../utils/chunk-telemetry';
 
@@ -334,6 +335,7 @@ const CUSTOMERS_TOUR_STEPS: GuidedTourStep[] = [
 export function ClientesView({ data, loading, error, onRefresh, pagination, onSearchChange, dateFrom, dateTo, onDateRangeChange, summaryData, summaryLoading, summaryError, isSidebarCollapsed = true }: ClientesViewProps) {
   const { baseCurrency, displayCurrency, displayMode, formatConvertedAmount, formatCurrentAmount, formatExplicitAmount } = useCurrency();
   const { canPerform, user, selectedBranchId } = useAuth();
+  const { themeConfig } = useTheme();
   const freightEnabled = useSalesGeneralSettings().data?.customerFreightEnabled === true;
   const canViewCustomerCreditReminders = canPerform('SALES_CREDIT_NOTES', 'view');
   const canViewCustomerLoans = canPerform('SALES_CUSTOMER_LOANS', 'view');
@@ -1182,7 +1184,8 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
     }
   };
   const [allStatementsBusy, setAllStatementsBusy] = useState(false);
-  const [statementsFormatOpen, setStatementsFormatOpen] = useState(false);
+  // Reporte para el que se está eligiendo formato (PDF o Excel).
+  const [formatReport, setFormatReport] = useState<'statements' | 'overdue' | null>(null);
   // La casilla queda guardada en la cuenta del usuario (por empresa), también en otro equipo.
   // `visibleKpiKeys` es la lista de opciones activas que el servidor ya sabe guardar.
   const statementPreferences = useUserViewPreferences('sales.customers.statements');
@@ -1194,21 +1197,22 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
       .then((saved) => { if (!saved) toast.error('No se pudo guardar la casilla; vale solo por ahora.'); });
   };
   /** Estados de cuenta de todos los clientes en un solo archivo. */
-  const downloadAllStatements = async (format: 'pdf' | 'xlsx') => {
+  const downloadAllStatements = async (format: 'pdf' | 'xlsx', overdueOnly = false) => {
     if (allStatementsBusy) return;
     setAllStatementsBusy(true);
-    const toastId = toast.loading('Preparando los estados de cuenta de todos los clientes…');
+    const toastId = toast.loading(overdueOnly ? 'Preparando la cartera vencida…' : 'Preparando los estados de cuenta de todos los clientes…');
     try {
-      const tools = await import('../../utils/allStatementsReport');
-      const run = format === 'pdf' ? tools.downloadAllStatementsPdf : tools.downloadAllStatementsExcel;
+      const run = overdueOnly
+        ? await import('../../utils/overduePortfolioExport').then((tools) => (format === 'pdf' ? tools.downloadOverduePdf : tools.downloadOverdueExcel))
+        : await import('../../utils/allStatementsReport').then((tools) => (format === 'pdf' ? tools.downloadAllStatementsPdf : tools.downloadAllStatementsExcel));
       const customers = await loadFilteredCustomersForExport();
       const customerFilter = await buildCustomerReportFilter(customers);
-      const done = await run({ customerFilter, favorCustomers: statementsWithFavor ? customers : undefined, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
-      if (!done) toast.info('No hay facturas con saldo pendiente ni ' + favorTerms().term + '.');
+      const done = await run({ customerFilter, overdueOnly, favorCustomers: !overdueOnly && statementsWithFavor ? customers : undefined, tenantName: user?.sessionBranding?.name || user?.tenantName || 'Mi Empresa', tenantLogo: user?.sessionBranding?.logo || themeConfig?.logo || '', userName: user?.name, onProgress: (message) => toast.loading(message, { id: toastId }) });
+      if (!done) toast.info(overdueOnly ? 'No hay facturas vencidas ni que venzan hoy.' : 'No hay facturas con saldo pendiente ni ' + favorTerms().term + '.');
     } catch (error: any) {
       console.error('Estados de cuenta de todos', error);
       if (recoverIfOutdated('clientes-estados-de-cuenta', error)) return;
-      toast.error(`No se pudieron generar los estados de cuenta. ${error?.response?.data?.message || error?.message || ''}`.trim());
+      toast.error(`No se pudo generar ${overdueOnly ? 'la cartera vencida' : 'los estados de cuenta'}. ${error?.response?.data?.message || error?.message || ''}`.trim());
     } finally {
       toast.dismiss(toastId);
       setAllStatementsBusy(false);
@@ -1954,8 +1958,11 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60 max-w-[calc(100vw-1rem)]">
                 <DropdownMenuLabel className="px-3 text-[10px] uppercase tracking-widest text-muted-foreground">Opciones de clientes</DropdownMenuLabel>
-                <DropdownMenuItem disabled={allStatementsBusy} onSelect={() => setStatementsFormatOpen(true)}>
+                <DropdownMenuItem disabled={allStatementsBusy} onSelect={() => setFormatReport('statements')}>
                   <Download className="size-4" /> Estados de cuenta de todos
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={allStatementsBusy} onSelect={() => setFormatReport('overdue')}>
+                  <Download className="size-4" /> Cartera vencida
                 </DropdownMenuItem>
                 <DropdownMenuItem disabled={allReceivablesBusy} onSelect={() => void downloadAllReceivables()}>
                   <Download className="size-4" /> Cuentas por cobrar de todos (PDF 16:9)
@@ -2270,26 +2277,26 @@ export function ClientesView({ data, loading, error, onRefresh, pagination, onSe
         </DialogContent>
       </Dialog>
 
-      <Dialog open={statementsFormatOpen} onOpenChange={setStatementsFormatOpen}>
+      <Dialog open={formatReport !== null} onOpenChange={(open) => { if (!open) setFormatReport(null); }}>
         <DialogContent className="w-[calc(100%-2rem)] !max-w-md rounded-3xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Download className="size-5 text-primary" /> Estados de cuenta de todos</DialogTitle>
-            <DialogDescription>Elige el formato del archivo con los estados de cuenta de todos los clientes.</DialogDescription>
+            <DialogTitle className="flex items-center gap-2"><Download className="size-5 text-primary" /> {formatReport === 'overdue' ? 'Cartera vencida' : 'Estados de cuenta de todos'}</DialogTitle>
+            <DialogDescription>{formatReport === 'overdue' ? 'Elige el formato. Incluye lo vencido y lo que vence hoy; lo de hoy no suma en los totales.' : 'Elige el formato del archivo con los estados de cuenta de todos los clientes.'}</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('pdf'); }}>
+            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setFormatReport(null); void downloadAllStatements('pdf', formatReport === 'overdue'); }}>
               <FileText className="size-6 text-primary" /> <span className="text-sm font-bold">PDF</span>
             </Button>
-            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setStatementsFormatOpen(false); void downloadAllStatements('xlsx'); }}>
+            <Button type="button" variant="outline" disabled={allStatementsBusy || statementPreferences.isLoading} className="h-auto min-h-20 flex-col gap-2 rounded-2xl py-4" onClick={() => { setFormatReport(null); void downloadAllStatements('xlsx', formatReport === 'overdue'); }}>
               <FileSpreadsheet className="size-6 text-primary" /> <span className="text-sm font-bold">Excel (.xlsx)</span>
             </Button>
           </div>
-          <label className="flex cursor-pointer items-start gap-2 text-sm">
+          {formatReport === 'statements' && <label className="flex cursor-pointer items-start gap-2 text-sm">
             <Checkbox checked={statementsWithFavor} disabled={statementPreferences.isLoading} onCheckedChange={(value) => setStatementsWithFavor(value === true)} className="mt-0.5 shrink-0" />
             <span className="min-w-0">Incluir saldos a favor de los clientes en el reporte</span>
-          </label>
+          </label>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setStatementsFormatOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => setFormatReport(null)}>Cancelar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

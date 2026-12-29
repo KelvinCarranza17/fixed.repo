@@ -5,15 +5,19 @@ import { invoicesService, paymentsService } from '../services/ventas.service';
 import { buildPendingRows, currencyName, groupStatementByCurrency, shortDate, statementMoney, type StatementRow } from './customerStatementReport';
 import { resolvePdfLogo } from './export-utils';
 import { favorTerms } from './favorTerminology';
+import { overdueRows } from './overdueReport';
 import { favorByName, missingFavor, type FavorCustomer } from './statementFavor';
 
 export type AllStatementsInput = { tenantName: string; tenantLogo?: string | null; userName?: string; onProgress?: (message: string) => void; customerFilter?: (row: any) => boolean;
   /** Clientes del reporte con su saldo a favor; solo se envían si se marcó incluirlos. */
-  favorCustomers?: FavorCustomer[] };
-type Customer = { name: string; rows: StatementRow[] };
+  favorCustomers?: FavorCustomer[];
+  /** Para «Cartera vencida»: solo lo vencido o que vence hoy. */
+  overdueOnly?: boolean };
+export type Customer = { name: string; rows: StatementRow[] };
 
 const normalizeName = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const today = () => new Date().toISOString().slice(0, 10);
+// Día local: con la hora UTC, por la noche ya salía la fecha de mañana.
+const today = () => new Date().toLocaleDateString('en-CA');
 const stamp = (userName?: string) => `${userName ? `${userName} · ` : ''}${new Date().toLocaleString('es-NI')}`;
 const sum = (list: StatementRow[], key: 'total' | 'paid' | 'balance') => Math.round(list.reduce((acc, row) => acc + row[key], 0) * 100) / 100;
 
@@ -30,12 +34,13 @@ async function fetchAll(loader: (page: number) => Promise<any>) {
 }
 
 /** Cliente por cliente, solo lo pendiente: facturas con saldo y saldo a favor (sin historial). */
-async function loadCustomers(input: AllStatementsInput): Promise<Customer[]> {
+export async function loadCustomers(input: AllStatementsInput): Promise<Customer[]> {
   input.onProgress?.('Leyendo facturas…');
   const invoices = await fetchAll((page) => invoicesService.getAll({ page, pageSize: 200 } as any));
   invoices.push(...await loadDebitNoteDocuments());
-  input.onProgress?.('Leyendo recibos de caja…');
-  const payments = await fetchAll((page) => paymentsService.getAll({ page, pageSize: 200, light: true } as any));
+  // La cartera vencida no usa los recibos: lo pagado ya está en el saldo de cada factura.
+  if (!input.overdueOnly) input.onProgress?.('Leyendo recibos de caja…');
+  const payments = input.overdueOnly ? [] : await fetchAll((page) => paymentsService.getAll({ page, pageSize: 200, light: true } as any));
   const byName = new Map<string, { name: string; invoices: any[]; payments: any[] }>();
   // Un mismo cliente puede tener varias fichas con el mismo nombre: su estado de cuenta es uno solo.
   const bucket = (row: any) => {
@@ -57,7 +62,7 @@ async function loadCustomers(input: AllStatementsInput): Promise<Customer[]> {
       for (const { currency, amount } of missingFavor(rows, favor.get(key)?.amounts)) {
         rows.push({ id: `favor-${key}-${currency}`, kind: 'favor', date: '', number: favorTerms().Term, order: '', terms: 0, due: '', total: -amount, paid: 0, balance: -amount, late: 0, currency });
       }
-      return { name: item.name, rows };
+      return { name: item.name, rows: input.overdueOnly ? overdueRows(rows, today()) : rows };
     })
     .filter((item) => item.rows.length)
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
