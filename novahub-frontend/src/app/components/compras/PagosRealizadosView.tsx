@@ -9,7 +9,7 @@ import { Badge } from '../ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
 import { Combobox } from '../ui/Combobox';
-import { paymentsService, supplierInvoicesService } from '../../services/compras.service';
+import { paymentsService, purchaseReceiptsService, supplierInvoicesService } from '../../services/compras.service';
 import type { PaymentMadeSummary, SupplierInvoicePaymentLookup } from '../../services/compras.service';
 import { fetchAllReportPages } from '../../utils/reportPagination';
 import { storageService } from '../../services/storage.service';
@@ -48,7 +48,7 @@ import { createReportWorkbook } from '../../utils/reportWorkbook';
 import { getCurrencyDecimalPlaces } from '../../utils/currency';
 import { SupplierLoanPayablesPanel } from '../finanzas/SupplierLoansView';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
-import { PayInvoiceGroupDialog } from './ReceiptInvoiceGroup';
+import { uploadEvidence } from './ReceiptInvoiceGroup';
 import { PaymentAccountingDialog } from './PaymentAccountingDialog';
 import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 
@@ -181,7 +181,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   const [bills, setBills] = useState<SupplierInvoice[]>([]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [payGroupId, setPayGroupId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [localDoc, setLocalDoc] = useState<Partial<PaymentMade> | null>(null);
   const [paymentApplicationTarget, setPaymentApplicationTarget] = useState<'ADVANCE' | 'INVOICE' | 'GENERAL_BALANCE'>('ADVANCE');
@@ -409,9 +408,29 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
 
   const linkedInvoiceForPayment = (payment: PaymentMade) =>
     payment.supplierInvoice || (payment.supplierInvoiceId ? availableInvoices.get(payment.supplierInvoiceId) : null) || null;
-  const selectedInvoice = localDoc?.supplierInvoiceId
+  const pickedInvoice: any = localDoc?.supplierInvoiceId
     ? availableInvoices.get(localDoc.supplierInvoiceId) || (localDoc as any).supplierInvoice || null
     : null;
+  // Factura compartida entre recepciones: un solo pago liquida el saldo de todas, desde este mismo formulario.
+  const groupId: string | undefined = editingId === 'NEW' ? pickedInvoice?.groupId || undefined : undefined;
+  const groupQuery = useQuery({
+    queryKey: ['purchases', 'invoice-group', user?.tenantId, groupId],
+    queryFn: () => purchaseReceiptsService.getInvoiceGroup(groupId!),
+    enabled: Boolean(groupId),
+    staleTime: 0,
+  });
+  const group = groupId ? groupQuery.data : undefined;
+  const groupBalance = Number((group?.invoices || []).reduce((sum, invoice) => sum + Number(invoice.balance || 0), 0).toFixed(getCurrencyDecimalPlaces()));
+  const selectedInvoice = pickedInvoice && group
+    ? { ...pickedInvoice, currency: group.currency, total: groupBalance, balance: groupBalance }
+    : pickedInvoice;
+  useEffect(() => {
+    if (!group) return;
+    const currency = String(group.currency || baseCurrency).toUpperCase() === 'USD' ? 'USD' : 'NIO';
+    const exchangeRate = currency === baseCurrency ? 1 : Number(pickedInvoice?.exchangeRate || globalRate);
+    setPartialPaymentEnabled(false);
+    setPaymentLines((current) => [{ ...current[0], method: current[0]?.method || 'CASH', amount: groupBalance, currency, exchangeRate }]);
+  }, [group, groupBalance, baseCurrency]);
   const selectedInvoiceReceiptNumber = selectedInvoice
     ? ('receiptNumber' in selectedInvoice ? selectedInvoice.receiptNumber : (selectedInvoice as any).purchaseReceipt?.number)
     : null;
@@ -454,13 +473,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     ? convertBetweenCurrencies(paymentRemainingBase, baseCurrency, selectedInvoiceCurrency, 1, selectedInvoiceRate)
     : 0;
   const paymentOverInvoiceBalance = Boolean(selectedInvoice && paymentTotalBase > selectedInvoiceBalanceBase + 0.01);
-  // Si se llega con una factura compartida ya elegida, se paga con el mismo diálogo de Recepciones.
-  const selectedGroupId: string | undefined = editingId === 'NEW' ? (selectedInvoice as any)?.groupId || undefined : undefined;
-  const activeGroupId = payGroupId || selectedGroupId;
-  const closeGroupPayment = () => {
-    setPayGroupId(null);
-    if (selectedGroupId) setLocalDoc((current) => (current ? { ...current, supplierInvoiceId: '', amount: 0 } : current));
-  };
   const paymentOverGeneralBalance = paymentApplicationTarget === 'GENERAL_BALANCE' && paymentTotalBase > selectedGeneralBalanceAvailableBase + 0.01;
   const expectedPaymentAmount = (payment: PaymentMade) => {
     const invoice = linkedInvoiceForPayment(payment) as any;
@@ -679,7 +691,10 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         Number((selectedInvoice as any).exchangeRate || globalRate),
       ) + originalEditingPaymentBase)
       : 0;
-    if (selectedInvoice && effectivePaymentBase > invoiceBalanceBase + 0.01) {
+    if (groupId) {
+      if (!group) return toast.error('Espere a que cargue la factura compartida.');
+      if (canManagePaymentEvidence && paymentEvidenceFiles.length === 0) return toast.error('Adjunte al menos una evidencia del pago.');
+    } else if (selectedInvoice && effectivePaymentBase > invoiceBalanceBase + 0.01) {
       return toast.error('El pago no puede superar el saldo pendiente de la factura del proveedor');
     }
     if (paymentApplicationTarget === 'GENERAL_BALANCE' && effectivePaymentBase > selectedGeneralBalanceAvailableBase + 0.01) {
@@ -688,7 +703,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     if (paymentApplicationTarget === 'GENERAL_BALANCE' && selectedGeneralBalanceAvailableBase <= 0.01) {
       return toast.error('El proveedor no tiene saldo inicial pendiente para abonar');
     }
-    if (selectedInvoice && effectivePaymentBase < invoiceBalanceBase - 0.01 && !partialPaymentEnabled) {
+    if (!groupId && selectedInvoice && effectivePaymentBase < invoiceBalanceBase - 0.01 && !partialPaymentEnabled) {
       return toast.error('Active "Pago parcial" para registrar solo una parte de la factura');
     }
     if (!isSupplierActive(localDoc.supplierId)) return toast.error('No se pueden registrar pagos a proveedores inactivos');
@@ -731,6 +746,34 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         bankAccountId: !isMixedPayment && isBankPaymentMethod(firstLine.method, true) ? firstLine.bankAccountId : undefined,
         reference: !isMixedPayment && requiresPaymentReference(firstLine.method) ? firstLine.reference : undefined,
       } as any;
+      if (groupId && group) {
+        const reference = hasPaymentReferenceField(firstLine.method) ? firstLine.reference : undefined;
+        await purchaseReceiptsService.payInvoiceGroup(groupId, {
+          method: firstLine.method,
+          bankAccountId: isBankPaymentMethod(firstLine.method, true) ? firstLine.bankAccountId : undefined,
+          reference,
+          date: localDoc.date,
+          notes: String(localDoc.notes || '').trim() || undefined,
+        });
+        let groupEvidenceError = '';
+        if (paymentEvidenceFiles.length > 0) {
+          try {
+            const evidence = await uploadEvidence(paymentEvidenceFiles, `pagos/${groupId}`, true);
+            for (const invoice of group.invoices) {
+              for (const file of evidence) await supplierInvoicesService.addAttachment(invoice.id, { ...file, fileName: `Pago-${reference || 'EFECTIVO'}-${file.fileName}` });
+            }
+          } catch (e: any) {
+            groupEvidenceError = e?.response?.data?.message || e?.message || 'No se pudieron adjuntar las evidencias.';
+          }
+        }
+        toast.success(`Factura ${group.number} pagada.`, { id: saveToastId });
+        if (groupEvidenceError) toast.error(`El pago quedó registrado, pero ${groupEvidenceError.toLowerCase()}`);
+        setPaymentEvidenceFiles([]);
+        setEditingId(null);
+        onRefresh();
+        void queryClient.invalidateQueries({ queryKey: ['purchases'] });
+        return;
+      }
       let savedPayment: PaymentMade;
       if (editingId === 'NEW') {
         savedPayment = isMixedPayment
@@ -929,10 +972,9 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                           value: s.id,
                         };
                       })}
-                      value={localDoc.supplierInvoiceId || ''}
+                      value={(groupId && currentBills.find((bill) => bill.groupId === groupId)?.id) || localDoc.supplierInvoiceId || ''}
                       onChange={(val) => {
                           const b = currentBills.find(x => x.id === val);
-                          if (b?.groupId) { setPayGroupId(b.groupId); return; }
                           const nextCurrency = displayCurrency;
                           const nextAmount = Number(b ? (b.balance ?? b.total) : (localDoc.amount || 0));
                           const nextAmountInPaymentCurrency = b
@@ -980,17 +1022,17 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                         <p className="mt-1 text-[10px] text-muted-foreground">Un pago mixto se registra como un solo paquete con su desglose interno.</p>
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                        {selectedInvoice && <label
+                        {selectedInvoice && !groupId && <label
                           className={cn(
                             'flex items-center gap-2 text-[10px] font-black uppercase tracking-widest',
                             paymentOverInvoiceBalance ? 'cursor-not-allowed text-muted-foreground/50' : 'cursor-pointer text-muted-foreground',
                           )}
                           title={paymentOverInvoiceBalance ? 'El monto no puede superar el saldo de la factura' : undefined}
                         >
-                          <Switch checked={partialPaymentEnabled} onCheckedChange={setPartialPaymentEnabled} disabled={paymentOverInvoiceBalance} aria-label="Activar pago parcial" />
+                          <Switch checked={partialPaymentEnabled} onCheckedChange={setPartialPaymentEnabled} disabled={paymentOverInvoiceBalance || Boolean(groupId)} aria-label="Activar pago parcial" />
                           Pago parcial
                         </label>}
-                        <Badge variant="outline" className="shrink-0 border-primary/20 bg-primary/5 text-primary">Mixto permitido</Badge>
+                        {!groupId && <Badge variant="outline" className="shrink-0 border-primary/20 bg-primary/5 text-primary">Mixto permitido</Badge>}
                       </div>
                     </div>
                     <div className="mt-3 space-y-3">
@@ -1013,7 +1055,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                               baseCurrency={baseCurrency}
                               exchangeRate={globalRate}
                               label="Moneda"
-                              disabled={isNew ? !canCreatePayment : !canEditPayment}
+                              disabled={(isNew ? !canCreatePayment : !canEditPayment) || Boolean(groupId)}
                               onChange={(newCurrency) => setPaymentLines((current) => current.map((item, itemIndex) => {
                                 if (itemIndex !== index) return item;
                                 const previousRate = item.currency === baseCurrency ? 1 : Number(item.exchangeRate || globalRate);
@@ -1033,7 +1075,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                             <div>
                               <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Monto ({getCurrencySymbol(line.currency)})</p>
                               <Input
-                                disabled={isNew ? !canCreatePayment : !canEditPayment}
+                                disabled={(isNew ? !canCreatePayment : !canEditPayment) || Boolean(groupId)}
                                 type="text"
                                 inputMode="decimal"
                                 min="0"
@@ -1050,22 +1092,31 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                           </div>}
                         </div>
                       ))}
-                      <Button type="button" variant="outline" className="w-full border-dashed text-[10px] font-black uppercase tracking-widest" onClick={() => setPaymentLines((current) => [...current, paymentLine('CARD')])}>
+                      {!groupId && <Button type="button" variant="outline" className="w-full border-dashed text-[10px] font-black uppercase tracking-widest" onClick={() => setPaymentLines((current) => [...current, paymentLine('CARD')])}>
                         <Plus className="mr-2 size-4" /> Agregar pago mixto
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                   {selectedInvoice && <div className="col-span-2 rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Liquidación de la factura</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">Puede pagarla completa o registrar un abono para continuar después.</p>
-                        {(selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-1 text-[10px] font-semibold text-foreground">{[
+                        <p className="mt-1 text-[10px] text-muted-foreground">{groupId ? 'Factura compartida: un solo pago liquida todas sus recepciones.' : 'Puede pagarla completa o registrar un abono para continuar después.'}</p>
+                        {!groupId && (selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-1 text-[10px] font-semibold text-foreground">{[
                           purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
                           selectedInvoiceDetailSummary,
                         ].filter(Boolean).join(' · ')}</p>}
                       </div>
                     </div>
+                    {group && <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[10px]">
+                      {group.invoices.map((invoice) => (
+                        <li key={invoice.id} className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 break-words font-semibold">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
+                          <span className="shrink-0 font-bold tabular-nums">{formatExplicitAmount(Number(invoice.balance), selectedInvoiceCurrency)}</span>
+                        </li>
+                      ))}
+                    </ul>}
+                    {groupQuery.isError && <p role="alert" className="mt-2 text-[10px] font-bold text-destructive">No se pudo consultar la factura compartida.</p>}
                     <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
                       <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Saldo anterior</span><span className="font-bold">{formatConvertedAmount(selectedInvoiceBalanceBase, baseCurrency)}</span></div>
                       <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Este pago</span><span className="font-bold text-emerald-600 dark:text-emerald-400">{formatExplicitAmount(paymentTotalInInvoiceCurrency, selectedInvoiceCurrency)}</span><span className="block text-[10px] text-muted-foreground">Base: {formatConvertedAmount(paymentTotalBase, baseCurrency)}</span></div>
@@ -1133,14 +1184,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
             </CardContent>
           </Card>
         </div>
-        {activeGroupId && <PayInvoiceGroupDialog
-          key={activeGroupId}
-          groupId={activeGroupId}
-          onClose={closeGroupPayment}
-          onSaved={() => { setPayGroupId(null); setEditingId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
-          accountingConnectionEnabled={accountingConnectionEnabled}
-          financeConnectionEnabled={financeConnectionEnabled}
-        />}
       </div>
     );
   }
