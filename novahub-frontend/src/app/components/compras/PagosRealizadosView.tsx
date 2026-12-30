@@ -694,6 +694,8 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     if (groupId) {
       if (!group) return toast.error('Espere a que cargue la factura compartida.');
       if (canManagePaymentEvidence && paymentEvidenceFiles.length === 0) return toast.error('Adjunte al menos una evidencia del pago.');
+      if (effectiveLines[0].amount > groupBalance + 0.01) return toast.error('El pago no puede superar el saldo pendiente de la factura del proveedor');
+      if (effectiveLines[0].amount < groupBalance - 0.01 && !partialPaymentEnabled) return toast.error('Active "Pago parcial" para registrar solo una parte de la factura');
     } else if (selectedInvoice && effectivePaymentBase > invoiceBalanceBase + 0.01) {
       return toast.error('El pago no puede superar el saldo pendiente de la factura del proveedor');
     }
@@ -748,7 +750,9 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
       } as any;
       if (groupId && group) {
         const reference = hasPaymentReferenceField(firstLine.method) ? firstLine.reference : undefined;
+        const partial = firstLine.amount < groupBalance - 0.01;
         await purchaseReceiptsService.payInvoiceGroup(groupId, {
+          amount: partial ? firstLine.amount : undefined,
           method: firstLine.method,
           bankAccountId: isBankPaymentMethod(firstLine.method, true) ? firstLine.bankAccountId : undefined,
           reference,
@@ -766,7 +770,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
             groupEvidenceError = e?.response?.data?.message || e?.message || 'No se pudieron adjuntar las evidencias.';
           }
         }
-        toast.success(`Factura ${group.number} pagada.`, { id: saveToastId });
+        toast.success(partial ? `Abono a la factura ${group.number} registrado.` : `Factura ${group.number} pagada.`, { id: saveToastId });
         if (groupEvidenceError) toast.error(`El pago quedó registrado, pero ${groupEvidenceError.toLowerCase()}`);
         setPaymentEvidenceFiles([]);
         setEditingId(null);
@@ -896,13 +900,12 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           </div>
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-data">
             <CardContent className="p-6 space-y-3">
               <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Información del Pago</p>
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="min-w-0">
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                  <div className="col-span-full min-w-0">
                     <p className="text-[10px] text-muted-foreground mb-1">Proveedor</p>
                     <Combobox
                       disabled={isNew ? !canCreatePayment : !canEditPayment}
@@ -1015,6 +1018,31 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     <p className="mt-2 text-xs font-bold">Disponible: {formatConvertedAmount(selectedGeneralBalanceAvailableBase, baseCurrency)}</p>
                     {paymentOverGeneralBalance && <p className="mt-1 text-[10px] font-bold text-rose-600">El pago excede el saldo pendiente general.</p>}
                   </div>}
+                  {selectedInvoice && <div className="col-span-full rounded-2xl border border-border/60 bg-muted/10 p-3">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{group ? 'Recepciones de la factura' : 'Detalle de la factura'}</p>
+                        {!groupId && (selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-2 text-[10px] font-semibold text-foreground">{[
+                          purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
+                          selectedInvoiceDetailSummary,
+                        ].filter(Boolean).join(' · ')}</p>}
+                    {group && <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-[10px]">
+                      {group.invoices.map((invoice) => (
+                        <li key={invoice.id} className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 break-words font-semibold">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
+                          <span className="shrink-0 font-bold tabular-nums">{formatExplicitAmount(Number(invoice.balance), selectedInvoiceCurrency)}</span>
+                        </li>
+                      ))}
+                    </ul>}
+                    {groupQuery.isError && <p role="alert" className="mt-2 text-[10px] font-bold text-destructive">No se pudo consultar la factura compartida.</p>}
+                    <p className="mt-2 flex items-center justify-between gap-3 border-t border-border/50 pt-2 text-xs font-black"><span>Saldo pendiente</span><span className="tabular-nums">{formatConvertedAmount(selectedInvoiceBalanceBase, baseCurrency)}</span></p>
+                  </div>}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-summary">
+            <CardContent className="p-6 space-y-3">
+              <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Monto</p>
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
                   <div className="col-span-full rounded-2xl border border-border/60 bg-muted/10 p-3">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                       <div>
@@ -1022,14 +1050,18 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                         <p className="mt-1 text-[10px] text-muted-foreground">Un pago mixto se registra como un solo paquete con su desglose interno.</p>
                       </div>
                       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                        {selectedInvoice && !groupId && <label
+                        {selectedInvoice && <label
                           className={cn(
                             'flex items-center gap-2 text-[10px] font-black uppercase tracking-widest',
                             paymentOverInvoiceBalance ? 'cursor-not-allowed text-muted-foreground/50' : 'cursor-pointer text-muted-foreground',
                           )}
                           title={paymentOverInvoiceBalance ? 'El monto no puede superar el saldo de la factura' : undefined}
                         >
-                          <Switch checked={partialPaymentEnabled} onCheckedChange={setPartialPaymentEnabled} disabled={paymentOverInvoiceBalance || Boolean(groupId)} aria-label="Activar pago parcial" />
+                          <Switch checked={partialPaymentEnabled} onCheckedChange={(value) => {
+                            setPartialPaymentEnabled(value);
+                            // En la factura compartida el monto vuelve al total al apagar el abono.
+                            if (!value && groupId) setPaymentLines((current) => [{ ...current[0], amount: groupBalance }]);
+                          }} disabled={paymentOverInvoiceBalance && !groupId} aria-label="Activar pago parcial" />
                           Pago parcial
                         </label>}
                         {!groupId && <Badge variant="outline" className="shrink-0 border-primary/20 bg-primary/5 text-primary">Mixto permitido</Badge>}
@@ -1075,7 +1107,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                             <div>
                               <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">Monto ({getCurrencySymbol(line.currency)})</p>
                               <Input
-                                disabled={(isNew ? !canCreatePayment : !canEditPayment) || Boolean(groupId)}
+                                disabled={(isNew ? !canCreatePayment : !canEditPayment) || Boolean(groupId && !partialPaymentEnabled)}
                                 type="text"
                                 inputMode="decimal"
                                 min="0"
@@ -1101,30 +1133,21 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Liquidación de la factura</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">{groupId ? 'Factura compartida: un solo pago liquida todas sus recepciones.' : 'Puede pagarla completa o registrar un abono para continuar después.'}</p>
-                        {!groupId && (selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-1 text-[10px] font-semibold text-foreground">{[
-                          purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
-                          selectedInvoiceDetailSummary,
-                        ].filter(Boolean).join(' · ')}</p>}
+                        <p className="mt-1 text-[10px] text-muted-foreground">{groupId ? 'Factura compartida: págala completa o activa «Pago parcial»; el abono se reparte según el saldo de cada recepción.' : 'Puede pagarla completa o registrar un abono para continuar después.'}</p>
                       </div>
                     </div>
-                    {group && <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[10px]">
-                      {group.invoices.map((invoice) => (
-                        <li key={invoice.id} className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 break-words font-semibold">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
-                          <span className="shrink-0 font-bold tabular-nums">{formatExplicitAmount(Number(invoice.balance), selectedInvoiceCurrency)}</span>
-                        </li>
-                      ))}
-                    </ul>}
-                    {groupQuery.isError && <p role="alert" className="mt-2 text-[10px] font-bold text-destructive">No se pudo consultar la factura compartida.</p>}
-                    <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                    <div className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-3" aria-live="polite">
                       <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Saldo anterior</span><span className="font-bold">{formatConvertedAmount(selectedInvoiceBalanceBase, baseCurrency)}</span></div>
                       <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Este pago</span><span className="font-bold text-emerald-600 dark:text-emerald-400">{formatExplicitAmount(paymentTotalInInvoiceCurrency, selectedInvoiceCurrency)}</span><span className="block text-[10px] text-muted-foreground">Base: {formatConvertedAmount(paymentTotalBase, baseCurrency)}</span></div>
                        <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Pendiente</span><span className={cn('font-bold', paymentRemainingBase > 0.01 ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400')}>{formatExplicitAmount(paymentRemainingInInvoiceCurrency, selectedInvoiceCurrency)}</span><span className="block text-[10px] text-muted-foreground">Base: {formatConvertedAmount(paymentRemainingBase, baseCurrency)}</span></div>
                     </div>
                     {paymentOverInvoiceBalance && <p className="mt-2 text-[10px] font-bold text-rose-600">El monto excede el saldo de la factura.</p>}
                   </div>}
-                  {canManagePaymentEvidence && <div className="col-span-full lg:col-span-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
+                  {!selectedInvoice && <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-muted/10 p-3" aria-live="polite">
+                    <span className="text-xs font-black uppercase tracking-widest">Total entregado</span>
+                    <span className="text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatConvertedAmount(paymentTotalBase, baseCurrency)}</span>
+                  </div>}
+                  {canManagePaymentEvidence && <div className="col-span-full rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
                     <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-foreground">Evidencias del pago</p>
@@ -1143,7 +1166,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     {paymentEvidenceFiles.length > 0 && <p className="mt-1 truncate text-[10px] text-muted-foreground">Archivos seleccionados: {paymentEvidenceFiles.map((file) => file.name).join(', ')}</p>}
                   </div>}
                   {!canManagePaymentEvidence && Boolean(localDoc.supplierInvoiceId) && <p className="col-span-full text-[10px] text-muted-foreground">No puede adjuntar comprobantes a esta factura con los permisos actuales.</p>}
-                  <div className="col-span-full lg:col-span-1">
+                  <div className="col-span-full">
                     <p className="text-[10px] text-muted-foreground mb-1">Notas adicionales</p>
                     <Input 
                       disabled={isNew ? !canCreatePayment : !canEditPayment}
@@ -1153,33 +1176,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       placeholder="Concepto interno..." 
                     />
                   </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="min-w-0 rounded-2xl border-border/50 xl:sticky xl:top-4" data-tour="purchases-form-summary">
-            <CardContent className="p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Resumen del pago</p>
-                <Badge variant="outline" className="border-emerald-500/20 bg-emerald-500/5 text-emerald-600">{paymentLines.length > 1 ? 'Pago mixto' : 'Pago único'}</Badge>
-              </div>
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
-                  <span className="font-black uppercase text-xs tracking-widest">Total entregado</span>
-                  <span className="font-black text-xl text-emerald-500 tabular-nums">
-                    {formatConvertedAmount(paymentTotalBase, baseCurrency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Equivalente base</span>
-                  <span className="font-bold tabular-nums">
-                    {formatConvertedAmount(paymentTotalBase, baseCurrency)}
-                  </span>
-                </div>
-                <div className="rounded-xl border border-primary/15 bg-primary/[0.03] p-3 text-[10px] text-muted-foreground">
-                  Cada método conserva su banco y referencia dentro del mismo pago. Efectivo no solicita referencia; tarjeta, transferencia y cheque la requieren.
-                </div>
               </div>
             </CardContent>
           </Card>

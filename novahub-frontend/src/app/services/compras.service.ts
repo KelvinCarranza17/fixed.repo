@@ -67,7 +67,7 @@ export const purchaseReceiptsService = {
   registerInvoiceGroup: (data: { receiptIds: string[]; number: string; date?: string; dueDate?: string; attachments: Array<{ fileName: string; fileType: string; fileSize: number; fileUrl: string }> }) =>
     api.idempotentPost<{ groupId: string; number: string }>('/purchases/receipts/invoice-group', data),
   getInvoiceGroup: (groupId: string) => api.get<SupplierInvoiceGroup>(`/purchases/invoice-groups/${groupId}`),
-  payInvoiceGroup: (groupId: string, data: { method: string; bankAccountId?: string; reference?: string; date?: string; notes?: string }) =>
+  payInvoiceGroup: (groupId: string, data: { amount?: number; method: string; bankAccountId?: string; reference?: string; date?: string; notes?: string }) =>
     api.idempotentPost<{ groupId: string; number: string }>(`/purchases/invoice-groups/${groupId}/pay`, data),
 };
 
