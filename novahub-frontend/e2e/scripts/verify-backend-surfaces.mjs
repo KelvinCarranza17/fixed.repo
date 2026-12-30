@@ -36,6 +36,7 @@ const SURFACE_CLASSIFICATION = {
   'src/fleet/fleet.controller.ts': { category: 'ui', uiModule: 'flota' },
   'src/fixed-assets/fixed-assets.controller.ts': { category: 'backend-only', reason: 'activos fijos sin superficie raíz propia' },
   'src/force-sales/force-sales.controller.ts': { category: 'ui', uiModule: 'fuerza-comercial' },
+  'src/force-sales/force-sales-collection-counts.controller.ts': { category: 'ui', uiModule: 'fuerza-comercial' },
   'src/force-sales/force-sales-zones.controller.ts': { category: 'backend-only', reason: 'rutas de zonas sin consumidor frontend actual' },
   'src/activities/guest-rsvp.controller.ts': { category: 'public', reason: 'invitaciones y confirmaciones públicas de actividades' },
   'src/health/health.controller.ts': { category: 'infrastructure', reason: 'health checks' },

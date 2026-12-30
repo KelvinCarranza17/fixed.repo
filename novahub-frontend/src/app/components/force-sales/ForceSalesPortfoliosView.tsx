@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { ArrowLeftRight, Check, ChevronDown, Download, FileSpreadsheet, History, LocateFixed, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Route, Search, Upload, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, Download, FileSpreadsheet, FileText, History, LocateFixed, MapPin, MoreHorizontal, Pencil, Plus, RefreshCw, Route, Search, Upload, UserRound, Wallet, X } from 'lucide-react';
 import { forceSalesPortfoliosService, type AvailablePortfolioCustomer, type ForceSalesPortfolio, type ForceSalesPortfolioImportResult, type ForceSalesRouteSummary, type PortfolioCustomer, type PortfolioCustomerCandidate, type PortfolioLocationRequest, type UnlinkedForceSalesProspect } from '../../services/force-sales-portfolios.service';
 import { resolvePortfolioDebt } from '../../utils/forceSalesPortfolioDebt';
 import { getForceSalesImportErrorMessages, validateNicaraguanCustomerTaxId } from '../../utils/forceSalesPortfolioImportValidation';
 import { ForceSalesPortfolioImportPreview, type ForceSalesImportManager, type ForceSalesImportRow } from './ForceSalesPortfolioImportPreview';
 import { ForceSalesCustomerAccountDialog } from './ForceSalesCustomerAccountDialog';
+import { ForceSalesBalanceCorrectionDialog } from './ForceSalesBalanceCorrectionDialog';
 import { ForceSalesPortfolioCustomerHistoryDialog } from './ForceSalesPortfolioCustomerHistoryDialog';
 import { ForceSalesUnlocatedCustomersDialog } from './ForceSalesUnlocatedCustomersDialog';
+import { ForceSalesPortfolioReportDialog } from './ForceSalesPortfolioReportDialog';
 import { toast } from '../../services/toast';
 import { normalizeSearchText } from '../../utils/searchText';
 import { customerMatchesSearch, getCustomerDisplayName, getCustomerDisplaySubtitle } from '../../utils/customer-display';
@@ -199,6 +201,10 @@ export function ForceSalesPortfoliosView({
   const { baseCurrency } = useCurrency();
   const canReadCustomerBalances = canPerform('SALES_CLIENTS', 'view');
   const canRegisterPayments = canPerform('SALES_PAYMENTS', 'pay') || canPerform('SALES_CREDIT_NOTES', 'pay');
+  const canReadPayments = canPerform('SALES_PAYMENTS', 'view');
+  const canCorrectBalances = canPerform('SALES_CLIENTS', 'edit');
+  const [correctionTarget, setCorrectionTarget] = useState<{ id: string; name: string } | null>(null);
+  const [reportFormat, setReportFormat] = useState<'excel' | 'pdf' | null>(null);
   const [accountTarget, setAccountTarget] = useState<{ id: string; name: string; balance?: number } | null>(null);
   const [portfolios, setPortfolios] = useState<ForceSalesPortfolio[]>([]);
   const [unlocatedCustomersOpen, setUnlocatedCustomersOpen] = useState(false);
@@ -742,10 +748,16 @@ export function ForceSalesPortfoliosView({
             <h1 className="nh-module-title mt-1">Carteras de clientes</h1>
             <p className="mt-1 max-w-3xl text-sm text-muted-foreground">Listados asignados por gestor. Después de ubicar un cliente, el punto aparece en el mapa para registrar visitas.</p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <Button variant="outline" onClick={() => void reload()} disabled={loading} aria-label="Actualizar carteras"><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />Actualizar</Button>
-            {canManage && canTransfer && <Button variant="outline" onClick={openCreatePortfolio}><Plus className="mr-2 size-4" />Nueva cartera</Button>}
-            {canImport && <Button onClick={openImport}><Plus className="mr-2 size-4" />Importar cartera</Button>}
+          <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+            {canReadPayments && <div className="flex flex-wrap gap-2 sm:justify-end">
+              <Button variant="outline" onClick={() => setReportFormat('excel')} disabled={loading}><FileSpreadsheet className="mr-2 size-4" />Exportar Excel</Button>
+              <Button variant="outline" onClick={() => setReportFormat('pdf')} disabled={loading}><FileText className="mr-2 size-4" />Exportar PDF</Button>
+            </div>}
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              <Button variant="outline" onClick={() => void reload()} disabled={loading} aria-label="Actualizar carteras"><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />Actualizar</Button>
+              {canManage && canTransfer && <Button variant="outline" onClick={openCreatePortfolio}><Plus className="mr-2 size-4" />Nueva cartera</Button>}
+              {canImport && <Button onClick={openImport}><Plus className="mr-2 size-4" />Importar cartera</Button>}
+            </div>
           </div>
         </header>
 
@@ -829,6 +841,7 @@ export function ForceSalesPortfoliosView({
             <>
               {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`Ver historial de ${getCustomerDisplayName(record.customer)}`} onClick={() => setCustomerHistoryTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer) })}><History className="mr-1.5 size-4" />Historial</Button>}
               {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`${canRegisterPayments ? 'Ver saldo y abonar' : 'Ver saldo'} de ${getCustomerDisplayName(record.customer)}`} onClick={() => setAccountTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer), balance: Number(record.customer.balanceDue ?? record.customer.balance ?? 0) })}><Wallet className="mr-1.5 size-4" />{canRegisterPayments ? 'Saldo y abono' : 'Saldo'}</Button>}
+              {record.active && canManage && canCorrectBalances && record.customer.openingDebt && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`Corregir saldo de ${getCustomerDisplayName(record.customer)}`} onClick={() => setCorrectionTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer) })}><Pencil className="mr-1.5 size-4" />Corregir saldo</Button>}
               {record.canOfferLocate && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" onClick={() => void openLocateDialog(portfolio, record.row, openRouteId)}><MapPin className="mr-1.5 size-4" />Ubicar</Button>}
               {openRouteId && canUpdateRoute && record.active && record.row.hasMapLocation && record.row.mapPointId && !routeStopIds.has(String(record.row.mapPointId)) && (
                 <Button size="sm" variant="outline" className="col-span-2 h-9 w-full min-w-0 sm:col-span-1 sm:w-auto sm:shrink-0" disabled={addingRouteCustomerId !== null || refreshingRouteId !== null}
@@ -1064,6 +1077,8 @@ export function ForceSalesPortfoliosView({
         </DialogContent>
       </Dialog>
 
+      <ForceSalesPortfolioReportDialog format={reportFormat} portfolios={portfolios} includeUnassigned={canManage} onClose={() => setReportFormat(null)} />
+
       <Dialog open={importOpen} onOpenChange={(open) => { if (!importing) setImportOpen(open); }}>
         <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-5xl overflow-y-auto">
           <DialogHeader><DialogTitle className="nh-section-title flex items-center gap-2"><FileSpreadsheet className="size-5" />Importar cartera comercial</DialogTitle><DialogDescription>Usa la plantilla normal de clientes con la columna Gestor/Usuario. Se crearán clientes nuevos en Ventas y una cartera por gestor.</DialogDescription></DialogHeader>
@@ -1180,6 +1195,7 @@ export function ForceSalesPortfoliosView({
         open={Boolean(customerHistoryTarget)}
         onOpenChange={(open) => { if (!open) setCustomerHistoryTarget(null); }}
       />
+      {correctionTarget && <ForceSalesBalanceCorrectionDialog key={correctionTarget.id} customerId={correctionTarget.id} customerName={correctionTarget.name} onClose={() => setCorrectionTarget(null)} onSaved={() => void reload()} />}
       <ForceSalesCustomerAccountDialog
         key={accountTarget?.id || 'closed'}
         customerId={accountTarget?.id || null}

@@ -1,9 +1,11 @@
-import { BarChart3, FileSpreadsheet, History, LayoutDashboard, MapPinned } from 'lucide-react';
+import { BarChart3, Calculator, FileSpreadsheet, History, LayoutDashboard, MapPinned } from 'lucide-react';
 import { ModuleSubnavigation } from '../ui/ModuleSubnavigation';
+import { useCollectionCountEnabled } from '../../hooks/useCollectionCountEnabled';
 
 const FORCE_SALES_ITEMS = [
   { id: 'fuerza-comercial', label: 'Mapa comercial', icon: MapPinned },
   { id: 'fuerza-comercial-carteras', label: 'Carteras', icon: FileSpreadsheet },
+  { id: 'fuerza-comercial-arqueos', label: 'Arqueos', icon: Calculator },
   { id: 'fuerza-comercial-kanban', label: 'Kanban comercial', icon: LayoutDashboard },
   { id: 'fuerza-comercial-historial', label: 'Historial de visitas', icon: History },
   { id: 'fuerza-comercial-reportes', label: 'Reportes de gestores', icon: BarChart3 },
@@ -21,9 +23,10 @@ interface ForceSalesNavigationProps {
 }
 
 export function ForceSalesNavigation({ activeSubModule, onSubModuleChange, isSidebarCollapsed, reportContext = false, showKanban = true, inline = false }: ForceSalesNavigationProps) {
+  const collectionCountEnabled = useCollectionCountEnabled();
   const items = reportContext
     ? [{ id: 'reportes-gestores-cobro', label: 'Gestores de cobro', icon: BarChart3 }]
-    : FORCE_SALES_ITEMS.filter((item) => showKanban || item.id !== 'fuerza-comercial-kanban');
+    : FORCE_SALES_ITEMS.filter((item) => (showKanban || item.id !== 'fuerza-comercial-kanban') && (collectionCountEnabled || item.id !== 'fuerza-comercial-arqueos'));
   const activeId = items.some((item) => item.id === activeSubModule) ? activeSubModule! : items[0].id;
 
   return (
