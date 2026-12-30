@@ -78,3 +78,16 @@ export function planReconciliation(sources: PlanSource[], needs: PlanNeed[], bas
   }
   return { used, totalBase };
 }
+
+/**
+ * Factura que se lleva el resto cuando los saldos no alcanzan para cancelar todas las marcadas: la última marcada que
+ * pueda absorber todo el faltante. `rows` va en el orden en que se marcaron; `fixed` son las que el usuario dejó así.
+ */
+export function pickRestTarget(rows: Array<{ id: string; base: number; fixed: boolean }>, capacityBase: number, tolerance: number): string | null {
+  const shortfall = rows.reduce((sum, row) => sum + row.base, 0) - capacityBase;
+  if (!(capacityBase > 0) || shortfall <= tolerance) return null;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (!rows[index].fixed && rows[index].base > shortfall + 0.005) return rows[index].id;
+  }
+  return null;
+}

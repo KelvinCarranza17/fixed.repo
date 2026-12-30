@@ -36,7 +36,7 @@ export function CollectionVoucherDialog({ lines, logo, onClose, print }: Props) 
         {/* Siempre papel blanco y tinta negra, también en modo oscuro: representa el ticket impreso. */}
         <div className="max-w-full overflow-x-auto rounded-xl border border-border bg-white p-3 text-black">
           {logo && <img src={logo} alt="" className="mx-auto mb-3 max-h-16 max-w-[50%] object-contain grayscale" />}
-          <div className="mx-auto w-[32ch] font-mono text-xs font-bold leading-5">
+          <div className="mx-auto w-[32ch] font-mono text-xs leading-5">
             {lines?.map((line, index) => (
               <p key={index} className={`min-h-5 whitespace-pre ${line.center ? 'text-center' : ''} ${line.underline ? 'underline' : ''}`}>{line.text}</p>
             ))}

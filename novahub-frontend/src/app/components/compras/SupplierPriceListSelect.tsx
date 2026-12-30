@@ -26,7 +26,7 @@ export function SupplierPriceListSelect({ lists, productId, variantId, value, al
       {savedElsewhere && <option value={value}>Lista guardada en la orden</option>}
       {lists.map((list) => (
         <option key={list.id} value={list.id} disabled={!findListPrice(list, productId, variantId)}>
-          {list.name}{list.isPrimary ? ' · principal' : ''}{findListPrice(list, productId, variantId) ? '' : ' (sin precio)'}
+          {list.name}{findListPrice(list, productId, variantId) ? '' : ' (sin precio)'}
         </option>
       ))}
     </select>

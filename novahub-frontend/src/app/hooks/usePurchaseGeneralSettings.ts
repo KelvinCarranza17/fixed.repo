@@ -17,5 +17,6 @@ export function usePurchaseGeneralSettings() {
     query,
     supplierPriceListsEnabled: query.data?.supplierPriceListsEnabled === true,
     supplierPriceManualEdit: query.data?.supplierPriceManualEdit === true,
+    payOnlyLinkedInvoices: query.data?.payOnlyLinkedInvoices === true,
   };
 }

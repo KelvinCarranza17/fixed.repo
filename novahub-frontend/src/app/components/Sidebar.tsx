@@ -99,6 +99,7 @@ import { useHrPaymentRequestIntegrationPolicy } from '../hooks/useHrPaymentReque
 import { businessLeadsService } from '../services/business-leads.service';
 import { customerLoansService } from '../services/ventas.service';
 import { useSalesGeneralSettings } from '../hooks/useSalesGeneralSettings';
+import { usePurchaseGeneralSettings } from '../hooks/usePurchaseGeneralSettings';
 import { HIDDEN_DEFERRED_SALES_VIEW_IDS, hasSalesSettingsAccess, SIDEBAR_SUBMENU_MODULE_REQUIREMENTS, SIDEBAR_SUBMENU_PERMISSION_MODULES } from '../utils/sidebarPermissions';
 import { hasFinanceModule } from '../utils/financeModule';
 import { canAccessModuleView } from '../utils/moduleViewAccess';
@@ -206,6 +207,7 @@ const menuItems: MenuItem[] = [
     submenu: [
       { id: 'solicitudes', label: 'Solicitudes', icon: <ClipboardPen className="size-4" /> },
       { id: 'proveedores', label: 'Proveedores', icon: <Truck className="size-4" />, hasAdd: true },
+      { id: 'listas-proveedor', label: 'Listas de precios', icon: <Tags className="size-4" /> },
       { id: 'gastos', label: 'Gastos', icon: <Wallet className="size-4" /> },
       { id: 'gastos-recurrentes', label: 'Gastos recurrentes', icon: <CalendarClock className="size-4" /> },
       { id: 'ordenes-compra', label: 'Órdenes de compra', icon: <ClipboardList className="size-4" /> },
@@ -214,7 +216,7 @@ const menuItems: MenuItem[] = [
       { id: 'pagos-realizados', label: 'Pagos realizados', icon: <Banknote className="size-4" /> },
       { id: 'creditos-proveedor', label: 'Créditos del proveedor', icon: <BadgeDollarSign className="size-4" /> },
       { id: 'prestamos-proveedores', label: 'Préstamos recibidos', icon: <Banknote className="size-4" /> },
-      { id: 'compras-configuracion', label: 'Configuración de compras', icon: <Settings className="size-4" /> },
+      { id: 'compras-configuracion', label: 'Configuración', icon: <Settings className="size-4" /> },
     ]
   },
   {
@@ -696,6 +698,7 @@ export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen,
   const customerLoansEnabled = customerLoansCapability.data?.enabled === true;
   const salesGeneralSettingsForSidebar = useSalesGeneralSettings();
   const reconciliationsEnabled = salesGeneralSettingsForSidebar.data?.reconciliationsEnabled === true;
+  const { supplierPriceListsEnabled } = usePurchaseGeneralSettings();
   const workspaceName = user?.isPlatformAdmin
     ? 'NovaHub Platform'
     : (user?.sessionBranding?.name || user?.clientTenant?.name || themeConfig.tenantName || 'ERP Platform');
@@ -948,7 +951,10 @@ export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen,
         && hasSubmenuAccess('finanzas', subItem.id);
       return parentId === 'finanzas' ? inFinance : !inFinance;
     })();
+    // La pestaña de listas de proveedor solo existe con el interruptor de Compras encendido.
+    const supplierPriceListsVisible = subItem.id !== 'listas-proveedor' || supplierPriceListsEnabled;
     return tenantFeatureEnabled
+      && supplierPriceListsVisible
       && loansPlacement
       && hrPaymentWorkflowEnabled
       && !subItem.hidden

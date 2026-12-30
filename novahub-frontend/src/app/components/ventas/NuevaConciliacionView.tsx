@@ -17,7 +17,7 @@ import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
 import { getApiErrorMessage } from '../../services/api';
 import { reconciliationsService, type CreateReconciliationPayload, type Reconciliation, type ReconciliationMode } from '../../services/ventas.service';
 import { favorTerms } from '../../utils/favorTerminology';
-import { planReconciliation, resolveAdvanceUses, type AdvanceUseMode } from '../../utils/reconciliationUses';
+import { pickRestTarget, planReconciliation, resolveAdvanceUses, type AdvanceUseMode } from '../../utils/reconciliationUses';
 import { CustomerCouponRow } from './CustomerCouponRow';
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -33,7 +33,10 @@ const documentSequence = (value: string) => Number(value.match(/\d+(?=\D*$)/)?.[
 const byNumberDesc = (left: { number: string }, right: { number: string }) =>
   documentSequence(right.number) - documentSequence(left.number) || right.number.localeCompare(left.number, 'es', { numeric: true });
 
-interface TargetState { mode: ReconciliationMode; amount: string }
+// «El resto» abona a una factura lo que quede de los saldos elegidos; al servidor viaja como abono.
+type TargetMode = ReconciliationMode | 'REST';
+// `fixed`: el usuario eligió el modo a mano y la asignación automática no lo cambia.
+interface TargetState { mode: TargetMode; amount: string; fixed?: boolean }
 
 export function NuevaConciliacionView({ customers, initialCustomerId, onCreated, onCancel }: {
   customers: Array<{ id: string; name?: string; companyName?: string | null; code?: string | null }>;
@@ -61,8 +64,8 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
   const [saving, setSaving] = useState(false);
   const [advanceSearch, setAdvanceSearch] = useState('');
   const [invoiceSearch, setInvoiceSearch] = useState('');
-  // La vista se monta de nuevo en cada apertura (ver ConciliacionView): arranca limpia y con su propia clave de idempotencia.
-  const idempotencyKey = useRef<string>(crypto.randomUUID());
+  // La clave de idempotencia va atada a lo que se envía: reintentar lo mismo no duplica y cambiar la selección usa otra.
+  const idempotency = useRef({ payload: '', key: '' });
 
   const candidates = useQuery({
     queryKey: ['sales', 'reconciliations', 'candidates', user?.tenantId, customerId, selectedBranchId || ''],
@@ -78,7 +81,7 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     retry: 2,
   });
 
-  const changeCustomer = (value: string) => { setCustomerId(value); setAdvances({}); setTypedBase({}); setUseModes({}); setOtherUse(null); setTargets({}); setAdvanceSearch(''); setInvoiceSearch(''); idempotencyKey.current = crypto.randomUUID(); };
+  const changeCustomer = (value: string) => { setCustomerId(value); setAdvances({}); setTypedBase({}); setUseModes({}); setOtherUse(null); setTargets({}); setAdvanceSearch(''); setInvoiceSearch(''); };
 
   const toBase = (amount: number, currency: string, rate: number) => round2(toBaseAmount(amount, currency as any, rate));
 
@@ -88,6 +91,57 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     const near = currency === baseCurrency ? round2(base) : fromBase(base, currency, rate);
     return toBase(near, currency, rate) >= base - 0.01 ? near : round2(near + 0.01);
   };
+  // Lo que suman los saldos marcados (lo disponible, o el monto escrito) en moneda base.
+  const capacityBase = !data ? 0 : round2(Object.keys(advances).reduce((sum, id) => {
+    const advance = data.advances.find((item) => item.id === id);
+    if (!advance) return sum;
+    const use = useModes[id] === 'AMOUNT' ? Number(advances[id]) || 0 : advance.available;
+    return sum + toBase(Math.min(use, advance.available), advance.currency, advance.exchangeRate);
+  }, otherUse !== null ? Number(otherUse) || 0 : 0));
+  // Lo que queda para una factura después de las que se cancelan o se abonan con un monto escrito.
+  const leftBase = (states: Record<string, TargetState>) => round2((data?.invoices || []).reduce((left, invoice) => {
+    const state = states[invoice.id];
+    if (!state || state.mode === 'REST') return left;
+    return left - toBase(state.mode === 'CANCEL' ? invoice.balance : Number(state.amount) || 0, invoice.currency, invoice.exchangeRate);
+  }, capacityBase));
+  // Lo que se ve y se envía: si no alcanza, la última factura marcada pasa sola a «El resto».
+  const states = (() => {
+    if (!data || Object.values(targets).some((state) => state.mode === 'REST')) return targets;
+    const rows = Object.entries(targets).flatMap(([id, state]) => {
+      const invoice = data.invoices.find((item) => item.id === id);
+      if (!invoice) return [];
+      return [{ id, fixed: Boolean(state.fixed) || state.mode !== 'CANCEL', base: toBase(state.mode === 'CANCEL' ? invoice.balance : Number(state.amount) || 0, invoice.currency, invoice.exchangeRate) }];
+    });
+    const tolerance = 0.01 + 0.005 * Math.max(1, ...data.advances.map((advance) => advance.exchangeRate), ...data.invoices.map((invoice) => invoice.exchangeRate));
+    const rest = pickRestTarget(rows, capacityBase, tolerance);
+    return rest ? { ...targets, [rest]: { ...targets[rest], mode: 'REST' as const } } : targets;
+  })();
+  const restAmount = (invoice: { balance: number; currency: string; exchangeRate: number }) => {
+    const left = leftBase(states);
+    // Se trunca al centavo para no pedir más de lo que hay.
+    const own = invoice.currency === baseCurrency ? left : Math.floor((invoice.currency === 'USD' ? left / invoice.exchangeRate : left * invoice.exchangeRate) * 100 + 1e-6) / 100;
+    return Math.max(0, Math.min(invoice.balance, round2(own)));
+  };
+  const targetAmount = (invoice: { id: string; balance: number; currency: string; exchangeRate: number }) => {
+    const state = states[invoice.id];
+    return state.mode === 'CANCEL' ? invoice.balance : state.mode === 'REST' ? restAmount(invoice) : Number(state.amount);
+  };
+  // Los abonos al final, como reparte el servidor: ahí caen los centavos de redondeo.
+  const orderedTargets = () => (data?.invoices || []).filter((invoice) => targets[invoice.id])
+    .sort((a, b) => Number(states[a.id].mode !== 'CANCEL') - Number(states[b.id].mode !== 'CANCEL'));
+  const toggleTarget = (invoice: { id: string; balance: number; currency: string; exchangeRate: number }, checked: boolean) => setTargets((current) => {
+    const next = { ...current };
+    if (!checked) { delete next[invoice.id]; return next; }
+    next[invoice.id] = { mode: 'CANCEL', amount: String(invoice.balance) };
+    return next;
+  });
+  const changeMode = (invoice: { id: string; balance: number }, mode: TargetMode) => setTargets((current) => {
+    const next = { ...current };
+    // Solo una factura puede llevarse el resto.
+    if (mode === 'REST') for (const [id, state] of Object.entries(next)) if (state.mode === 'REST') next[id] = { ...state, mode: 'CANCEL' };
+    next[invoice.id] = { mode, amount: mode === 'CANCEL' ? String(invoice.balance) : '', fixed: true };
+    return next;
+  });
   const forgetTypedBase = (id: string) => setTypedBase((current) => { const next = { ...current }; delete next[id]; return next; });
 
   const summary = useMemo(() => {
@@ -96,10 +150,11 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     let targetsBase = 0;
     const targetCurrencies = new Set<string>();
     for (const invoice of data.invoices) {
-      const state = targets[invoice.id];
+      const state = states[invoice.id];
       if (!state) continue;
-      const amount = state.mode === 'CANCEL' ? invoice.balance : Number(state.amount);
-      if (!(amount > 0) || amount > invoice.balance + 0.005) problems.push(`Monto inválido en la factura ${invoice.number}.`);
+      const amount = targetAmount(invoice);
+      if (state.mode === 'REST' && !(amount > 0)) problems.push(`No queda saldo para abonar la factura ${invoice.number}. Quítala o elige otro saldo.`);
+      else if (!(amount > 0) || amount > invoice.balance + 0.005) problems.push(`Monto inválido en la factura ${invoice.number}.`);
       else { targetsBase += toBase(amount, invoice.currency, invoice.exchangeRate); targetCurrencies.add(invoice.currency); }
     }
     let originsBase = 0;
@@ -125,7 +180,7 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     const tolerance = 0.01 + 0.005 * maxRate;
     if (!originCurrencies.size) problems.push('Selecciona al menos un ' + favorTerms().term + '.');
     if (!targetCurrencies.size) problems.push('Selecciona al menos una factura.');
-    if (originsBase + tolerance < targetsBase) problems.push('Los saldos seleccionados no cubren el monto a aplicar.');
+    if (originsBase + tolerance < targetsBase) problems.push('Los saldos seleccionados no cubren el monto a aplicar. Elige «El resto» en una factura para abonarle solo lo disponible.');
     if (!allowCross && new Set([...originCurrencies, ...targetCurrencies]).size > 1) problems.push('La empresa no permite conciliar entre monedas distintas.');
     return { uses, originsBase: round2(originsBase), targetsBase: round2(targetsBase), valid: problems.length === 0, problems, originCurrencies, targetCurrencies };
   }, [data, advances, useModes, otherUse, targets, allowCross, toBaseAmount]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -141,7 +196,7 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
     };
     return planReconciliation(
       [...orderedIds.fixed.map(source), ...(otherUse !== null ? [{ key: 'other', currency: data.baseCurrency, rate: 1, use: Number(otherUse) }] : []), ...orderedIds.rest.map(source)],
-      data.invoices.filter((invoice) => targets[invoice.id]).map((invoice) => ({ currency: invoice.currency, rate: invoice.exchangeRate || 1, amount: targets[invoice.id].mode === 'CANCEL' ? invoice.balance : Number(targets[invoice.id].amount) })),
+      orderedTargets().map((invoice) => ({ currency: invoice.currency, rate: invoice.exchangeRate || 1, amount: targetAmount(invoice) })),
       data.baseCurrency,
     );
   })();
@@ -164,14 +219,15 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
           ...orderedIds.rest.map(line),
         ];
       })(),
-      targets: data.invoices.filter((invoice) => targets[invoice.id]).map((invoice) => ({
-        invoiceId: invoice.id, mode: targets[invoice.id].mode,
-        ...(targets[invoice.id].mode === 'PARTIAL' ? { amount: round2(Number(targets[invoice.id].amount)) } : {}),
-      })),
+      targets: orderedTargets().map((invoice) => (states[invoice.id].mode === 'CANCEL'
+        ? { invoiceId: invoice.id, mode: 'CANCEL' as const }
+        : { invoiceId: invoice.id, mode: 'PARTIAL' as const, amount: round2(targetAmount(invoice)) })),
     };
+    const signature = JSON.stringify(payload);
+    if (idempotency.current.payload !== signature) idempotency.current = { payload: signature, key: crypto.randomUUID() };
     setSaving(true);
     try {
-      const created = await reconciliationsService.create(payload, idempotencyKey.current);
+      const created = await reconciliationsService.create(payload, idempotency.current.key);
       toast.success(`Conciliación ${created.number} registrada.`);
       await queryClient.invalidateQueries({ queryKey: ['sales'] });
       onCreated(created);
@@ -183,7 +239,8 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
   };
 
   const customerOptions = useMemo(() => customers.map((customer) => ({ value: customer.id, label: customer.name || customer.companyName || customer.id, description: customer.code || undefined })), [customers]);
-  const diff = round2(summary.originsBase - summary.targetsBase);
+  // Saldo por aplicar: lo marcado menos lo que se va a las facturas (con centavos de conversión, lo que de verdad se descuenta).
+  const diff = round2(capacityBase - (plan && isRounding ? plan.totalBase : summary.targetsBase));
 
   const sortedAdvances = [...(data?.advances || [])].sort(byNumberDesc);
   const sortedInvoices = [...(data?.invoices || [])].sort(byNumberDesc);
@@ -268,24 +325,31 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
   ) : null;
 
   const invoiceRow = (invoice: NonNullable<typeof data>['invoices'][number]) => {
-    const state = targets[invoice.id];
+    const state = states[invoice.id];
     return (
       <div key={invoice.id} className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 ${state ? 'border-primary bg-primary/5' : 'border-border/60'}`}>
-        <Checkbox checked={Boolean(state)} onCheckedChange={(value) => setTargets((current) => { const next = { ...current }; if (value) next[invoice.id] = { mode: 'CANCEL', amount: String(invoice.balance) }; else delete next[invoice.id]; return next; })} aria-label={`Aplicar a la factura ${invoice.number}`} />
+        <Checkbox checked={Boolean(state)} onCheckedChange={(value) => toggleTarget(invoice, Boolean(value))} aria-label={`Aplicar a la factura ${invoice.number}`} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-black font-mono">{invoice.number}</p>
           <p className="text-xs text-muted-foreground">Saldo {formatExplicitAmount(invoice.balance, invoice.currency as any)} de {formatExplicitAmount(invoice.total, invoice.currency as any)} · {String(invoice.date).slice(0, 10)}</p>
         </div>
         {state && (
           <div className="flex flex-wrap items-center gap-2">
-            <select value={state.mode} onChange={(event) => setTargets((current) => ({ ...current, [invoice.id]: { mode: event.target.value as ReconciliationMode, amount: event.target.value === 'CANCEL' ? String(invoice.balance) : '' } }))} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-bold" aria-label={`Modo de aplicación de la factura ${invoice.number}`}>
+            <select value={state.mode} onChange={(event) => changeMode(invoice, event.target.value as TargetMode)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-bold" aria-label={`Modo de aplicación de la factura ${invoice.number}`}>
               <option value="CANCEL">Cancelar</option>
               <option value="PARTIAL">Abonar</option>
+              <option value="REST">El resto</option>
             </select>
             {state.mode === 'PARTIAL' && (
               <Input type="number" min="0" step="0.01" value={state.amount} onChange={(event) => setTargets((current) => ({ ...current, [invoice.id]: { ...current[invoice.id], amount: event.target.value } }))} className="h-9 w-32 text-right tabular-nums" placeholder="Monto" aria-label={`Monto a abonar a la factura ${invoice.number}`} />
             )}
             <span className="text-xs text-muted-foreground">{invoice.currency}</span>
+            {state.mode === 'REST' && (
+              <p className="w-full text-right text-xs font-bold tabular-nums text-primary" data-testid="invoice-rest">
+                Se abona {formatExplicitAmount(restAmount(invoice), invoice.currency as any)}
+                <span className="block text-[11px] font-normal text-muted-foreground">Queda debiendo {formatExplicitAmount(Math.max(0, round2(invoice.balance - restAmount(invoice))), invoice.currency as any)}</span>
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -338,13 +402,11 @@ export function NuevaConciliacionView({ customers, initialCustomerId, onCreated,
             {data ? (
           <div className="text-xs" aria-live="polite" data-testid="reconciliation-summary">
             <div className="grid gap-2 sm:grid-cols-3">
-              <div><p className={LABEL}>Saldos a usar ({baseCurrency})</p><p className="text-base font-black tabular-nums">{formatExplicitAmount(plan && isRounding ? plan.totalBase : summary.originsBase, baseCurrency as any)}</p></div>
-              <div><p className={LABEL}>A aplicar a facturas ({baseCurrency})</p><p className="text-base font-black tabular-nums">{formatExplicitAmount(summary.targetsBase, baseCurrency as any)}</p></div>
-              {isRounding
-                ? <div data-testid="reconciliation-rounding"><p className={LABEL}>Ajuste por redondeo</p><p className="text-base font-black tabular-nums text-muted-foreground">{formatExplicitAmount(Math.abs(roundingBase), baseCurrency as any)}</p></div>
-                : <div><p className={LABEL}>{diff >= 0 ? 'Sobrante sin usar' : 'Faltante'}</p><p className={`text-base font-black tabular-nums ${diff < -0.01 ? 'text-destructive' : 'text-emerald-600'}`}>{formatExplicitAmount(Math.abs(diff), baseCurrency as any)}</p></div>}
+              <div><p className={LABEL}>Saldo seleccionado ({baseCurrency})</p><p className="text-base font-black tabular-nums">{formatExplicitAmount(capacityBase, baseCurrency as any)}</p></div>
+              <div><p className={LABEL}>Saldo aplicado ({baseCurrency})</p><p className="text-base font-black tabular-nums">{formatExplicitAmount(summary.targetsBase, baseCurrency as any)}</p></div>
+              <div><p className={LABEL}>{diff < -0.01 && !isRounding ? 'Faltante' : 'Saldo por aplicar'}</p><p className={`text-base font-black tabular-nums ${diff < -0.01 && !isRounding ? 'text-destructive' : 'text-emerald-600'}`}>{formatExplicitAmount(isRounding ? Math.max(0, diff) : Math.abs(diff), baseCurrency as any)}</p></div>
             </div>
-            {isRounding && <p className="mt-2 text-muted-foreground">El ajuste son centavos de convertir entre monedas: no es un faltante ni un sobrante.</p>}
+            {isRounding && <p className="mt-2 text-muted-foreground" data-testid="reconciliation-rounding">Ajuste por redondeo: {formatExplicitAmount(Math.abs(roundingBase), baseCurrency as any)}. Son centavos de convertir entre monedas, no un faltante ni un sobrante.</p>}
             <p className="mt-2 font-bold" data-testid="reconciliation-selected-count">{selectedInvoices.length} factura{selectedInvoices.length === 1 ? '' : 's'} seleccionada{selectedInvoices.length === 1 ? '' : 's'} de {sortedInvoices.length}</p>
             {summary.problems.length > 0 && (summary.originsBase > 0 || summary.targetsBase > 0) && <p role="alert" className="mt-2 text-destructive">{summary.problems[0]}</p>}
             <p className="mt-2 text-muted-foreground">Cada saldo se descuenta en su moneda y con la tasa con la que se ingresó; la factura se rebaja en la suya. El sobrante queda disponible.</p>

@@ -1,7 +1,7 @@
 import { CheckFormButton } from './dinico/CheckFormButton';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Plus, Eye, Pencil, CheckCircle2, TrendingDown, Hash, ChevronLeft, Trash2, Ban } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Eye, Pencil, CheckCircle2, TrendingDown, Hash, ChevronLeft, Trash2, Ban, Send } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -48,6 +48,9 @@ import { createReportWorkbook } from '../../utils/reportWorkbook';
 import { getCurrencyDecimalPlaces } from '../../utils/currency';
 import { SupplierLoanPayablesPanel } from '../finanzas/SupplierLoansView';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
+import { PayInvoiceGroupDialog } from './ReceiptInvoiceGroup';
+import { PaymentAccountingDialog } from './PaymentAccountingDialog';
+import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 
 interface Props {
   data: PaymentMade[];
@@ -115,7 +118,8 @@ function groupedPaymentReferenceLabel(payments: PaymentMade[]): string {
 function groupMadePayments(rows: PaymentMade[], baseCurrency: string, globalRate: number, toBaseAmount: (amount: number, currency?: string, exchangeRate?: number) => number) {
   const groups = new Map<string, PaymentMade[]>();
   rows.forEach((row) => {
-    const key = row.supplierInvoiceId ? `invoice:${row.supplierInvoiceId}` : `payment:${row.id}`;
+    const groupId = (row.supplierInvoice as any)?.groupId;
+    const key = groupId ? `invoice-group:${groupId}` : row.supplierInvoiceId ? `invoice:${row.supplierInvoiceId}` : `payment:${row.id}`;
     groups.set(key, [...(groups.get(key) || []), row]);
   });
   return [...groups.values()].map((children) => {
@@ -129,15 +133,21 @@ function groupMadePayments(rows: PaymentMade[], baseCurrency: string, globalRate
       : toBaseAmount(Number(row.amount || 0), row.currency, Number(row.exchangeRate || globalRate))), 0).toFixed(getCurrencyDecimalPlaces()));
     const sameCurrency = currencies.size <= 1;
     const isMixed = effective.length > 1 && (new Set(effective.map((row) => String(row.method || '').toUpperCase())).size > 1 || effective.some((row) => /pago mixto/i.test(String(row.notes || ''))));
+    // Factura compartida: la fila muestra la factura entera, no la parte de una recepción.
+    const sharedInvoices: any[] = (first.supplierInvoice as any)?.groupId
+      ? [...new Map(effective.map((row) => [row.supplierInvoiceId, row.supplierInvoice])).values()]
+      : [];
+    const sumShared = (field: 'total' | 'amountPaid' | 'balance') => Number(sharedInvoices.reduce((sum, invoice) => sum + Number(invoice?.[field] || 0), 0).toFixed(getCurrencyDecimalPlaces()));
     return {
       ...first,
+      ...(sharedInvoices.length ? { supplierInvoice: { ...(first.supplierInvoice as any), total: sumShared('total'), amountPaid: sumShared('amountPaid'), balance: sumShared('balance') } } : {}),
       amount: sameCurrency ? Number(effective.reduce((sum, row) => sum + Number(row.amount || 0), 0).toFixed(getCurrencyDecimalPlaces())) : baseAmount,
       currency: sameCurrency ? first.currency : baseCurrency as any,
       exchangeRate: sameCurrency ? Number(first.exchangeRate || 1) : 1,
       baseAmount,
       method: isMixed ? 'MIXED' : first.method,
       payments: ordered,
-      paymentLabel: isMixed ? 'Pago mixto' : ordered.length > 1 ? 'Pago parcial' : 'Pago único',
+      paymentLabel: sharedInvoices.length > 1 ? `${sharedInvoices.length} recepciones` : isMixed ? 'Pago mixto' : ordered.length > 1 ? 'Pago parcial' : 'Pago único',
       paymentCount: ordered.length,
       isGroupedPayment: isMixed || ordered.length > 1,
       displayReference: groupedPaymentReferenceLabel(effective),
@@ -145,9 +155,19 @@ function groupMadePayments(rows: PaymentMade[], baseCurrency: string, globalRate
   });
 }
 
+/** En filas agrupadas basta un movimiento pendiente: comparten el asiento de la factura. */
+const pendingAccountingId = (row: PaymentMade) => (row.payments?.length ? row.payments : [row]).find((payment) => payment.accountingPending)?.id;
+
+function paymentsToCancel(row: PaymentMade | undefined, fallbackId: string): PaymentMade[] {
+  const children = row?.payments?.length ? row.payments : [{ id: fallbackId } as PaymentMade];
+  if (!(row?.supplierInvoice as any)?.groupId) return children;
+  return children.filter((child) => child.isActive !== false).slice(0, 1);
+}
+
 export function PagosRealizadosView({ data, summaryData, summaryLoading, summaryError, loading, onRefresh, supplierInvoices = [], supplierCatalog = [], draftPaymentFromInvoice, onDraftConsumed, pagination, onSearchChange, selectedBranchId = '', targetId, onClearTargetId }: Props) {
   const guard = useSingleFlight();
   const { canPerform, user } = useAuth();
+  const { orderCodeOf, reference: purchaseLabel } = usePurchaseReference();
   const integrationPolicyQuery = usePurchasesIntegrationPolicy();
   const integrationPolicyReady = !integrationPolicyQuery.isFetching && !integrationPolicyQuery.isError && Boolean(integrationPolicyQuery.data);
   const accountingConnectionEnabled = integrationPolicyReady && integrationPolicyQuery.data?.accountingRequired === true;
@@ -161,6 +181,8 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   const [bills, setBills] = useState<SupplierInvoice[]>([]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [payGroupId, setPayGroupId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [localDoc, setLocalDoc] = useState<Partial<PaymentMade> | null>(null);
   const [paymentApplicationTarget, setPaymentApplicationTarget] = useState<'ADVANCE' | 'INVOICE' | 'GENERAL_BALANCE'>('ADVANCE');
   const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
@@ -173,6 +195,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   useSuggestedCheckNumbers(paymentLines, setPaymentLines);
   const [partialPaymentEnabled, setPartialPaymentEnabled] = useState(false);
   const [detailPayment, setDetailPayment] = useState<PaymentMade | null>(null);
+  const [accountingPaymentId, setAccountingPaymentId] = useState<string | null>(null);
 
   // Mantiene el panel de detalle sincronizado con la lista: si el documento cambia de estado, se actualiza sin cerrar el panel.
 
@@ -392,6 +415,8 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   const selectedInvoiceReceiptNumber = selectedInvoice
     ? ('receiptNumber' in selectedInvoice ? selectedInvoice.receiptNumber : (selectedInvoice as any).purchaseReceipt?.number)
     : null;
+  const selectedInvoiceOrderCode = orderCodeOf((selectedInvoice as any)?.supplierOrderCode
+    || (selectedInvoice as any)?.purchaseReceipt?.purchaseOrder?.supplierOrderCode);
   const selectedInvoiceDetailSummary = selectedInvoice && 'detailSummary' in selectedInvoice
     ? selectedInvoice.detailSummary
     : '';
@@ -429,6 +454,13 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     ? convertBetweenCurrencies(paymentRemainingBase, baseCurrency, selectedInvoiceCurrency, 1, selectedInvoiceRate)
     : 0;
   const paymentOverInvoiceBalance = Boolean(selectedInvoice && paymentTotalBase > selectedInvoiceBalanceBase + 0.01);
+  // Si se llega con una factura compartida ya elegida, se paga con el mismo diálogo de Recepciones.
+  const selectedGroupId: string | undefined = editingId === 'NEW' ? (selectedInvoice as any)?.groupId || undefined : undefined;
+  const activeGroupId = payGroupId || selectedGroupId;
+  const closeGroupPayment = () => {
+    setPayGroupId(null);
+    if (selectedGroupId) setLocalDoc((current) => (current ? { ...current, supplierInvoiceId: '', amount: 0 } : current));
+  };
   const paymentOverGeneralBalance = paymentApplicationTarget === 'GENERAL_BALANCE' && paymentTotalBase > selectedGeneralBalanceAvailableBase + 0.01;
   const expectedPaymentAmount = (payment: PaymentMade) => {
     const invoice = linkedInvoiceForPayment(payment) as any;
@@ -554,7 +586,11 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     { key: 'supplierInvoiceId', header: 'Destino', width: '120px',
       render: (val, row) => {
         const invoice = bills.find((bill) => bill.id === val);
-        return <span className="text-xs font-bold text-primary">{invoice?.number || (row.balanceApplicationType === 'GENERAL_BALANCE' ? 'Saldo general' : 'Anticipo')}</span>;
+        const orderCode = orderCodeOf((row.supplierInvoice as any)?.purchaseReceipt?.purchaseOrder?.supplierOrderCode);
+        return <div className="flex min-w-0 flex-col">
+          <span className="break-words text-xs font-bold text-primary">{invoice?.number || (row.balanceApplicationType === 'GENERAL_BALANCE' ? 'Saldo general' : 'Anticipo')}</span>
+          {orderCode && !(row.supplierInvoice as any)?.groupId && <span className="break-words text-[10px] text-muted-foreground">Pedido {orderCode}</span>}
+        </div>;
       } },
     { key: 'supplier',  header: 'Proveedor',
       headerExtra: <ColumnFilterMenu label="Proveedor" options={distinctSuppliers} selected={colFilters.state.supplier?.values || []} onSelect={(values) => colFilters.setValues('supplier', values)} sort={colFilters.state.supplier?.sort || null} onSort={(sort) => colFilters.setSort('supplier', sort)} />,
@@ -572,7 +608,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         <CurrencyValuationAmount amount={paidPaymentAmount(row)} sourceCurrency={linkedInvoiceForPayment(row)?.currency || row.currency} sourceExchangeRate={linkedInvoiceForPayment(row)?.exchangeRate || row.exchangeRate} className="font-black text-emerald-500" />
       ) },
     { key: 'method',    header: 'Método',     width: '160px',
-      render: (val, row) => <div className="flex min-w-0 flex-col items-start gap-1"><Badge variant="outline" className="text-[9px] uppercase bg-blue-500/10 text-blue-500 border-none">{String(val || '').toUpperCase() === 'MIXED' ? 'Pago mixto' : paymentMethodLabel(String(val || '').toUpperCase())}</Badge><span className="text-[9px] font-bold text-muted-foreground">{row.paymentLabel || 'Pago único'}{row.paymentCount && row.paymentCount > 1 ? ` · ${row.paymentCount} movimientos` : ''}</span></div> },
+      render: (val, row) => <div className="flex min-w-0 flex-col items-start gap-1"><Badge variant="outline" className="text-[9px] uppercase bg-blue-500/10 text-blue-500 border-none">{String(val || '').toUpperCase() === 'MIXED' ? 'Pago mixto' : paymentMethodLabel(String(val || '').toUpperCase())}</Badge><span className="text-[9px] font-bold text-muted-foreground">{row.paymentLabel || 'Pago único'}{row.paymentCount && row.paymentCount > 1 ? ` · ${row.paymentCount} movimientos` : ''}</span>{pendingAccountingId(row) && <Badge variant="outline" className="border-none bg-amber-500/10 text-[9px] uppercase text-amber-600 dark:text-amber-400">Por contabilizar</Badge>}</div> },
   ];
 
   const handleUpdate = async (id: string | number, updates: Partial<PaymentMade>) => {
@@ -737,12 +773,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     }
   });
 
-  const currentBills = paymentInvoiceLookupQuery.data || bills.filter((b) => {
+  const openBills: any[] = paymentInvoiceLookupQuery.data || bills.filter((b) => {
     if (!localDoc?.supplierId) return false;
     const sameSupplier = String(b.supplierId || '') === String(localDoc.supplierId || '');
     const isOpen = ['PENDING', 'PARTIAL', 'CREDIT', 'OVERDUE'].includes(String(b.status || '').toUpperCase());
     return sameSupplier && isOpen && Number(b.balance ?? b.total ?? 0) > 0.01;
   });
+  // Una factura compartida se ofrece una sola vez.
+  const currentBills = openBills.filter((bill, index) => !bill.groupId || openBills.findIndex((other) => other.groupId === bill.groupId) === index);
 
   const handleDownloadPaymentPdf = async (payment: PaymentMade, format: PdfDownloadFormat = 'configured') => {
     const exportToastId = toast.loading('Generando comprobante de pago...');
@@ -868,14 +906,24 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       disabled={(isNew ? !canCreatePayment : !canEditPayment) || paymentInvoiceLookupQuery.isFetching}
                       options={currentBills.map((s) => {
                         const receiptNumber = 'receiptNumber' in s ? s.receiptNumber : null;
+                        const shared = s.groupId ? openBills.filter((other) => other.groupId === s.groupId) : [];
+                        const reference = purchaseLabel(s.supplierOrderCode || s.purchaseReceipt?.purchaseOrder?.supplierOrderCode, receiptNumber);
+                        // Factura compartida: todos sus pedidos; si alguno no tiene, se dice cuántas recepciones son.
+                        const orderCodes = shared.map((other) => orderCodeOf(other.supplierOrderCode)).filter(Boolean);
+                        const sharedReference = orderCodes.length === shared.length
+                          ? `Pedidos ${[...new Set(orderCodes)].join(', ')}`
+                          : `${shared.length} recepciones`;
+                        const balance = shared.length
+                          ? shared.reduce((sum, other) => sum + Number(other.balance ?? other.total ?? 0), 0)
+                          : Number(s.balance ?? s.total ?? 0);
                         const detailSummary = 'detailSummary' in s ? s.detailSummary : '';
                         const invoiceCurrency = String(s.currency || baseCurrency).toUpperCase() === 'USD' ? 'USD' : 'NIO';
                         return {
                           label: [
                             `Factura ${s.number}`,
-                            receiptNumber ? `Recepción ${receiptNumber}` : 'Sin recepción vinculada',
-                            detailSummary,
-                            `Saldo ${formatExplicitAmount(Number(s.balance ?? s.total ?? 0), invoiceCurrency)}`,
+                            shared.length > 1 ? sharedReference : reference || 'Sin recepción vinculada',
+                            shared.length > 1 ? '' : detailSummary,
+                            `Saldo ${formatExplicitAmount(balance, invoiceCurrency)}`,
                           ].filter(Boolean).join(' · '),
                           description: `Vence ${s.dueDate ? formatDateEs(s.dueDate) : 'sin fecha'}`,
                           value: s.id,
@@ -884,6 +932,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       value={localDoc.supplierInvoiceId || ''}
                       onChange={(val) => {
                           const b = currentBills.find(x => x.id === val);
+                          if (b?.groupId) { setPayGroupId(b.groupId); return; }
                           const nextCurrency = displayCurrency;
                           const nextAmount = Number(b ? (b.balance ?? b.total) : (localDoc.amount || 0));
                           const nextAmountInPaymentCurrency = b
@@ -1011,8 +1060,8 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Liquidación de la factura</p>
                         <p className="mt-1 text-[10px] text-muted-foreground">Puede pagarla completa o registrar un abono para continuar después.</p>
-                        {(selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-1 text-[10px] font-semibold text-foreground">{[
-                          selectedInvoiceReceiptNumber ? `Recepción ${selectedInvoiceReceiptNumber}` : '',
+                        {(selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-1 text-[10px] font-semibold text-foreground">{[
+                          purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
                           selectedInvoiceDetailSummary,
                         ].filter(Boolean).join(' · ')}</p>}
                       </div>
@@ -1084,6 +1133,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
             </CardContent>
           </Card>
         </div>
+        {activeGroupId && <PayInvoiceGroupDialog
+          key={activeGroupId}
+          groupId={activeGroupId}
+          onClose={closeGroupPayment}
+          onSaved={() => { setPayGroupId(null); setEditingId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
+          accountingConnectionEnabled={accountingConnectionEnabled}
+          financeConnectionEnabled={financeConnectionEnabled}
+        />}
       </div>
     );
   }
@@ -1160,7 +1217,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
             const paymentIds = new Set<string>();
             ids.forEach((id) => {
               const grouped = filteredData.find((payment) => payment.id === String(id));
-              const details = grouped?.payments?.length ? grouped.payments : [{ id: String(id) } as PaymentMade];
+              const details = paymentsToCancel(grouped, String(id));
               details.forEach((payment) => { if (payment.id && !String(payment.id).startsWith('new-')) paymentIds.add(String(payment.id)); });
             });
             if (!paymentIds.size) return;
@@ -1174,11 +1231,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
               <div className="flex items-center gap-1">
                 <Button title="Ver detalle completo" aria-label="Ver detalle completo del pago" variant="ghost" size="icon" className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary" onClick={() => { setDetailPayment(null); setEditingId(row.id); }}><Eye className="size-4" /></Button>
                 {canPerform('PURCHASES_PAYMENTS', 'edit') && !row.isGroupedPayment && <Button title="Editar pago" aria-label="Editar pago" variant="ghost" size="icon" className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary" onClick={(event) => { event.stopPropagation(); setDetailPayment(null); setEditingId(row.id); }}><Pencil className="size-4" /></Button>}
+                {canPerform('PURCHASES_PAYMENTS', 'edit') && pendingAccountingId(row) && <Button title="Enviar a contabilizar" aria-label="Enviar a contabilizar" variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg text-amber-600 hover:bg-amber-500/10 dark:text-amber-400" onClick={(event) => { event.stopPropagation(); setAccountingPaymentId(pendingAccountingId(row)!); }}><Send className="size-4" /></Button>}
               </div>
           )}
         />
       </div>
       <SupplierLoanPayablesPanel branchId={selectedBranchId} />
+      {accountingPaymentId && <PaymentAccountingDialog paymentId={accountingPaymentId} onClose={() => setAccountingPaymentId(null)}
+        onSaved={() => { setAccountingPaymentId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }} />}
       <SalesDocumentDetailSheet
         document={detailPayment ? {
           id: detailPayment.id,
@@ -1192,13 +1252,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           sourceExchangeRate: detailPayment.exchangeRate,
           summaryDetails: [{ label: 'Tipo', value: detailPayment.paymentLabel || 'Pago único' }, { label: 'Método', value: getMethodLabel(detailPayment.method) }],
           metadata: [{ label: 'Fecha', value: detailPayment.date ? formatDateEs(detailPayment.date) : 'No disponible' }, { label: 'Destino', value: linkedInvoiceForPayment(detailPayment)?.number || (detailPayment.balanceApplicationType === 'GENERAL_BALANCE' ? 'Abono al saldo general' : 'Anticipo') }, { label: 'Referencia', value: detailPayment.displayReference || paymentReferenceLabel(detailPayment) }],
-          lines: (detailPayment.payments?.length ? detailPayment.payments : [detailPayment]).map((payment, index) => ({ id: String(payment.id || index), description: getMethodLabel(payment.method), quantity: 1, unitPriceLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), totalLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), secondaryLabel: `Referencia: ${paymentReferenceLabel(payment)}${payment.bankAccountId ? ` · Banco: ${payment.bankAccountId}` : ''}` })),
+          lines: (detailPayment.payments?.length ? detailPayment.payments : [detailPayment]).map((payment, index) => ({ id: String(payment.id || index), description: getMethodLabel(payment.method), quantity: 1, unitPriceLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), totalLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), secondaryLabel: `${(detailPayment.supplierInvoice as any)?.groupId ? `${purchaseLabel((payment.supplierInvoice as any)?.purchaseReceipt?.purchaseOrder?.supplierOrderCode, (payment.supplierInvoice as any)?.purchaseReceipt?.number) || 'Recepción'} · ` : ''}Referencia: ${paymentReferenceLabel(payment)}${payment.bankAccountId ? ` · Banco: ${payment.bankAccountId}` : ''}` })),
           notes: detailPayment.notes,
         } : null}
         entity="PAYMENT_MADE"
         open={Boolean(detailPayment)}
         onClose={() => setDetailPayment(null)}
         extraActions={detailPayment ? <>
+          {canPerform('PURCHASES_PAYMENTS', 'edit') && pendingAccountingId(detailPayment) && <Button type="button" className="gap-2 rounded-xl text-xs" onClick={() => { setAccountingPaymentId(pendingAccountingId(detailPayment)!); setDetailPayment(null); }}><Send className="size-4" /> Enviar a contabilizar</Button>}
           {canPerform('PURCHASES_PAYMENTS', 'export') && (detailPayment.isGroupedPayment
             ? (detailPayment.payments || []).filter((row) => String(row.method || '').toUpperCase() === 'CHECK').map((row) => <CheckFormButton key={row.id} payment={{ ...detailPayment, ...row, supplier: row.supplier || detailPayment.supplier, supplierInvoice: row.supplierInvoice || detailPayment.supplierInvoice, notes: row.notes || detailPayment.notes }} />)
             : <CheckFormButton payment={detailPayment} />)}
@@ -1211,7 +1272,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         open={pendingCancelId !== null}
         onOpenChange={(open) => { if (!open && !cancelLoading) { setPendingCancelId(null); setPendingBulkPaymentIds(null); setPendingCancelGroup(null); setCancelReason(''); setCancelReasonAttempted(false); } }}
         title={pendingBulkPaymentIds ? `¿Anular ${pendingBulkPaymentIds.length} pagos?` : '¿Anular pago?'}
-        description="El pago quedará anulado y se revertirá el saldo del proveedor y la factura asociada. Esta acción no se puede deshacer."
+        description="El pago quedará anulado y se revertirá el saldo del proveedor y la factura asociada. Si la factura abarca varias recepciones, se anulan los pagos de todas. Esta acción no se puede deshacer."
         confirmLabel={pendingBulkPaymentIds ? 'Anular pagos' : 'Anular Pago'}
         variant="destructive"
         loading={cancelLoading}
@@ -1221,7 +1282,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           const cancelToastId = toast.loading(pendingBulkPaymentIds ? `Anulando ${pendingBulkPaymentIds.length} pagos a proveedor...` : 'Anulando pago a proveedor...');
           try {
             setCancelLoading(true);
-            const details = pendingCancelGroup?.payments?.length ? pendingCancelGroup.payments : [{ id: pendingCancelId } as PaymentMade];
+            const details = paymentsToCancel(pendingCancelGroup || undefined, pendingCancelId);
             const paymentIds = pendingBulkPaymentIds || [...new Set(details.map((payment) => String(payment.id)).filter((id) => id && !id.startsWith('new-')))]
             for (const paymentId of paymentIds) {
               await paymentsService.cancel(paymentId, cancelReason.trim());

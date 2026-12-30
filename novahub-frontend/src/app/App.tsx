@@ -22,6 +22,7 @@ import { useIncomingNotificationAlert } from './hooks/useIncomingNotificationAle
 import { BrowserNotificationPrompt } from './components/notificaciones/BrowserNotificationPrompt';
 import { InstallAppPrompt } from './components/notificaciones/InstallAppPrompt';
 import { CheckinPromptHost } from './components/seguimiento/CheckinPromptHost';
+import { PriceListReminderHost } from './components/compras/PriceListReminderHost';
 import { AutoAttendanceEntry } from './components/seguimiento/AutoAttendanceEntry';
 import { safeGetItem, safeSetItem, safeRemoveItem } from './services/safe-storage';
 import { clearClientCaches, isDynamicImportLoadError, loadModuleWithChunkRecovery } from './utils/chunk-recovery';
@@ -945,6 +946,7 @@ function AppContent() {
       <BrowserNotificationPrompt />
       <InstallAppPrompt />
       <CheckinPromptHost />
+      <PriceListReminderHost />
       <AutoAttendanceEntry />
       {(user?.userType === 'manager' || user?.role === 'manager') && !user.isPlatformAdmin && !isImpersonating ? (
         <Suspense fallback={<PageLoader />}><ManagerPage key={`manager-${sessionStartVersion}-${user.id}-${user.clientTenantId || user.tenantId}`} /></Suspense>

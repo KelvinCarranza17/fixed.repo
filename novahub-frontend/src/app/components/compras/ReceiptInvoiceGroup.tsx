@@ -4,6 +4,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Badge } from '../ui/badge';
+import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { BankAccountSelect } from '../ui/BankAccountSelect';
@@ -63,7 +64,7 @@ export function ReceiptSelectionBar({ receipts, canLink, canCancel, onRemove, on
           {canLink && <> · {money(total, receiptCurrency(receipts[0]))}</>}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {canLink && <Button type="button" size="sm" className="rounded-xl" disabled={receipts.length < 2} title={receipts.length < 2 ? 'Marca al menos dos recepciones' : undefined} onClick={onLink}><Link2 className="mr-2 size-4" />Vincular factura</Button>}
+          {canLink && <Button type="button" size="sm" className="rounded-xl" onClick={onLink}><Link2 className="mr-2 size-4" />Vincular factura</Button>}
           {canCancel && <Button type="button" size="sm" variant="destructive" className="rounded-xl" onClick={onCancel}>Cancelar recepciones</Button>}
           <Button type="button" size="sm" variant="ghost" className="rounded-xl" onClick={onClear}>Quitar selección</Button>
         </div>
@@ -79,13 +80,14 @@ export function ReceiptSelectionBar({ receipts, canLink, canCancel, onRemove, on
           </li>
         ))}
       </ul>
-      {canLink && receipts.length < 2 && <p className="text-[11px] text-muted-foreground">Marca otra recepción del mismo proveedor para compartir la factura.</p>}
+      {canLink && receipts.length < 2 && <p className="text-[11px] text-muted-foreground">Puedes vincular la factura solo a esta, o marcar otras del mismo proveedor para compartirla.</p>}
     </section>
   );
 }
 
 export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: any[]; onClose: () => void; onSaved: () => void }) {
   const guard = useSingleFlight();
+  const { reference } = usePurchaseReference();
   const [number, setNumber] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
@@ -94,13 +96,12 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
 
   const save = guard('linkInvoice', async () => {
     if (!number.trim()) return toast.error('Ingresa el número de factura del proveedor.');
-    if (files.length === 0) return toast.error('Selecciona al menos una imagen o PDF de la factura.');
     setSaving(true);
-    const toastId = toast.loading('Vinculando factura a las recepciones...');
+    const toastId = toast.loading('Vinculando factura...');
     try {
       const attachments = await uploadEvidence(files, `recepciones/${receipts[0].id}`, false);
       await purchaseReceiptsService.registerInvoiceGroup({ receiptIds: receipts.map((receipt) => String(receipt.id)), number: number.trim(), date: date || undefined, dueDate: dueDate || undefined, attachments });
-      toast.success(`Factura ${number.trim()} vinculada a ${receipts.length} recepciones. Ya puedes pagarla.`, { id: toastId });
+      toast.success(`Factura ${number.trim()} vinculada a ${receipts.length === 1 ? receipts[0].number : `${receipts.length} recepciones`}. Ya puedes pagarla.`, { id: toastId });
       onSaved();
     } catch (error: any) {
       toast.error(errorMessage(error, 'No se pudo vincular la factura.'), { id: toastId });
@@ -114,11 +115,11 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
       <DialogContent className="max-h-[92vh] w-[calc(100vw-1rem)] !max-w-xl overflow-y-auto rounded-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 nh-module-title"><Link2 className="size-5 text-primary" />Vincular factura</DialogTitle>
-          <DialogDescription>Un solo número de factura para {receipts.length} recepciones de {receipts[0]?.supplier?.name || 'este proveedor'}. Se pagarán juntas.</DialogDescription>
+          <DialogDescription>{receipts.length === 1 ? `Factura de ${receipts[0]?.number} de ${receipts[0]?.supplier?.name || 'este proveedor'}.` : `Un solo número de factura para ${receipts.length} recepciones de ${receipts[0]?.supplier?.name || 'este proveedor'}. Se pagarán juntas.`}</DialogDescription>
         </DialogHeader>
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-border bg-muted/10 p-3 text-xs">
           {receipts.map((receipt) => (
-            <li key={receipt.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{receipt.number} · {receipt.purchaseOrder?.number || 'Sin orden'}</span><span className="shrink-0 font-bold tabular-nums">{money(receiptTotal(receipt), receiptCurrency(receipt))}</span></li>
+            <li key={receipt.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{reference(receipt.purchaseOrder?.supplierOrderCode, receipt.number)} · {receipt.purchaseOrder?.number || 'Sin orden'}</span><span className="shrink-0 font-bold tabular-nums">{money(receiptTotal(receipt), receiptCurrency(receipt))}</span></li>
           ))}
           <li className="flex justify-between gap-3 border-t border-border pt-2 font-black text-primary"><span>Total factura</span><span className="tabular-nums">{receipts[0] ? money(receipts.reduce((sum, receipt) => sum + receiptTotal(receipt), 0), receiptCurrency(receipts[0])) : ''}</span></li>
         </ul>
@@ -127,7 +128,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
           <div><Label htmlFor="group-invoice-date">Fecha factura</Label><Input id="group-invoice-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} disabled={saving} /></div>
           <div><Label htmlFor="group-invoice-due">Vencimiento</Label><Input id="group-invoice-due" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} disabled={saving} /><p className="mt-1 text-[10px] text-muted-foreground">Vacío usa el plazo del proveedor.</p></div>
           <div className="sm:col-span-2">
-            <Label htmlFor="group-invoice-files" required>Evidencia de factura</Label>
+            <Label htmlFor="group-invoice-files">Evidencia de factura (opcional)</Label>
             <Input id="group-invoice-files" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setFiles(Array.from(event.target.files || []))} disabled={saving} />
             {files.length > 0 && <p className="mt-1 flex items-center gap-1 break-words text-[10px] font-bold text-primary"><Paperclip className="size-3 shrink-0" />{files.map((file) => file.name).join(', ')}</p>}
           </div>
@@ -143,6 +144,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
 
 export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingConnectionEnabled, financeConnectionEnabled }: { groupId: string; onClose: () => void; onSaved: () => void; accountingConnectionEnabled: boolean; financeConnectionEnabled: boolean }) {
   const guard = useSingleFlight();
+  const { reference: purchaseLabel } = usePurchaseReference();
   const [group, setGroup] = useState<SupplierInvoiceGroup | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('CASH');
   const [bankAccountId, setBankAccountId] = useState<string | undefined>();
@@ -202,7 +204,7 @@ export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingCon
             <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-border bg-muted/10 p-3 text-xs">
               {group.invoices.map((invoice) => (
                 <li key={invoice.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 break-words">{invoice.purchaseReceipt?.number || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
+                  <span className="min-w-0 break-words">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
                   <span className="flex shrink-0 items-center gap-2 font-bold tabular-nums">{Number(invoice.balance) <= 0.01 && <Badge variant="outline">Pagada</Badge>}{money(Number(invoice.balance), group.currency)}</span>
                 </li>
               ))}

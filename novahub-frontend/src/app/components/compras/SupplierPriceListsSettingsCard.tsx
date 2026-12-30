@@ -8,7 +8,7 @@ import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettin
 import { Card, CardContent } from '../ui/card';
 import { Switch } from '../ui/switch';
 
-type ToggleKey = 'supplierPriceListsEnabled' | 'supplierPriceManualEdit' | 'costPerPurchaseEnabled';
+type ToggleKey = 'supplierPriceListsEnabled' | 'supplierPriceManualEdit' | 'costPerPurchaseEnabled' | 'payOnlyLinkedInvoices' | 'deferPaymentAccounting';
 
 const OPTIONS: Array<{ key: ToggleKey; title: string; help: string; requires?: ToggleKey }> = [
   {
@@ -26,6 +26,16 @@ const OPTIONS: Array<{ key: ToggleKey; title: string; help: string; requires?: T
     key: 'costPerPurchaseEnabled',
     title: 'Costo por pedido (sin promediar)',
     help: 'Cada recepción conserva su costo. Cambia inventario, kárdex, contabilidad y reportes desde que se enciende; no recalcula lo anterior. Al apagarlo se vuelve a promediar lo que quede.',
+  },
+  {
+    key: 'payOnlyLinkedInvoices',
+    title: 'Pagar solo recepciones con factura vinculada',
+    help: 'En Recepciones, «Pagar» aparece únicamente cuando la factura ya está vinculada, y las compras se muestran por su número de pedido. Los anticipos y abonos al saldo siguen disponibles en Pagos realizados.',
+  },
+  {
+    key: 'deferPaymentAccounting',
+    title: 'Contabilizar los pagos cuando yo decida',
+    help: 'El pago se registra y mueve saldos y bancos, pero su asiento queda en borrador hasta usar «Enviar a contabilizar» en Pagos realizados, donde puedes revisar y cambiar las cuentas.',
   },
 ];
 

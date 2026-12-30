@@ -76,7 +76,7 @@ export interface SupplierInvoiceGroup {
   number: string;
   currency: string;
   supplier?: { id: string; name: string };
-  invoices: Array<{ id: string; balance: number | string; total: number | string; purchaseReceipt?: { number: string } | null; purchaseOrder?: { number: string } | null }>;
+  invoices: Array<{ id: string; balance: number | string; total: number | string; purchaseReceipt?: { number: string } | null; purchaseOrder?: { number: string; supplierOrderCode?: string | null } | null }>;
 }
 
 export interface PurchaseReceiptSummary {
@@ -98,7 +98,9 @@ export interface SupplierInvoicePaymentLookup {
   exchangeRate: number;
   dueDate: string;
   status: string;
+  groupId?: string | null;
   receiptNumber?: string | null;
+  supplierOrderCode?: string | null;
   receiptDate?: string | null;
   detailSummary?: string;
 }
@@ -181,6 +183,15 @@ export interface PaymentMadeSummary {
   valuationGroups: Array<{ currency: string; exchangeRate: number; amount: number }>;
 }
 
+export interface PaymentAccountingPreview {
+  entryId: string;
+  number: string;
+  date: string;
+  description: string;
+  lines: Array<{ id: string; accountId: string; accountLabel: string; description?: string | null; debit: number; credit: number }>;
+  accounts: Array<{ id: string; code: string; name: string }>;
+}
+
 export const paymentsMadeService = {
   getIntegrationPolicy: () => api.get<{ accountingEnabled: boolean; accountingRequired: boolean; autoGenEnabled: boolean; financeEnabled: boolean; routes: Record<string, any> }>('/purchases/integration-policy'),
   getAll: (filters?: ApiFilters, signal?: AbortSignal) => api.get<PaginatedResponse<PaymentMade>>('/purchases/payments', { params: filters as any, signal }),
@@ -188,6 +199,8 @@ export const paymentsMadeService = {
   create: (data: Partial<PaymentMade>) => api.post<PaymentMade>('/purchases/payments', data),
   createMixed: (data: PurchaseMixedPaymentInput) => api.post<PaymentMade>('/purchases/payments/mixed', data),
   update: (id: string, data: Partial<PaymentMade>) => api.patch<PaymentMade>(`/purchases/payments/${id}`, data),
+  accountingPreview: (id: string) => api.get<PaymentAccountingPreview>(`/purchases/payments/${id}/accounting`),
+  postAccounting: (id: string, lines: Array<{ id: string; accountId: string }>) => api.post<{ number: string }>(`/purchases/payments/${id}/accounting`, { lines }),
   checkNumber: (number: string, excludeId?: string) =>
     api.get<{ exists: boolean; record?: Pick<PaymentMade, 'id' | 'number' | 'isActive'> }>(`/purchases/payments/check-number/${encodeURIComponent(number)}`, excludeId ? ({ excludeId } as any) : undefined),
   cancel: (id: string, reason?: string) => api.post<PaymentMade>(`/purchases/payments/${id}/cancel`, { reason }),

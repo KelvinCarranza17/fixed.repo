@@ -56,6 +56,8 @@ import { firstReadable } from '../../utils/displayText';
 import { unitAllowsFractions, useProductCatalogOptions } from '../inventory/ProductCatalogOptions';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { LinkInvoiceDialog, PayInvoiceGroupDialog, ReceiptSelectionBar } from './ReceiptInvoiceGroup';
+import { usePurchaseReference } from '../../hooks/usePurchaseReference';
+import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 
 interface Props { data: PurchaseReceipt[]; summaryData?: PurchaseReceiptSummary; summaryLoading?: boolean; summaryError?: boolean; summarySearch?: string; loading: boolean; onRefresh: () => void; supplierCatalog?: Supplier[]; accountCatalog?: any[]; warehouseCatalog?: Warehouse[]; orderCatalog?: PurchaseOrder[]; productCatalog?: any[]; productCategories?: any[]; selectedBranchId?: string; pagination?: SalesPaginationControls; onSearchChange?: (value: string) => void; purchaseAlert?: PurchaseAlertDetail; targetId?: string | null; onClearTargetId?: () => void; }
 
@@ -263,6 +265,7 @@ function getWarehouseWarningLabels(items: any[]) {
 interface ReceiptPaymentDraft {
   receiptId: string;
   receiptNumber: string;
+  supplierOrderCode?: string;
   supplierName: string;
   supplierId: string;
   supplierInvoiceId?: string;
@@ -366,9 +369,8 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
     if (!canRegisterInvoice) return toast.error('Tu rol no permite registrar facturas de proveedor.');
     setInvoiceValidationAttempted(true);
     if (!invoiceNumber.trim()) return toast.error('Ingresa el número de factura del proveedor.');
-    if (invoiceFiles.length === 0) return toast.error('Selecciona al menos una imagen o PDF de la factura.');
     setInvoiceSaving(true);
-    const invoiceToastId = toast.loading('Registrando factura y evidencia...');
+    const invoiceToastId = toast.loading('Registrando factura...');
     try {
       const invoice = await onRegisterInvoice({ draft, number: invoiceNumber.trim(), date: invoiceDate, dueDate: invoiceDueDate, files: invoiceFiles });
       const savedInvoice = invoice?.data ?? invoice;
@@ -428,7 +430,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
         method: effectiveLines[0].method,
         bankAccountId: effectiveLines.length === 1 && isBankPaymentMethod(effectiveLines[0].method, true) ? effectiveLines[0].bankAccountId : undefined,
         reference: effectiveLines.length === 1 && requiresPaymentReference(effectiveLines[0].method) ? effectiveLines[0].reference : undefined,
-        notes: notes.trim() || `Pago de la recepción ${draft.receiptNumber}`,
+        notes: notes.trim() || (draft.supplierOrderCode ? `Pago del pedido ${draft.supplierOrderCode}` : `Pago de la recepción ${draft.receiptNumber}`),
       };
       const payment = effectiveLines.length > 1
         ? await paymentsService.createMixed({
@@ -490,7 +492,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             <span className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">{draft?.invoiceOnly ? <FileText className="size-5" /> : <CircleDollarSign className="size-5" />}</span>
             {draft?.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar pago de la recepción'}
           </DialogTitle>
-          <DialogDescription>{draft?.invoiceOnly ? 'El proveedor te entrega la mercancía a crédito: adjunta su factura para crear la cuenta por pagar y liquidarla después.' : 'El pago quedará guardado también en Pagos realizados y actualizará el saldo de la cuenta por pagar.'}</DialogDescription>
+          <DialogDescription>{draft?.invoiceOnly ? 'El proveedor te entrega la mercancía a crédito: registra su factura para crear la cuenta por pagar y liquidarla después.' : 'El pago quedará guardado también en Pagos realizados y actualizará el saldo de la cuenta por pagar.'}</DialogDescription>
           <PurchaseViewTutorial view="payments" context="form" labelOverride={draft?.invoiceOnly ? 'Cómo registrar compra a crédito' : 'Cómo registrar pago'} targetPrefix="purchases-payment" />
         </DialogHeader>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
@@ -499,7 +501,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" data-tour="purchases-payment-summary">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{draft.receiptNumber} · {draft.supplierName || 'Proveedor'}</p>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{draft.supplierOrderCode ? `Pedido ${draft.supplierOrderCode}` : `Recepción ${draft.receiptNumber}`} · {draft.supplierName || 'Proveedor'}</p>
                   <p className="mt-1 text-2xl font-black text-primary">Total a pagar: {formatReceiptAmount(draft.amount, draft.currency)}</p>
                   <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Factura: {draft.invoiceNumber || 'Pendiente de registrar'}</p>
                 </div>
@@ -509,8 +511,8 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             {!invoiceId ? (
               <div className="space-y-4 rounded-2xl border border-primary/25 bg-primary/[0.03] p-4">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-widest text-foreground">{draft.invoiceOnly ? 'Factura de compra a crédito' : 'Evidencia de factura y cuenta por pagar'}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{draft.invoiceOnly ? 'Registra el número, las fechas y la evidencia. El saldo quedará pendiente de pago.' : 'Registra la factura del proveedor y su evidencia aquí.'}</p>
+                  <p className="text-xs font-black uppercase tracking-widest text-foreground">{draft.invoiceOnly ? 'Factura de compra a crédito' : 'Factura y cuenta por pagar'}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{draft.invoiceOnly ? 'Registra el número y las fechas; la evidencia es opcional. El saldo quedará pendiente de pago.' : 'Registra la factura del proveedor aquí.'}</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
@@ -523,13 +525,12 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
                   <div><p className="mb-1 text-[10px] font-black uppercase tracking-widest">Total factura · calculado ({getReceiptCurrencyMeta(draft.currency).symbol})</p><Input value={formatReceiptAmount(draft.amount, draft.currency)} readOnly aria-readonly="true" disabled={invoiceSaving} className="h-10 border-primary/30 bg-primary/5 font-black text-primary" /></div>
                 </div>
                 <div>
-                  <Label htmlFor="receipt-invoice-evidence" required className="mb-1 text-[10px] font-black uppercase tracking-widest">Evidencia de factura</Label>
-                  <Input id="receipt-invoice-evidence" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setInvoiceFiles(Array.from(event.target.files || []))} disabled={invoiceSaving} required aria-invalid={invoiceValidationAttempted && invoiceFiles.length === 0} aria-describedby={invoiceValidationAttempted && invoiceFiles.length === 0 ? 'receipt-invoice-evidence-error' : undefined} className="h-10 bg-background text-xs" />
-                  {invoiceValidationAttempted && invoiceFiles.length === 0 && <p id="receipt-invoice-evidence-error" role="alert" className="mt-1 text-[10px] text-destructive">Adjunta al menos una imagen o PDF de la factura.</p>}
+                  <Label htmlFor="receipt-invoice-evidence" className="mb-1 text-[10px] font-black uppercase tracking-widest">Evidencia de factura (opcional)</Label>
+                  <Input id="receipt-invoice-evidence" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setInvoiceFiles(Array.from(event.target.files || []))} disabled={invoiceSaving} className="h-10 bg-background text-xs" />
                   <p className="mt-1 text-[10px] text-muted-foreground">Imagen original hasta 10 MB; se optimiza. PDF hasta 10 MB.</p>
                   {invoiceFiles.length > 0 && <p className="mt-1 flex items-center gap-1 truncate text-[10px] font-bold text-primary"><Paperclip className="size-3 shrink-0" />{invoiceFiles.map((file) => file.name).join(', ')}</p>}
                 </div>
-                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar evidencia y continuar')}</Button>
+                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar factura y continuar')}</Button>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -656,6 +657,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const [selection, setSelection] = useState<PurchaseReceipt[]>([]);
   const [linkingInvoice, setLinkingInvoice] = useState(false);
   const [payGroupId, setPayGroupId] = useState<string | null>(null);
+  const { payOnlyLinkedInvoices } = usePurchaseGeneralSettings();
+  const { orderCodeOf } = usePurchaseReference();
 
   // Mantiene el panel de detalle sincronizado con la lista: si el documento cambia de estado, se actualiza sin cerrar el panel.
 
@@ -748,6 +751,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const filtered = data.filter(r => {
     if (statusFilter !== 'ALL' && getReceiptDisplayStatus(r) !== statusFilter) return false;
     return (r.number||'').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String((r.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (r.supplier?.name||'').toLowerCase().includes(searchTerm.toLowerCase());
   });
 
@@ -845,6 +849,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const summarySearchRows = fallbackSummaryRows.filter((receipt) =>
     !normalizedSummarySearch
     || String(receipt.number || '').toLowerCase().includes(normalizedSummarySearch)
+    || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(normalizedSummarySearch)
     || String(receipt.supplier?.name || '').toLowerCase().includes(normalizedSummarySearch),
   );
   const summaryRowsWithoutStatusFilter = colFilters.applyTo(summarySearchRows, filterGetters);
@@ -875,6 +880,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         if (statusFilter !== 'ALL' && getReceiptDisplayStatus(receipt) !== statusFilter) return false;
         const search = searchTerm.toLowerCase();
         return (receipt.number || '').toLowerCase().includes(search)
+          || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(search)
           || (receipt.supplier?.name || '').toLowerCase().includes(search);
       });
       const exportRows = colFilters.applyTo(exportFiltered, filterGetters);
@@ -886,7 +892,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         title: 'Recepciones de compra',
         rows: exportRows,
         subtitle: [`Búsqueda: ${searchTerm || 'Todas'}`, `Estado: ${statusFilter}`, selectedBranchId ? `Sucursal: ${selectedBranchId}` : '', exportFilter === 'paid' ? 'Solo pagadas' : ''].filter(Boolean).join(' · '),
-        summary: { label: 'Total general', value: formatConvertedAmount(totalBase, baseCurrency, 1), columnIndex: 4 },
+        summary: { label: 'Total general', value: formatConvertedAmount(totalBase, baseCurrency, 1), columnIndex: payOnlyLinkedInvoices ? 5 : 4 },
         summaryPlacement: 'footer',
         tenantName: user?.tenantName || '',
         tenantLogo: user?.sessionBranding?.logo || null,
@@ -894,6 +900,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         targetKey: 'compras.purchase-receipt',
         columns: [
           { label: 'N° Recepción', width: 16, value: (row) => row.number },
+          ...(payOnlyLinkedInvoices ? [{ label: 'N° Pedido', width: 12, value: (row: any) => row.purchaseOrder?.supplierOrderCode || '—' }] : []),
           { label: 'Proveedor', width: 22, value: (row) => row.supplier?.name || 'Sin proveedor' },
           { label: 'Fecha', width: 12, value: (row) => row.date ? formatDateEs(row.date) : '—' },
           { label: 'Comprometido', width: 17, align: 'right', value: (row) => formatConvertedAmount(expectedReceiptPayment(row), receiptExpectedCurrency(row), row.purchaseOrder?.exchangeRate || row.exchangeRate) },
@@ -918,6 +925,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         if (statusFilter !== 'ALL' && getReceiptDisplayStatus(receipt) !== statusFilter) return false;
         const search = searchTerm.toLowerCase();
         return (receipt.number || '').toLowerCase().includes(search)
+          || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(search)
           || (receipt.supplier?.name || '').toLowerCase().includes(search);
       });
       const exportRows = colFilters.applyTo(exportFiltered, filterGetters);
@@ -929,6 +937,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           const paidRate = activeReceiptInvoices(row)[0]?.exchangeRate || row.exchangeRate;
           return {
             Numero: row.number || '—',
+            ...(payOnlyLinkedInvoices ? { Pedido: (row.purchaseOrder as any)?.supplierOrderCode || '—' } : {}),
             Proveedor: row.supplier?.name || 'Sin proveedor',
             Fecha: row.date || '—',
             Comprometido: convertDisplayAmount(expectedReceiptPayment(row), expectedCurrency, row.purchaseOrder?.exchangeRate || row.exchangeRate),
@@ -1053,6 +1062,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           {invoice?.number && <span className="break-words text-[10px] text-muted-foreground">Fact. {invoice.number}{invoice.groupId ? ' · compartida' : ''}</span>}
         </div>;
       } },
+    ...(payOnlyLinkedInvoices ? [{ key: 'supplierOrderCode', header: 'N° Pedido', width: '120px',
+      render: (_v: any, row: any) => <span className="break-words font-mono text-xs font-bold">{row.purchaseOrder?.supplierOrderCode || '-'}</span> }] as ColumnDef<PurchaseReceipt>[] : []),
     { key: 'supplier',  header: 'Proveedor',   width: '200px',
       headerExtra: <ColumnFilterMenu label="Proveedor" options={distinctSuppliers} selected={colFilters.state.supplier?.values || []} onSelect={(values) => colFilters.setValues('supplier', values)} sort={colFilters.state.supplier?.sort || null} onSort={(sort) => colFilters.setSort('supplier', sort)} />,
       render: (_v, row) => <span className="font-bold text-sm">{row.supplier?.name||'-'}</span> },
@@ -1252,6 +1263,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
     setPaymentDraft({
       receiptId: String(receipt.id),
       receiptNumber: String(receipt.number || ''),
+      supplierOrderCode: orderCodeOf((receipt.purchaseOrder as any)?.supplierOrderCode),
       supplierName: String(receipt.supplier?.name || ''),
       supplierId: String(receipt.supplierId || ''),
       supplierInvoiceId: invoice?.id ? String(invoice.id) : '',
@@ -1262,7 +1274,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
       currency: normalizeReceiptCurrency(invoice?.currency || receipt.currency),
       exchangeRate: Number(invoice?.exchangeRate || receipt.exchangeRate || 1),
       reference: '',
-      notes: `Pago de la recepción ${receipt.number || ''}`,
+      notes: orderCodeOf((receipt.purchaseOrder as any)?.supplierOrderCode) ? `Pago del pedido ${(receipt.purchaseOrder as any).supplierOrderCode}` : `Pago de la recepción ${receipt.number || ''}`,
       invoiceOnly,
     });
   };
@@ -2326,7 +2338,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
             const canAccessPaymentAction = Boolean(payableInvoice)
               && canPerform('PURCHASES_PAYMENTS', 'read')
               && canPerform('PURCHASES_PAYMENTS', 'pay');
-            const canAccessInvoiceAndPaymentAction = isPayableReceipt && !activeInvoice && !needsInventorySync
+            const canAccessInvoiceAndPaymentAction = !payOnlyLinkedInvoices && isPayableReceipt && !activeInvoice && !needsInventorySync
               && canPerform('PURCHASES_PAYMENTS', 'read')
               && canPerform('PURCHASES_PAYMENTS', 'pay')
               && canPerform('PURCHASES_RECEIPTS', 'read')
@@ -2477,7 +2489,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           const canAccessPaymentAction = Boolean(payableInvoice)
             && canPerform('PURCHASES_PAYMENTS', 'read')
             && canPerform('PURCHASES_PAYMENTS', 'pay');
-          const canAccessInvoiceAndPaymentAction = isPayableReceipt && !activeInvoice && !needsInventorySync
+          const canAccessInvoiceAndPaymentAction = !payOnlyLinkedInvoices && isPayableReceipt && !activeInvoice && !needsInventorySync
             && canPerform('PURCHASES_PAYMENTS', 'read')
             && canPerform('PURCHASES_PAYMENTS', 'pay')
             && canPerform('PURCHASES_RECEIPTS', 'read')

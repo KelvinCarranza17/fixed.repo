@@ -15,6 +15,7 @@ import { errorMessage } from '../../organizacion/organizacion.utils';
 import { customerDebitNotesService, type CustomerDebitNote } from '../../../services/customer-debit-notes.service';
 import { DINICO_FORMS_FEATURE, DinicoFormButton } from './DinicoFormButton';
 import { noteFormData } from './formData';
+import { DEBIT_NOTE_ACTIONS_CLASS, DebitNotePdfButton } from '../DebitNotePdfButton';
 import { NumberAvailabilityFeedback } from '../DocumentNumberAvailability';
 import { useDocumentNumberAvailability } from '../../../hooks/useDocumentNumberAvailability';
 import { RequestOrderCancellationButton } from '../../ui/OrderCancellation';
@@ -73,7 +74,7 @@ export function DebitNoteButton({ invoice, customer }: Props) {
         <DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto" data-no-action-lock>
           <DialogHeader>
             <DialogTitle>Notas de débito de la factura {invoice.number}</DialogTitle>
-            <DialogDescription>Registre el cargo que el cliente le debe (por ejemplo la comisión del POS). Suma a su saldo y se genera el asiento: débito a la cuenta del cliente y crédito a la cuenta del cargo. Luego imprima el formato oficial.</DialogDescription>
+            <DialogDescription>Registre el cargo que el cliente le debe (por ejemplo la comisión del POS). Suma a su saldo y se genera el asiento: débito a la cuenta del cliente y crédito a la cuenta del cargo. Luego imprímala en carta o en el formato oficial.</DialogDescription>
           </DialogHeader>
           {canPerform('SALES_CREDIT_NOTES', 'create') && (
             <div className="space-y-2 rounded-xl border border-border/60 p-3">
@@ -101,7 +102,8 @@ export function DebitNoteButton({ invoice, customer }: Props) {
               <div key={note.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 p-3 text-xs ${note.status === 'CANCELLED' ? 'opacity-50' : ''}`}>
                 <div><p className="font-bold">{note.number} · {formatCurrencyAmount(note.amount, note.currency || invoice.currency || 'NIO')}</p><p className="text-muted-foreground">{note.concept}{note.status === 'CANCELLED' ? ` · ANULADA (${note.cancelReason})` : ''}{note.pendingCollection ? Number(note.collectedAmount) > 0 ? ` · ABONADA ${formatCurrencyAmount(Number(note.collectedAmount), note.currency || 'NIO')}, saldo ${formatCurrencyAmount(Number(note.balance), note.currency || 'NIO')} (se cobra en Pagos Recibidos)` : ' · PENDIENTE DE COBRO (se cobra en Pagos Recibidos)' : note.collectedAt ? ` · Pagada ${String(note.collectedAt).slice(0, 10)}` : ''}</p></div>
                 {note.status === 'ACTIVE' && (
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className={DEBIT_NOTE_ACTIONS_CLASS}>
+                    <DebitNotePdfButton note={note} invoice={invoice} customer={customer} />
                     <DinicoFormButton kind="note" data={printable(note)} />
                     <RequestOrderCancellationButton documentType="DEBIT_NOTE" documentId={note.id} documentNumber={note.number} />
                   </div>

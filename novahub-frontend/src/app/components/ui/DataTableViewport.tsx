@@ -129,8 +129,13 @@ export function DataTableViewport({
     const headerRow = table?.tHead?.rows[0] ?? table?.rows[0];
     const headerCells = Array.from(headerRow?.cells ?? []);
     const markedColumns = Array.from(element.querySelectorAll<HTMLElement>('[data-scroll-column="true"]'));
-    const boundaries = [0, ...[...headerCells, ...markedColumns]
-      .map((cell) => Math.min(maxScroll, Math.max(0, cell.getBoundingClientRect().right - viewportLeft + element.scrollLeft))), maxScroll]
+    // Con la primera columna fija a la izquierda, cada paso deja la columna siguiente a su derecha y no debajo.
+    const pinned = headerCells[0] && window.getComputedStyle(headerCells[0]).left !== 'auto' ? headerCells[0] : null;
+    const edges = pinned
+      ? headerCells.slice(1).map((cell) => cell.getBoundingClientRect().left - pinned.getBoundingClientRect().width)
+      : [...headerCells, ...markedColumns].map((cell) => cell.getBoundingClientRect().right);
+    const boundaries = [0, ...edges
+      .map((edge) => Math.min(maxScroll, Math.max(0, edge - viewportLeft + element.scrollLeft))), maxScroll]
       .filter((position, index, positions) => positions.findIndex((candidate) => Math.abs(candidate - position) < 2) === index)
       .sort((a, b) => a - b);
     const currentPosition = element.scrollLeft;

@@ -29,18 +29,16 @@ export async function printCollectionVoucherPdf({ lines, logo, number, copies = 
   }
   // Courier mide 0.6 em por carácter: así las 32 columnas ocupan exactamente el ancho útil.
   doc.setFontSize((contentWidth / VOUCHER_WIDTH / 0.6) * (72 / 25.4));
-  // Las térmicas pierden los trazos finos (se ven grises): todo va en negrita y con contorno negro.
+  // Todo en negro puro y sin negritas, como el ticket de la impresora de cobro.
   doc.setTextColor(0, 0, 0);
   doc.setDrawColor(0, 0, 0);
-  doc.setFont('courier', 'bold');
+  doc.setFont('courier', 'normal');
   for (const line of lines) {
     y += LINE_HEIGHT;
     if (!line.text) continue;
     const width = doc.getTextWidth(line.text);
     const x = line.center ? (PAGE_WIDTH - width) / 2 : MARGIN;
-    doc.setLineWidth(0.06);
-    doc.text(line.text, x, y, { renderingMode: 'fillThenStroke' });
-    doc.setLineWidth(0.2);
+    doc.text(line.text, x, y);
     if (line.underline) doc.line(x, y + 0.6, x + width, y + 0.6);
   }
   appendPdfPageCopies(doc, copies);

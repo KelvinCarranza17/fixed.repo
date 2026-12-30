@@ -1446,7 +1446,7 @@ function MovementInlineDetail({ transaction, onClose, formatAmount, tenantName, 
     : transaction.kind === 'Orden de venta'
       ? 'order'
       : transaction.kind === 'Nota de crédito'
-        ? 'credit-note'
+        ? 'return'
         : transaction.kind === 'Crédito'
           ? 'credit'
           : transaction.kind === 'Pago recibido'
