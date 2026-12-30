@@ -1307,6 +1307,8 @@ export interface PaymentMade {
   /** Valor de presentación para listados agrupados; no se persiste en backend. */
   displayReference?: string;
   notes?: string;
+  /** Su asiento espera a que se envíe a contabilizar. */
+  accountingPending?: boolean;
   isActive?: boolean;
   createdAt: string;
   updatedAt: string;

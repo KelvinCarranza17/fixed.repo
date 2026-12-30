@@ -1,7 +1,7 @@
 import { CheckFormButton } from './dinico/CheckFormButton';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Eye, Pencil, CheckCircle2, TrendingDown, Hash, ChevronLeft, Trash2, Ban } from 'lucide-react';
+import { Plus, Eye, Pencil, CheckCircle2, TrendingDown, Hash, ChevronLeft, Trash2, Ban, Send } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -49,6 +49,7 @@ import { getCurrencyDecimalPlaces } from '../../utils/currency';
 import { SupplierLoanPayablesPanel } from '../finanzas/SupplierLoansView';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { PayInvoiceGroupDialog } from './ReceiptInvoiceGroup';
+import { PaymentAccountingDialog } from './PaymentAccountingDialog';
 import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 
 interface Props {
@@ -154,6 +155,9 @@ function groupMadePayments(rows: PaymentMade[], baseCurrency: string, globalRate
   });
 }
 
+/** En filas agrupadas basta un movimiento pendiente: comparten el asiento de la factura. */
+const pendingAccountingId = (row: PaymentMade) => (row.payments?.length ? row.payments : [row]).find((payment) => payment.accountingPending)?.id;
+
 function paymentsToCancel(row: PaymentMade | undefined, fallbackId: string): PaymentMade[] {
   const children = row?.payments?.length ? row.payments : [{ id: fallbackId } as PaymentMade];
   if (!(row?.supplierInvoice as any)?.groupId) return children;
@@ -191,6 +195,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   useSuggestedCheckNumbers(paymentLines, setPaymentLines);
   const [partialPaymentEnabled, setPartialPaymentEnabled] = useState(false);
   const [detailPayment, setDetailPayment] = useState<PaymentMade | null>(null);
+  const [accountingPaymentId, setAccountingPaymentId] = useState<string | null>(null);
 
   // Mantiene el panel de detalle sincronizado con la lista: si el documento cambia de estado, se actualiza sin cerrar el panel.
 
@@ -603,7 +608,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         <CurrencyValuationAmount amount={paidPaymentAmount(row)} sourceCurrency={linkedInvoiceForPayment(row)?.currency || row.currency} sourceExchangeRate={linkedInvoiceForPayment(row)?.exchangeRate || row.exchangeRate} className="font-black text-emerald-500" />
       ) },
     { key: 'method',    header: 'Método',     width: '160px',
-      render: (val, row) => <div className="flex min-w-0 flex-col items-start gap-1"><Badge variant="outline" className="text-[9px] uppercase bg-blue-500/10 text-blue-500 border-none">{String(val || '').toUpperCase() === 'MIXED' ? 'Pago mixto' : paymentMethodLabel(String(val || '').toUpperCase())}</Badge><span className="text-[9px] font-bold text-muted-foreground">{row.paymentLabel || 'Pago único'}{row.paymentCount && row.paymentCount > 1 ? ` · ${row.paymentCount} movimientos` : ''}</span></div> },
+      render: (val, row) => <div className="flex min-w-0 flex-col items-start gap-1"><Badge variant="outline" className="text-[9px] uppercase bg-blue-500/10 text-blue-500 border-none">{String(val || '').toUpperCase() === 'MIXED' ? 'Pago mixto' : paymentMethodLabel(String(val || '').toUpperCase())}</Badge><span className="text-[9px] font-bold text-muted-foreground">{row.paymentLabel || 'Pago único'}{row.paymentCount && row.paymentCount > 1 ? ` · ${row.paymentCount} movimientos` : ''}</span>{pendingAccountingId(row) && <Badge variant="outline" className="border-none bg-amber-500/10 text-[9px] uppercase text-amber-600 dark:text-amber-400">Por contabilizar</Badge>}</div> },
   ];
 
   const handleUpdate = async (id: string | number, updates: Partial<PaymentMade>) => {
@@ -1226,11 +1231,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
               <div className="flex items-center gap-1">
                 <Button title="Ver detalle completo" aria-label="Ver detalle completo del pago" variant="ghost" size="icon" className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary" onClick={() => { setDetailPayment(null); setEditingId(row.id); }}><Eye className="size-4" /></Button>
                 {canPerform('PURCHASES_PAYMENTS', 'edit') && !row.isGroupedPayment && <Button title="Editar pago" aria-label="Editar pago" variant="ghost" size="icon" className="size-8 rounded-lg hover:bg-primary/10 hover:text-primary" onClick={(event) => { event.stopPropagation(); setDetailPayment(null); setEditingId(row.id); }}><Pencil className="size-4" /></Button>}
+                {canPerform('PURCHASES_PAYMENTS', 'edit') && pendingAccountingId(row) && <Button title="Enviar a contabilizar" aria-label="Enviar a contabilizar" variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg text-amber-600 hover:bg-amber-500/10 dark:text-amber-400" onClick={(event) => { event.stopPropagation(); setAccountingPaymentId(pendingAccountingId(row)!); }}><Send className="size-4" /></Button>}
               </div>
           )}
         />
       </div>
       <SupplierLoanPayablesPanel branchId={selectedBranchId} />
+      {accountingPaymentId && <PaymentAccountingDialog paymentId={accountingPaymentId} onClose={() => setAccountingPaymentId(null)}
+        onSaved={() => { setAccountingPaymentId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }} />}
       <SalesDocumentDetailSheet
         document={detailPayment ? {
           id: detailPayment.id,
@@ -1251,6 +1259,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         open={Boolean(detailPayment)}
         onClose={() => setDetailPayment(null)}
         extraActions={detailPayment ? <>
+          {canPerform('PURCHASES_PAYMENTS', 'edit') && pendingAccountingId(detailPayment) && <Button type="button" className="gap-2 rounded-xl text-xs" onClick={() => { setAccountingPaymentId(pendingAccountingId(detailPayment)!); setDetailPayment(null); }}><Send className="size-4" /> Enviar a contabilizar</Button>}
           {canPerform('PURCHASES_PAYMENTS', 'export') && (detailPayment.isGroupedPayment
             ? (detailPayment.payments || []).filter((row) => String(row.method || '').toUpperCase() === 'CHECK').map((row) => <CheckFormButton key={row.id} payment={{ ...detailPayment, ...row, supplier: row.supplier || detailPayment.supplier, supplierInvoice: row.supplierInvoice || detailPayment.supplierInvoice, notes: row.notes || detailPayment.notes }} />)
             : <CheckFormButton payment={detailPayment} />)}
