@@ -203,6 +203,8 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [selectedExpenseDetail, setSelectedExpenseDetail] = useState<Expense | null>(null);
 
+  const initializedFormRef = useRef<string | null>(null);
+
   const openExpenseEditor = (id: string) => {
     setExpenseValidationAttempted(false);
     setEditingId(id);
@@ -240,6 +242,9 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
   useEffect(() => {
     const timer = setTimeout(() => {
       if (editingId) {
+        // El formulario se llena una sola vez: al volver a la pestaña se recargan los datos y no debe borrarse lo escrito.
+        if (initializedFormRef.current === editingId) return;
+        if (editingId === 'NEW' || data.some(x => x.id === editingId)) initializedFormRef.current = editingId;
         if (editingId === 'NEW') {
            setLocalDoc({
              date: new Date().toISOString(),
@@ -272,6 +277,7 @@ export function GastosView({ data, summaryData, summaryLoading, summaryError, lo
            setExpenseTaxMode(mode);
         }
       } else {
+        initializedFormRef.current = null;
         setLocalDoc(null);
         setExpenseTaxMode('NONE');
       }
