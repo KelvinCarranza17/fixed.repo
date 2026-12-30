@@ -215,6 +215,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
   }, [data]);
   const [paymentEvidenceFiles, setPaymentEvidenceFiles] = useState<File[]>([]);
   const consumedInvoiceDraftRef = useRef<Partial<PaymentMade> | null>(null);
+  const initializedFormRef = useRef<string | null>(null);
   const groupedPayments = useMemo(() => groupMadePayments(data, baseCurrency, globalRate, toBaseAmount), [data, baseCurrency, globalRate, toBaseAmount]);
 
   const paymentLineRate = (currency: 'NIO' | 'USD') => currency === baseCurrency ? 1 : Number(globalRate || 1);
@@ -260,6 +261,10 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
 
   useEffect(() => {
     if (editingId) {
+      // El formulario se llena una sola vez: al volver a la pestaña se recargan los datos y no debe borrarse lo escrito.
+      const newDraft = draftPaymentFromInvoice && draftPaymentFromInvoice !== consumedInvoiceDraftRef.current;
+      if (initializedFormRef.current === editingId && !newDraft) return;
+      if (editingId === 'NEW' || data.some((payment) => payment.id === editingId)) initializedFormRef.current = editingId;
       setPaymentEvidenceFiles([]);
       if (editingId === 'NEW') {
          // El borrador se consume en el mismo ciclo en que se abre esta vista.
@@ -325,6 +330,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           })));
        }
     } else {
+      initializedFormRef.current = null;
       consumedInvoiceDraftRef.current = null;
       setLocalDoc(null);
       setPaymentApplicationTarget('ADVANCE');
@@ -901,145 +907,168 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
         </div>
 
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-data">
-            <CardContent className="p-6 space-y-3">
-              <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Información del Pago</p>
-              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-                  <div className="col-span-full min-w-0">
-                    <p className="text-[10px] text-muted-foreground mb-1">Proveedor</p>
-                    <Combobox
-                      disabled={isNew ? !canCreatePayment : !canEditPayment}
-                      options={suppliers
-                        .filter(s => (s.status || '').toUpperCase() === 'ACTIVE' || s.id === localDoc.supplierId)
-                        .map(s => ({ label: s.name, value: s.id, description: [(s as any).isCreditor ? 'ACREEDOR' : '', s.companyName, s.code ? `[${s.code}]` : '', s.phone || ''].filter(Boolean).join(' · ') || 'Sin datos adicionales' }))}
-                      value={localDoc.supplierId || ''}
-                      onChange={(val) => setLocalDoc({
-                        ...localDoc,
-                        supplierId: val,
-                        supplierInvoiceId: '',
-                        balanceApplicationType: paymentApplicationTarget === 'GENERAL_BALANCE' ? 'GENERAL_BALANCE' : null,
-                      })}
-                      placeholder="Seleccionar proveedor..."
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] text-muted-foreground mb-1">Destino del pago</p>
-                    <Select
-                      disabled={(isNew ? !canCreatePayment : !canEditPayment) || (!isNew && Boolean(localDoc.supplierInvoiceId))}
-                      value={paymentApplicationTarget}
-                      onValueChange={(value) => {
-                        setPartialPaymentEnabled(false);
-                        setPaymentApplicationTarget(value as 'ADVANCE' | 'INVOICE' | 'GENERAL_BALANCE');
-                        setLocalDoc({
+          <div className="min-w-0 space-y-4">
+            <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-data">
+              <CardContent className="p-6 space-y-3">
+                <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Información del Pago</p>
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                    <div className="col-span-full min-w-0">
+                      <p className="text-[10px] text-muted-foreground mb-1">Proveedor</p>
+                      <Combobox
+                        disabled={isNew ? !canCreatePayment : !canEditPayment}
+                        options={suppliers
+                          .filter(s => (s.status || '').toUpperCase() === 'ACTIVE' || s.id === localDoc.supplierId)
+                          .map(s => ({ label: s.name, value: s.id, description: [(s as any).isCreditor ? 'ACREEDOR' : '', s.companyName, s.code ? `[${s.code}]` : '', s.phone || ''].filter(Boolean).join(' · ') || 'Sin datos adicionales' }))}
+                        value={localDoc.supplierId || ''}
+                        onChange={(val) => setLocalDoc({
                           ...localDoc,
+                          supplierId: val,
                           supplierInvoiceId: '',
-                          balanceApplicationType: value === 'GENERAL_BALANCE' ? 'GENERAL_BALANCE' : null,
-                        });
-                      }}
-                    >
-                      <SelectTrigger className="h-10 w-full max-w-full text-xs font-bold"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="ADVANCE">Anticipo al proveedor</SelectItem>
-                        <SelectItem value="INVOICE" disabled={!isNew && !localDoc.supplierInvoiceId}>Factura de proveedor</SelectItem>
-                        <SelectItem value="GENERAL_BALANCE">Abono al saldo general</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-muted-foreground mb-1">Fecha de Pago</p>
-                    <Input 
-                      disabled={isNew ? !canCreatePayment : !canEditPayment}
-                      type="date" 
-                      value={localDoc.date ? new Date(localDoc.date).toISOString().split('T')[0] : ''} 
-                      onChange={(e) => setLocalDoc({ ...localDoc, date: new Date(e.target.value).toISOString() })} 
-                      className="h-10 text-xs" 
-                    />
-                  </div>
-                  {paymentApplicationTarget === 'INVOICE' && <div className="col-span-full">
-                    <p className="text-[10px] text-muted-foreground mb-1">Recepción / factura a pagar</p>
-                    <p className="mb-2 text-[10px] text-muted-foreground">Seleccione el documento del proveedor. Si proviene de una recepción, se muestra su número y el detalle asociado.</p>
-                    <Combobox
-                      disabled={(isNew ? !canCreatePayment : !canEditPayment) || paymentInvoiceLookupQuery.isFetching}
-                      options={currentBills.map((s) => {
-                        const receiptNumber = 'receiptNumber' in s ? s.receiptNumber : null;
-                        const shared = s.groupId ? openBills.filter((other) => other.groupId === s.groupId) : [];
-                        const reference = purchaseLabel(s.supplierOrderCode || s.purchaseReceipt?.purchaseOrder?.supplierOrderCode, receiptNumber);
-                        // Factura compartida: todos sus pedidos; si alguno no tiene, se dice cuántas recepciones son.
-                        const orderCodes = shared.map((other) => orderCodeOf(other.supplierOrderCode)).filter(Boolean);
-                        const sharedReference = orderCodes.length === shared.length
-                          ? `Pedidos ${[...new Set(orderCodes)].join(', ')}`
-                          : `${shared.length} recepciones`;
-                        const balance = shared.length
-                          ? shared.reduce((sum, other) => sum + Number(other.balance ?? other.total ?? 0), 0)
-                          : Number(s.balance ?? s.total ?? 0);
-                        const detailSummary = 'detailSummary' in s ? s.detailSummary : '';
-                        const invoiceCurrency = String(s.currency || baseCurrency).toUpperCase() === 'USD' ? 'USD' : 'NIO';
-                        return {
-                          label: [
-                            `Factura ${s.number}`,
-                            shared.length > 1 ? sharedReference : reference || 'Sin recepción vinculada',
-                            shared.length > 1 ? '' : detailSummary,
-                            `Saldo ${formatExplicitAmount(balance, invoiceCurrency)}`,
-                          ].filter(Boolean).join(' · '),
-                          description: `Vence ${s.dueDate ? formatDateEs(s.dueDate) : 'sin fecha'}`,
-                          value: s.id,
-                        };
-                      })}
-                      value={(groupId && currentBills.find((bill) => bill.groupId === groupId)?.id) || localDoc.supplierInvoiceId || ''}
-                      onChange={(val) => {
-                          const b = currentBills.find(x => x.id === val);
-                          const nextCurrency = displayCurrency;
-                          const nextAmount = Number(b ? (b.balance ?? b.total) : (localDoc.amount || 0));
-                          const nextAmountInPaymentCurrency = b
-                            ? Number(convertBetweenCurrencies(nextAmount, b.currency || baseCurrency, nextCurrency, Number(b.exchangeRate || 1), paymentLineRate(nextCurrency)).toFixed(getCurrencyDecimalPlaces()))
-                            : Number(convertBetweenCurrencies(nextAmount, localDoc.currency || displayCurrency, nextCurrency, Number(localDoc.exchangeRate || globalRate), paymentLineRate(nextCurrency)).toFixed(getCurrencyDecimalPlaces()));
-                          setLocalDoc({
-                          ...localDoc,
-                          supplierInvoiceId: val,
-                          balanceApplicationType: null,
-                            amount: nextAmountInPaymentCurrency,
-                            currency: nextCurrency,
-                            exchangeRate: paymentLineRate(nextCurrency),
-                          });
+                          balanceApplicationType: paymentApplicationTarget === 'GENERAL_BALANCE' ? 'GENERAL_BALANCE' : null,
+                        })}
+                        placeholder="Seleccionar proveedor..."
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] text-muted-foreground mb-1">Destino del pago</p>
+                      <Select
+                        disabled={(isNew ? !canCreatePayment : !canEditPayment) || (!isNew && Boolean(localDoc.supplierInvoiceId))}
+                        value={paymentApplicationTarget}
+                        onValueChange={(value) => {
                           setPartialPaymentEnabled(false);
-                          setPaymentLines((current) => current.map((line, index) => index === 0 ? {
-                            ...line,
-                            amount: b ? Number(convertBetweenCurrencies(nextAmount, b.currency || baseCurrency, line.currency, Number(b.exchangeRate || 1), Number(line.exchangeRate || paymentLineRate(line.currency))).toFixed(getCurrencyDecimalPlaces())) : nextAmountInPaymentCurrency,
-                          } : line));
-                      }}
-                      placeholder={!localDoc.supplierId ? 'Primero seleccione un proveedor' : paymentInvoiceLookupQuery.isFetching ? 'Cargando documentos...' : 'Seleccionar recepción o factura abierta'}
-                      emptyMessage={paymentInvoiceLookupQuery.isError ? 'No se pudieron cargar los documentos de este proveedor.' : 'No hay facturas abiertas para este proveedor.'}
-                    />
-                    {paymentInvoiceLookupQuery.isError && <p role="alert" className="mt-1 text-[10px] font-medium text-destructive">No fue posible consultar las facturas. Intente actualizar la vista.</p>}
-                  </div>}
-                  {paymentApplicationTarget === 'GENERAL_BALANCE' && <div className="col-span-full rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Abono al saldo general</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Se aplicará solo al saldo inicial pendiente, sin modificar facturas ni créditos del proveedor.</p>
-                    <p className="mt-2 text-xs font-bold">Disponible: {formatConvertedAmount(selectedGeneralBalanceAvailableBase, baseCurrency)}</p>
-                    {paymentOverGeneralBalance && <p className="mt-1 text-[10px] font-bold text-rose-600">El pago excede el saldo pendiente general.</p>}
-                  </div>}
-                  {selectedInvoice && <div className="col-span-full rounded-2xl border border-border/60 bg-muted/10 p-3">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{group ? 'Recepciones de la factura' : 'Detalle de la factura'}</p>
-                        {!groupId && (selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-2 text-[10px] font-semibold text-foreground">{[
-                          purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
-                          selectedInvoiceDetailSummary,
-                        ].filter(Boolean).join(' · ')}</p>}
-                    {group && <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-[10px]">
-                      {group.invoices.map((invoice) => (
-                        <li key={invoice.id} className="flex items-center justify-between gap-3">
-                          <span className="min-w-0 break-words font-semibold">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
-                          <span className="shrink-0 font-bold tabular-nums">{formatExplicitAmount(Number(invoice.balance), selectedInvoiceCurrency)}</span>
-                        </li>
-                      ))}
-                    </ul>}
-                    {groupQuery.isError && <p role="alert" className="mt-2 text-[10px] font-bold text-destructive">No se pudo consultar la factura compartida.</p>}
-                    <p className="mt-2 flex items-center justify-between gap-3 border-t border-border/50 pt-2 text-xs font-black"><span>Saldo pendiente</span><span className="tabular-nums">{formatConvertedAmount(selectedInvoiceBalanceBase, baseCurrency)}</span></p>
-                  </div>}
-              </div>
-            </CardContent>
-          </Card>
+                          setPaymentApplicationTarget(value as 'ADVANCE' | 'INVOICE' | 'GENERAL_BALANCE');
+                          setLocalDoc({
+                            ...localDoc,
+                            supplierInvoiceId: '',
+                            balanceApplicationType: value === 'GENERAL_BALANCE' ? 'GENERAL_BALANCE' : null,
+                          });
+                        }}
+                      >
+                        <SelectTrigger className="h-10 w-full max-w-full text-xs font-bold"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ADVANCE">Anticipo al proveedor</SelectItem>
+                          <SelectItem value="INVOICE" disabled={!isNew && !localDoc.supplierInvoiceId}>Factura de proveedor</SelectItem>
+                          <SelectItem value="GENERAL_BALANCE">Abono al saldo general</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-muted-foreground mb-1">Fecha de Pago</p>
+                      <Input 
+                        disabled={isNew ? !canCreatePayment : !canEditPayment}
+                        type="date" 
+                        value={localDoc.date ? new Date(localDoc.date).toISOString().split('T')[0] : ''} 
+                        onChange={(e) => setLocalDoc({ ...localDoc, date: new Date(e.target.value).toISOString() })} 
+                        className="h-10 text-xs" 
+                      />
+                    </div>
+                    {paymentApplicationTarget === 'INVOICE' && <div className="col-span-full">
+                      <p className="text-[10px] text-muted-foreground mb-1">Recepción / factura a pagar</p>
+                      <p className="mb-2 text-[10px] text-muted-foreground">Seleccione el documento del proveedor. Si proviene de una recepción, se muestra su número y el detalle asociado.</p>
+                      <Combobox
+                        disabled={(isNew ? !canCreatePayment : !canEditPayment) || paymentInvoiceLookupQuery.isFetching}
+                        options={currentBills.map((s) => {
+                          const receiptNumber = 'receiptNumber' in s ? s.receiptNumber : null;
+                          const shared = s.groupId ? openBills.filter((other) => other.groupId === s.groupId) : [];
+                          const reference = purchaseLabel(s.supplierOrderCode || s.purchaseReceipt?.purchaseOrder?.supplierOrderCode, receiptNumber);
+                          // Factura compartida: todos sus pedidos; si alguno no tiene, se dice cuántas recepciones son.
+                          const orderCodes = shared.map((other) => orderCodeOf(other.supplierOrderCode)).filter(Boolean);
+                          const sharedReference = orderCodes.length === shared.length
+                            ? `Pedidos ${[...new Set(orderCodes)].join(', ')}`
+                            : `${shared.length} recepciones`;
+                          const balance = shared.length
+                            ? shared.reduce((sum, other) => sum + Number(other.balance ?? other.total ?? 0), 0)
+                            : Number(s.balance ?? s.total ?? 0);
+                          const detailSummary = 'detailSummary' in s ? s.detailSummary : '';
+                          const invoiceCurrency = String(s.currency || baseCurrency).toUpperCase() === 'USD' ? 'USD' : 'NIO';
+                          return {
+                            label: [
+                              `Factura ${s.number}`,
+                              shared.length > 1 ? sharedReference : reference || 'Sin recepción vinculada',
+                              shared.length > 1 ? '' : detailSummary,
+                              `Saldo ${formatExplicitAmount(balance, invoiceCurrency)}`,
+                            ].filter(Boolean).join(' · '),
+                            description: `Vence ${s.dueDate ? formatDateEs(s.dueDate) : 'sin fecha'}`,
+                            value: s.id,
+                          };
+                        })}
+                        value={(groupId && currentBills.find((bill) => bill.groupId === groupId)?.id) || localDoc.supplierInvoiceId || ''}
+                        onChange={(val) => {
+                            const b = currentBills.find(x => x.id === val);
+                            const nextCurrency = displayCurrency;
+                            const nextAmount = Number(b ? (b.balance ?? b.total) : (localDoc.amount || 0));
+                            const nextAmountInPaymentCurrency = b
+                              ? Number(convertBetweenCurrencies(nextAmount, b.currency || baseCurrency, nextCurrency, Number(b.exchangeRate || 1), paymentLineRate(nextCurrency)).toFixed(getCurrencyDecimalPlaces()))
+                              : Number(convertBetweenCurrencies(nextAmount, localDoc.currency || displayCurrency, nextCurrency, Number(localDoc.exchangeRate || globalRate), paymentLineRate(nextCurrency)).toFixed(getCurrencyDecimalPlaces()));
+                            setLocalDoc({
+                            ...localDoc,
+                            supplierInvoiceId: val,
+                            balanceApplicationType: null,
+                              amount: nextAmountInPaymentCurrency,
+                              currency: nextCurrency,
+                              exchangeRate: paymentLineRate(nextCurrency),
+                            });
+                            setPartialPaymentEnabled(false);
+                            setPaymentLines((current) => current.map((line, index) => index === 0 ? {
+                              ...line,
+                              amount: b ? Number(convertBetweenCurrencies(nextAmount, b.currency || baseCurrency, line.currency, Number(b.exchangeRate || 1), Number(line.exchangeRate || paymentLineRate(line.currency))).toFixed(getCurrencyDecimalPlaces())) : nextAmountInPaymentCurrency,
+                            } : line));
+                        }}
+                        placeholder={!localDoc.supplierId ? 'Primero seleccione un proveedor' : paymentInvoiceLookupQuery.isFetching ? 'Cargando documentos...' : 'Seleccionar recepción o factura abierta'}
+                        emptyMessage={paymentInvoiceLookupQuery.isError ? 'No se pudieron cargar los documentos de este proveedor.' : 'No hay facturas abiertas para este proveedor.'}
+                      />
+                      {paymentInvoiceLookupQuery.isError && <p role="alert" className="mt-1 text-[10px] font-medium text-destructive">No fue posible consultar las facturas. Intente actualizar la vista.</p>}
+                    </div>}
+                    {paymentApplicationTarget === 'GENERAL_BALANCE' && <div className="col-span-full rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Abono al saldo general</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Se aplicará solo al saldo inicial pendiente, sin modificar facturas ni créditos del proveedor.</p>
+                      <p className="mt-2 text-xs font-bold">Disponible: {formatConvertedAmount(selectedGeneralBalanceAvailableBase, baseCurrency)}</p>
+                      {paymentOverGeneralBalance && <p className="mt-1 text-[10px] font-bold text-rose-600">El pago excede el saldo pendiente general.</p>}
+                    </div>}
+                    {selectedInvoice && <div className="col-span-full rounded-2xl border border-border/60 bg-muted/10 p-3">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{group ? 'Recepciones de la factura' : 'Detalle de la factura'}</p>
+                          {!groupId && (selectedInvoiceOrderCode || selectedInvoiceReceiptNumber || selectedInvoiceDetailSummary) && <p className="mt-2 text-[10px] font-semibold text-foreground">{[
+                            purchaseLabel(selectedInvoiceOrderCode, selectedInvoiceReceiptNumber),
+                            selectedInvoiceDetailSummary,
+                          ].filter(Boolean).join(' · ')}</p>}
+                      {group && <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto text-[10px]">
+                        {group.invoices.map((invoice) => (
+                          <li key={invoice.id} className="flex items-center justify-between gap-3">
+                            <span className="min-w-0 break-words font-semibold">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
+                            <span className="shrink-0 font-bold tabular-nums">{formatExplicitAmount(Number(invoice.balance), selectedInvoiceCurrency)}</span>
+                          </li>
+                        ))}
+                      </ul>}
+                      {groupQuery.isError && <p role="alert" className="mt-2 text-[10px] font-bold text-destructive">No se pudo consultar la factura compartida.</p>}
+                      <p className="mt-2 flex items-center justify-between gap-3 border-t border-border/50 pt-2 text-xs font-black"><span>Saldo pendiente</span><span className="tabular-nums">{formatConvertedAmount(selectedInvoiceBalanceBase, baseCurrency)}</span></p>
+                    </div>}
+                </div>
+              </CardContent>
+            </Card>
 
-          <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-summary">
+            <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-summary">
+              <CardContent className="space-y-3 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Resumen del pago</p>
+                  <Badge variant="outline" className="border-emerald-500/20 bg-emerald-500/5 text-emerald-600">{paymentLines.length > 1 ? 'Pago mixto' : partialPaymentEnabled ? 'Pago parcial' : 'Pago único'}</Badge>
+                </div>
+                <dl className="space-y-2 text-xs">
+                  <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Proveedor</dt><dd className="min-w-0 break-words text-right font-bold">{selectedSupplier?.name || 'Sin seleccionar'}</dd></div>
+                  {selectedInvoice && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Factura</dt><dd className="min-w-0 break-words text-right font-bold">{selectedInvoice.number}</dd></div>}
+                  {paymentLines.map((line, index) => (
+                    <div key={`${index}-${line.method}`} className="flex justify-between gap-3"><dt className="text-muted-foreground">{getMethodLabel(line.method)}</dt><dd className="font-bold tabular-nums">{formatExplicitAmount(Number(line.amount || 0), line.currency)}</dd></div>
+                  ))}
+                </dl>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3" aria-live="polite">
+                  <span className="text-xs font-black uppercase tracking-widest">Total entregado</span>
+                  <span className="text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatConvertedAmount(paymentTotalBase, baseCurrency)}</span>
+                </div>
+                {selectedInvoice && <div className="flex justify-between gap-3 text-xs"><span className="text-muted-foreground">Quedará pendiente</span><span className={cn('font-bold tabular-nums', paymentRemainingBase > 0.01 ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400')}>{formatExplicitAmount(paymentRemainingInInvoiceCurrency, selectedInvoiceCurrency)}</span></div>}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-amount">
             <CardContent className="p-6 space-y-3">
               <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Monto</p>
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
@@ -1142,10 +1171,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                        <div><span className="block text-[9px] font-black uppercase tracking-widest text-muted-foreground">Pendiente</span><span className={cn('font-bold', paymentRemainingBase > 0.01 ? 'text-amber-600' : 'text-emerald-600 dark:text-emerald-400')}>{formatExplicitAmount(paymentRemainingInInvoiceCurrency, selectedInvoiceCurrency)}</span><span className="block text-[10px] text-muted-foreground">Base: {formatConvertedAmount(paymentRemainingBase, baseCurrency)}</span></div>
                     </div>
                     {paymentOverInvoiceBalance && <p className="mt-2 text-[10px] font-bold text-rose-600">El monto excede el saldo de la factura.</p>}
-                  </div>}
-                  {!selectedInvoice && <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-muted/10 p-3" aria-live="polite">
-                    <span className="text-xs font-black uppercase tracking-widest">Total entregado</span>
-                    <span className="text-xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">{formatConvertedAmount(paymentTotalBase, baseCurrency)}</span>
                   </div>}
                   {canManagePaymentEvidence && <div className="col-span-full rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
                     <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
