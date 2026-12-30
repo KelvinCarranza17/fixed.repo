@@ -2386,12 +2386,12 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
                   <Button
                     title="Agregar factura a esta recepción"
                     aria-label={`Agregar factura a ${row.number || 'recepción'}`}
-                    variant="outline"
-                    size="sm"
-                    className="h-8 shrink-0 gap-1 rounded-lg px-2 text-[11px] font-bold"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
                     onClick={() => openPaymentModal(row, undefined, true)}
                   >
-                    <FileText className="size-3.5" />Factura
+                    <FileText className="size-4" />
                   </Button>
                 )}
                 {canAccessInvoiceAndPaymentAction && (
