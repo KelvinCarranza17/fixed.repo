@@ -5,6 +5,7 @@ export interface PurchaseGeneralSettings {
   supplierPriceManualEdit: boolean;
   costPerPurchaseEnabled: boolean;
   costAssignmentMode: 'ORDER_THEN_FIFO' | 'FIFO';
+  payOnlyLinkedInvoices: boolean;
 }
 
 export interface SupplierRef { id: string; code: string; name: string; isPrimary?: boolean }

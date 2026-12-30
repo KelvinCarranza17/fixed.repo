@@ -4,6 +4,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Badge } from '../ui/badge';
+import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { BankAccountSelect } from '../ui/BankAccountSelect';
@@ -86,6 +87,7 @@ export function ReceiptSelectionBar({ receipts, canLink, canCancel, onRemove, on
 
 export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: any[]; onClose: () => void; onSaved: () => void }) {
   const guard = useSingleFlight();
+  const { reference } = usePurchaseReference();
   const [number, setNumber] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
@@ -118,7 +120,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
         </DialogHeader>
         <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-border bg-muted/10 p-3 text-xs">
           {receipts.map((receipt) => (
-            <li key={receipt.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{receipt.number} · {receipt.purchaseOrder?.number || 'Sin orden'}</span><span className="shrink-0 font-bold tabular-nums">{money(receiptTotal(receipt), receiptCurrency(receipt))}</span></li>
+            <li key={receipt.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{reference(receipt.purchaseOrder?.supplierOrderCode, receipt.number)} · {receipt.purchaseOrder?.number || 'Sin orden'}</span><span className="shrink-0 font-bold tabular-nums">{money(receiptTotal(receipt), receiptCurrency(receipt))}</span></li>
           ))}
           <li className="flex justify-between gap-3 border-t border-border pt-2 font-black text-primary"><span>Total factura</span><span className="tabular-nums">{receipts[0] ? money(receipts.reduce((sum, receipt) => sum + receiptTotal(receipt), 0), receiptCurrency(receipts[0])) : ''}</span></li>
         </ul>
@@ -143,6 +145,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
 
 export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingConnectionEnabled, financeConnectionEnabled }: { groupId: string; onClose: () => void; onSaved: () => void; accountingConnectionEnabled: boolean; financeConnectionEnabled: boolean }) {
   const guard = useSingleFlight();
+  const { reference: purchaseLabel } = usePurchaseReference();
   const [group, setGroup] = useState<SupplierInvoiceGroup | null>(null);
   const [method, setMethod] = useState<PaymentMethod>('CASH');
   const [bankAccountId, setBankAccountId] = useState<string | undefined>();
@@ -202,7 +205,7 @@ export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingCon
             <ul className="max-h-40 space-y-1 overflow-y-auto rounded-2xl border border-border bg-muted/10 p-3 text-xs">
               {group.invoices.map((invoice) => (
                 <li key={invoice.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 break-words">{invoice.purchaseReceipt?.number || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
+                  <span className="min-w-0 break-words">{purchaseLabel(invoice.purchaseOrder?.supplierOrderCode, invoice.purchaseReceipt?.number) || 'Recepción'} · {invoice.purchaseOrder?.number || 'Sin orden'}</span>
                   <span className="flex shrink-0 items-center gap-2 font-bold tabular-nums">{Number(invoice.balance) <= 0.01 && <Badge variant="outline">Pagada</Badge>}{money(Number(invoice.balance), group.currency)}</span>
                 </li>
               ))}

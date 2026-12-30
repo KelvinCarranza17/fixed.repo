@@ -76,7 +76,7 @@ export interface SupplierInvoiceGroup {
   number: string;
   currency: string;
   supplier?: { id: string; name: string };
-  invoices: Array<{ id: string; balance: number | string; total: number | string; purchaseReceipt?: { number: string } | null; purchaseOrder?: { number: string } | null }>;
+  invoices: Array<{ id: string; balance: number | string; total: number | string; purchaseReceipt?: { number: string } | null; purchaseOrder?: { number: string; supplierOrderCode?: string | null } | null }>;
 }
 
 export interface PurchaseReceiptSummary {
@@ -98,7 +98,9 @@ export interface SupplierInvoicePaymentLookup {
   exchangeRate: number;
   dueDate: string;
   status: string;
+  groupId?: string | null;
   receiptNumber?: string | null;
+  supplierOrderCode?: string | null;
   receiptDate?: string | null;
   detailSummary?: string;
 }

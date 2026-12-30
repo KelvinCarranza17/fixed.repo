@@ -56,6 +56,8 @@ import { firstReadable } from '../../utils/displayText';
 import { unitAllowsFractions, useProductCatalogOptions } from '../inventory/ProductCatalogOptions';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { LinkInvoiceDialog, PayInvoiceGroupDialog, ReceiptSelectionBar } from './ReceiptInvoiceGroup';
+import { usePurchaseReference } from '../../hooks/usePurchaseReference';
+import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 
 interface Props { data: PurchaseReceipt[]; summaryData?: PurchaseReceiptSummary; summaryLoading?: boolean; summaryError?: boolean; summarySearch?: string; loading: boolean; onRefresh: () => void; supplierCatalog?: Supplier[]; accountCatalog?: any[]; warehouseCatalog?: Warehouse[]; orderCatalog?: PurchaseOrder[]; productCatalog?: any[]; productCategories?: any[]; selectedBranchId?: string; pagination?: SalesPaginationControls; onSearchChange?: (value: string) => void; purchaseAlert?: PurchaseAlertDetail; targetId?: string | null; onClearTargetId?: () => void; }
 
@@ -263,6 +265,7 @@ function getWarehouseWarningLabels(items: any[]) {
 interface ReceiptPaymentDraft {
   receiptId: string;
   receiptNumber: string;
+  supplierOrderCode?: string;
   supplierName: string;
   supplierId: string;
   supplierInvoiceId?: string;
@@ -428,7 +431,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
         method: effectiveLines[0].method,
         bankAccountId: effectiveLines.length === 1 && isBankPaymentMethod(effectiveLines[0].method, true) ? effectiveLines[0].bankAccountId : undefined,
         reference: effectiveLines.length === 1 && requiresPaymentReference(effectiveLines[0].method) ? effectiveLines[0].reference : undefined,
-        notes: notes.trim() || `Pago de la recepción ${draft.receiptNumber}`,
+        notes: notes.trim() || (draft.supplierOrderCode ? `Pago del pedido ${draft.supplierOrderCode}` : `Pago de la recepción ${draft.receiptNumber}`),
       };
       const payment = effectiveLines.length > 1
         ? await paymentsService.createMixed({
@@ -499,7 +502,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4" data-tour="purchases-payment-summary">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{draft.receiptNumber} · {draft.supplierName || 'Proveedor'}</p>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{draft.supplierOrderCode ? `Pedido ${draft.supplierOrderCode}` : `Recepción ${draft.receiptNumber}`} · {draft.supplierName || 'Proveedor'}</p>
                   <p className="mt-1 text-2xl font-black text-primary">Total a pagar: {formatReceiptAmount(draft.amount, draft.currency)}</p>
                   <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Factura: {draft.invoiceNumber || 'Pendiente de registrar'}</p>
                 </div>
@@ -656,6 +659,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const [selection, setSelection] = useState<PurchaseReceipt[]>([]);
   const [linkingInvoice, setLinkingInvoice] = useState(false);
   const [payGroupId, setPayGroupId] = useState<string | null>(null);
+  const { payOnlyLinkedInvoices } = usePurchaseGeneralSettings();
+  const { orderCodeOf } = usePurchaseReference();
 
   // Mantiene el panel de detalle sincronizado con la lista: si el documento cambia de estado, se actualiza sin cerrar el panel.
 
@@ -748,6 +753,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const filtered = data.filter(r => {
     if (statusFilter !== 'ALL' && getReceiptDisplayStatus(r) !== statusFilter) return false;
     return (r.number||'').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String((r.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (r.supplier?.name||'').toLowerCase().includes(searchTerm.toLowerCase());
   });
 
@@ -845,6 +851,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const summarySearchRows = fallbackSummaryRows.filter((receipt) =>
     !normalizedSummarySearch
     || String(receipt.number || '').toLowerCase().includes(normalizedSummarySearch)
+    || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(normalizedSummarySearch)
     || String(receipt.supplier?.name || '').toLowerCase().includes(normalizedSummarySearch),
   );
   const summaryRowsWithoutStatusFilter = colFilters.applyTo(summarySearchRows, filterGetters);
@@ -875,6 +882,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         if (statusFilter !== 'ALL' && getReceiptDisplayStatus(receipt) !== statusFilter) return false;
         const search = searchTerm.toLowerCase();
         return (receipt.number || '').toLowerCase().includes(search)
+          || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(search)
           || (receipt.supplier?.name || '').toLowerCase().includes(search);
       });
       const exportRows = colFilters.applyTo(exportFiltered, filterGetters);
@@ -886,7 +894,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         title: 'Recepciones de compra',
         rows: exportRows,
         subtitle: [`Búsqueda: ${searchTerm || 'Todas'}`, `Estado: ${statusFilter}`, selectedBranchId ? `Sucursal: ${selectedBranchId}` : '', exportFilter === 'paid' ? 'Solo pagadas' : ''].filter(Boolean).join(' · '),
-        summary: { label: 'Total general', value: formatConvertedAmount(totalBase, baseCurrency, 1), columnIndex: 4 },
+        summary: { label: 'Total general', value: formatConvertedAmount(totalBase, baseCurrency, 1), columnIndex: payOnlyLinkedInvoices ? 5 : 4 },
         summaryPlacement: 'footer',
         tenantName: user?.tenantName || '',
         tenantLogo: user?.sessionBranding?.logo || null,
@@ -894,6 +902,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         targetKey: 'compras.purchase-receipt',
         columns: [
           { label: 'N° Recepción', width: 16, value: (row) => row.number },
+          ...(payOnlyLinkedInvoices ? [{ label: 'N° Pedido', width: 12, value: (row: any) => row.purchaseOrder?.supplierOrderCode || '—' }] : []),
           { label: 'Proveedor', width: 22, value: (row) => row.supplier?.name || 'Sin proveedor' },
           { label: 'Fecha', width: 12, value: (row) => row.date ? formatDateEs(row.date) : '—' },
           { label: 'Comprometido', width: 17, align: 'right', value: (row) => formatConvertedAmount(expectedReceiptPayment(row), receiptExpectedCurrency(row), row.purchaseOrder?.exchangeRate || row.exchangeRate) },
@@ -918,6 +927,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         if (statusFilter !== 'ALL' && getReceiptDisplayStatus(receipt) !== statusFilter) return false;
         const search = searchTerm.toLowerCase();
         return (receipt.number || '').toLowerCase().includes(search)
+          || String((receipt.purchaseOrder as any)?.supplierOrderCode || '').toLowerCase().includes(search)
           || (receipt.supplier?.name || '').toLowerCase().includes(search);
       });
       const exportRows = colFilters.applyTo(exportFiltered, filterGetters);
@@ -929,6 +939,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           const paidRate = activeReceiptInvoices(row)[0]?.exchangeRate || row.exchangeRate;
           return {
             Numero: row.number || '—',
+            ...(payOnlyLinkedInvoices ? { Pedido: (row.purchaseOrder as any)?.supplierOrderCode || '—' } : {}),
             Proveedor: row.supplier?.name || 'Sin proveedor',
             Fecha: row.date || '—',
             Comprometido: convertDisplayAmount(expectedReceiptPayment(row), expectedCurrency, row.purchaseOrder?.exchangeRate || row.exchangeRate),
@@ -1053,6 +1064,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           {invoice?.number && <span className="break-words text-[10px] text-muted-foreground">Fact. {invoice.number}{invoice.groupId ? ' · compartida' : ''}</span>}
         </div>;
       } },
+    ...(payOnlyLinkedInvoices ? [{ key: 'supplierOrderCode', header: 'N° Pedido', width: '120px',
+      render: (_v: any, row: any) => <span className="break-words font-mono text-xs font-bold">{row.purchaseOrder?.supplierOrderCode || '-'}</span> }] as ColumnDef<PurchaseReceipt>[] : []),
     { key: 'supplier',  header: 'Proveedor',   width: '200px',
       headerExtra: <ColumnFilterMenu label="Proveedor" options={distinctSuppliers} selected={colFilters.state.supplier?.values || []} onSelect={(values) => colFilters.setValues('supplier', values)} sort={colFilters.state.supplier?.sort || null} onSort={(sort) => colFilters.setSort('supplier', sort)} />,
       render: (_v, row) => <span className="font-bold text-sm">{row.supplier?.name||'-'}</span> },
@@ -1252,6 +1265,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
     setPaymentDraft({
       receiptId: String(receipt.id),
       receiptNumber: String(receipt.number || ''),
+      supplierOrderCode: orderCodeOf((receipt.purchaseOrder as any)?.supplierOrderCode),
       supplierName: String(receipt.supplier?.name || ''),
       supplierId: String(receipt.supplierId || ''),
       supplierInvoiceId: invoice?.id ? String(invoice.id) : '',
@@ -1262,7 +1276,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
       currency: normalizeReceiptCurrency(invoice?.currency || receipt.currency),
       exchangeRate: Number(invoice?.exchangeRate || receipt.exchangeRate || 1),
       reference: '',
-      notes: `Pago de la recepción ${receipt.number || ''}`,
+      notes: orderCodeOf((receipt.purchaseOrder as any)?.supplierOrderCode) ? `Pago del pedido ${(receipt.purchaseOrder as any).supplierOrderCode}` : `Pago de la recepción ${receipt.number || ''}`,
       invoiceOnly,
     });
   };
@@ -2326,7 +2340,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
             const canAccessPaymentAction = Boolean(payableInvoice)
               && canPerform('PURCHASES_PAYMENTS', 'read')
               && canPerform('PURCHASES_PAYMENTS', 'pay');
-            const canAccessInvoiceAndPaymentAction = isPayableReceipt && !activeInvoice && !needsInventorySync
+            const canAccessInvoiceAndPaymentAction = !payOnlyLinkedInvoices && isPayableReceipt && !activeInvoice && !needsInventorySync
               && canPerform('PURCHASES_PAYMENTS', 'read')
               && canPerform('PURCHASES_PAYMENTS', 'pay')
               && canPerform('PURCHASES_RECEIPTS', 'read')
@@ -2477,7 +2491,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
           const canAccessPaymentAction = Boolean(payableInvoice)
             && canPerform('PURCHASES_PAYMENTS', 'read')
             && canPerform('PURCHASES_PAYMENTS', 'pay');
-          const canAccessInvoiceAndPaymentAction = isPayableReceipt && !activeInvoice && !needsInventorySync
+          const canAccessInvoiceAndPaymentAction = !payOnlyLinkedInvoices && isPayableReceipt && !activeInvoice && !needsInventorySync
             && canPerform('PURCHASES_PAYMENTS', 'read')
             && canPerform('PURCHASES_PAYMENTS', 'pay')
             && canPerform('PURCHASES_RECEIPTS', 'read')
