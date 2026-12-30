@@ -12,6 +12,7 @@ export interface PurchaseGeneralSettings {
   priceReminderTime: string;
   priceReminderStartDate: string | null;
   deferPaymentAccounting: boolean;
+  deferPurchaseAccounting: boolean;
 }
 
 export type PriceReminderFrequency = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'CUSTOM';

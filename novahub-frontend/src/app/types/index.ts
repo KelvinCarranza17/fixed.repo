@@ -1112,6 +1112,8 @@ export interface InventoryCostOperation {
 }
 
 export interface PurchaseReceipt {
+  /** Su cuenta por pagar espera envío a contabilidad. */
+  accountingPending?: boolean;
   id: string;
   tenantId: string;
   number: string;

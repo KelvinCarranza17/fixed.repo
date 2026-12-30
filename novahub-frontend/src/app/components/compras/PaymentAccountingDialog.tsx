@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from '@/app/services/toast';
 import { getApiErrorMessage } from '../../services/api';
-import { paymentsService } from '../../services/compras.service';
+import { paymentsMadeService, purchaseReceiptsService } from '../../services/compras.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
@@ -11,8 +11,13 @@ import { Button } from '../ui/button';
 import { Combobox } from '../ui/Combobox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 
-/** Muestra el asiento pendiente de un pago, permite cambiar sus cuentas solo para este envío y lo contabiliza. */
-export function PaymentAccountingDialog({ paymentId, onClose, onSaved }: { paymentId: string; onClose: () => void; onSaved: () => void }) {
+/**
+ * Muestra los asientos pendientes de un pago o de una compra, permite cambiar sus cuentas solo para este envío
+ * y los contabiliza en orden.
+ */
+export function PaymentAccountingDialog({ paymentId, receiptId, onClose, onSaved }: { paymentId?: string; receiptId?: string; onClose: () => void; onSaved: () => void }) {
+  const id = String(paymentId || receiptId);
+  const service = paymentId ? paymentsMadeService : purchaseReceiptsService;
   const { user } = useAuth();
   const { formatAmount, baseCurrency } = useCurrency();
   const money = (value: number) => formatAmount(value, baseCurrency);
@@ -20,22 +25,24 @@ export function PaymentAccountingDialog({ paymentId, onClose, onSaved }: { payme
   const [changes, setChanges] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const query = useQuery({
-    queryKey: ['purchases', 'payment-accounting', user?.tenantId, paymentId],
-    queryFn: () => paymentsService.accountingPreview(paymentId),
+    queryKey: ['purchases', 'journal-preview', user?.tenantId, paymentId ? 'payment' : 'receipt', id],
+    queryFn: () => service.accountingPreview(id),
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
-  const entry = query.data;
-  const options = (entry?.accounts || []).map((account) => ({ value: account.id, label: `${account.code} - ${account.name}` }));
-  const total = (side: 'debit' | 'credit') => (entry?.lines || []).reduce((sum, line) => sum + line[side], 0);
+  const preview = query.data;
+  const entries = preview?.entries || [];
+  const allLines = entries.flatMap((entry) => entry.lines);
+  const options = (preview?.accounts || []).map((account) => ({ value: account.id, label: `${account.code} - ${account.name}` }));
+  const total = (side: 'debit' | 'credit') => allLines.reduce((sum, line) => sum + line[side], 0);
 
   const send = guard('postPaymentAccounting', async () => {
-    if (!entry) return;
+    if (!allLines.length) return;
     setSaving(true);
     try {
-      const result = await paymentsService.postAccounting(paymentId, entry.lines.map((line) => ({ id: line.id, accountId: changes[line.id] || line.accountId })));
-      toast.success(`Asiento ${result.number} contabilizado.`);
+      const result = await service.postAccounting(id, allLines.map((line) => ({ id: line.id, accountId: changes[line.id] || line.accountId })));
+      toast.success(`Contabilizado: ${result.number}.`);
       onSaved();
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'No se pudo enviar a contabilizar.'));
@@ -50,14 +57,16 @@ export function PaymentAccountingDialog({ paymentId, onClose, onSaved }: { payme
         <DialogHeader>
           <DialogTitle>Enviar a contabilizar</DialogTitle>
           <DialogDescription>
-            {entry ? `${entry.description} · ${formatDateEs(entry.date)}. ` : ''}Puedes cambiar las cuentas solo para este asiento; la configuración no se modifica.
+            {entries.length > 1 ? `Se contabilizan ${entries.length} asientos, en este orden. ` : ''}Puedes cambiar las cuentas solo para este envío; la configuración no se modifica.
           </DialogDescription>
         </DialogHeader>
-        {query.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Cargando asiento…</p>}
+        {query.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">Cargando asientos…</p>}
         {query.isError && <p role="alert" className="py-6 text-center text-sm text-destructive">{getApiErrorMessage(query.error, 'No se pudo cargar el asiento.')}</p>}
-        {entry && (
-          <ul className="space-y-2">
-            {entry.lines.map((line) => (
+        {entries.map((entry, index) => (
+          <section key={entry.entryId} className="min-w-0 space-y-2">
+            <h3 className="break-words text-xs font-black">{entries.length > 1 ? `${index + 1}. ` : ''}{entry.description} · {formatDateEs(entry.date)}</h3>
+            <ul className="space-y-2">
+              {entry.lines.map((line) => (
               <li key={line.id} className="grid min-w-0 grid-cols-1 gap-2 rounded-2xl border border-border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="min-w-0">
                   <Combobox options={options} value={changes[line.id] || line.accountId} disabled={saving}
@@ -70,16 +79,19 @@ export function PaymentAccountingDialog({ paymentId, onClose, onSaved }: { payme
                   {money(line.debit > 0 ? line.debit : line.credit)}
                 </p>
               </li>
-            ))}
-            <li className="flex flex-wrap justify-end gap-4 px-3 text-xs font-black tabular-nums text-primary">
-              <span>Debe {money(total('debit'))}</span>
-              <span>Haber {money(total('credit'))}</span>
-            </li>
-          </ul>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {entries.length > 0 && (
+          <p className="flex flex-wrap justify-end gap-4 px-3 text-xs font-black tabular-nums text-primary">
+            <span>Debe {money(total('debit'))}</span>
+            <span>Haber {money(total('credit'))}</span>
+          </p>
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="rounded-xl">Cancelar</Button>
-          <Button type="button" onClick={() => void send()} disabled={!entry || saving} className="rounded-xl">{saving ? 'Enviando…' : 'Contabilizar'}</Button>
+          <Button type="button" onClick={() => void send()} disabled={!entries.length || saving} className="rounded-xl">{saving ? 'Enviando…' : 'Contabilizar'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

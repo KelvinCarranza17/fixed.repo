@@ -8,7 +8,7 @@ import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettin
 import { Card, CardContent } from '../ui/card';
 import { Switch } from '../ui/switch';
 
-type ToggleKey = 'supplierPriceListsEnabled' | 'supplierPriceManualEdit' | 'costPerPurchaseEnabled' | 'payOnlyLinkedInvoices' | 'deferPaymentAccounting';
+type ToggleKey = 'supplierPriceListsEnabled' | 'supplierPriceManualEdit' | 'costPerPurchaseEnabled' | 'payOnlyLinkedInvoices' | 'deferPaymentAccounting' | 'deferPurchaseAccounting';
 
 const OPTIONS: Array<{ key: ToggleKey; title: string; help: string; requires?: ToggleKey }> = [
   {
@@ -31,6 +31,11 @@ const OPTIONS: Array<{ key: ToggleKey; title: string; help: string; requires?: T
     key: 'payOnlyLinkedInvoices',
     title: 'Pagar solo recepciones con factura vinculada',
     help: 'En Recepciones, «Pagar» aparece únicamente cuando la factura ya está vinculada, y las compras se muestran por su número de pedido. Los anticipos y abonos al saldo siguen disponibles en Pagos realizados.',
+  },
+  {
+    key: 'deferPurchaseAccounting',
+    title: 'Contabilizar las compras cuando yo decida',
+    help: 'La cuenta por pagar de la recepción queda en borrador hasta usar «Enviar a contabilizar» en Recepciones, con el número de factura ya vinculado. Si un pago se envía antes, la deuda se contabiliza junto con él, primero.',
   },
   {
     key: 'deferPaymentAccounting',
