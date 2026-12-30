@@ -896,13 +896,13 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-4">
-          <Card className="rounded-2xl border-border/50 col-span-2 md:col-span-1" data-tour="purchases-form-data">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+          <Card className="min-w-0 rounded-2xl border-border/50" data-tour="purchases-form-data">
             <CardContent className="p-6 space-y-3">
               <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Información del Pago</p>
               <div className="space-y-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="col-span-2">
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="min-w-0">
                     <p className="text-[10px] text-muted-foreground mb-1">Proveedor</p>
                     <Combobox
                       disabled={isNew ? !canCreatePayment : !canEditPayment}
@@ -919,7 +919,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       placeholder="Seleccionar proveedor..."
                     />
                   </div>
-                  <div className="col-span-2">
+                  <div className="min-w-0">
                     <p className="text-[10px] text-muted-foreground mb-1">Destino del pago</p>
                     <Select
                       disabled={(isNew ? !canCreatePayment : !canEditPayment) || (!isNew && Boolean(localDoc.supplierInvoiceId))}
@@ -942,7 +942,17 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       </SelectContent>
                     </Select>
                   </div>
-                  {paymentApplicationTarget === 'INVOICE' && <div className="col-span-2">
+                  <div>
+                    <p className="text-[10px] text-muted-foreground mb-1">Fecha de Pago</p>
+                    <Input 
+                      disabled={isNew ? !canCreatePayment : !canEditPayment}
+                      type="date" 
+                      value={localDoc.date ? new Date(localDoc.date).toISOString().split('T')[0] : ''} 
+                      onChange={(e) => setLocalDoc({ ...localDoc, date: new Date(e.target.value).toISOString() })} 
+                      className="h-10 text-xs" 
+                    />
+                  </div>
+                  {paymentApplicationTarget === 'INVOICE' && <div className="col-span-full">
                     <p className="text-[10px] text-muted-foreground mb-1">Recepción / factura a pagar</p>
                     <p className="mb-2 text-[10px] text-muted-foreground">Seleccione el documento del proveedor. Si proviene de una recepción, se muestra su número y el detalle asociado.</p>
                     <Combobox
@@ -999,23 +1009,13 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     />
                     {paymentInvoiceLookupQuery.isError && <p role="alert" className="mt-1 text-[10px] font-medium text-destructive">No fue posible consultar las facturas. Intente actualizar la vista.</p>}
                   </div>}
-                  {paymentApplicationTarget === 'GENERAL_BALANCE' && <div className="col-span-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
+                  {paymentApplicationTarget === 'GENERAL_BALANCE' && <div className="col-span-full rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
                     <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Abono al saldo general</p>
                     <p className="mt-1 text-xs text-muted-foreground">Se aplicará solo al saldo inicial pendiente, sin modificar facturas ni créditos del proveedor.</p>
                     <p className="mt-2 text-xs font-bold">Disponible: {formatConvertedAmount(selectedGeneralBalanceAvailableBase, baseCurrency)}</p>
                     {paymentOverGeneralBalance && <p className="mt-1 text-[10px] font-bold text-rose-600">El pago excede el saldo pendiente general.</p>}
                   </div>}
-                  <div>
-                    <p className="text-[10px] text-muted-foreground mb-1">Fecha de Pago</p>
-                    <Input 
-                      disabled={isNew ? !canCreatePayment : !canEditPayment}
-                      type="date" 
-                      value={localDoc.date ? new Date(localDoc.date).toISOString().split('T')[0] : ''} 
-                      onChange={(e) => setLocalDoc({ ...localDoc, date: new Date(e.target.value).toISOString() })} 
-                      className="h-8 text-xs" 
-                    />
-                  </div>
-                  <div className="col-span-2 rounded-2xl border border-border/60 bg-muted/10 p-3">
+                  <div className="col-span-full rounded-2xl border border-border/60 bg-muted/10 p-3">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Formas de pago</p>
@@ -1097,7 +1097,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                       </Button>}
                     </div>
                   </div>
-                  {selectedInvoice && <div className="col-span-2 rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
+                  {selectedInvoice && <div className="col-span-full rounded-2xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Liquidación de la factura</p>
@@ -1124,7 +1124,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     </div>
                     {paymentOverInvoiceBalance && <p className="mt-2 text-[10px] font-bold text-rose-600">El monto excede el saldo de la factura.</p>}
                   </div>}
-                  {canManagePaymentEvidence && <div className="col-span-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
+                  {canManagePaymentEvidence && <div className="col-span-full lg:col-span-2 rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
                     <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-foreground">Evidencias del pago</p>
@@ -1142,14 +1142,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                     />
                     {paymentEvidenceFiles.length > 0 && <p className="mt-1 truncate text-[10px] text-muted-foreground">Archivos seleccionados: {paymentEvidenceFiles.map((file) => file.name).join(', ')}</p>}
                   </div>}
-                  {!canManagePaymentEvidence && Boolean(localDoc.supplierInvoiceId) && <p className="col-span-2 text-[10px] text-muted-foreground">No puede adjuntar comprobantes a esta factura con los permisos actuales.</p>}
-                  <div className="col-span-2">
-                    <p className="text-[10px] text-muted-foreground mb-1">Notas ADicionales</p>
+                  {!canManagePaymentEvidence && Boolean(localDoc.supplierInvoiceId) && <p className="col-span-full text-[10px] text-muted-foreground">No puede adjuntar comprobantes a esta factura con los permisos actuales.</p>}
+                  <div className="col-span-full lg:col-span-1">
+                    <p className="text-[10px] text-muted-foreground mb-1">Notas adicionales</p>
                     <Input 
                       disabled={isNew ? !canCreatePayment : !canEditPayment}
                       value={localDoc.notes || ''} 
                       onChange={(e) => setLocalDoc({ ...localDoc, notes: e.target.value })} 
-                      className="h-8 text-xs" 
+                      className="h-10 text-xs" 
                       placeholder="Concepto interno..." 
                     />
                   </div>
@@ -1158,14 +1158,14 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border-border/50" data-tour="purchases-form-summary">
-            <CardContent className="p-6 flex flex-col justify-center h-full space-y-4">
+          <Card className="min-w-0 rounded-2xl border-border/50 xl:sticky xl:top-4" data-tour="purchases-form-summary">
+            <CardContent className="p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Resumen del pago</p>
                 <Badge variant="outline" className="border-emerald-500/20 bg-emerald-500/5 text-emerald-600">{paymentLines.length > 1 ? 'Pago mixto' : 'Pago único'}</Badge>
               </div>
               <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-border/50 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
                   <span className="font-black uppercase text-xs tracking-widest">Total entregado</span>
                   <span className="font-black text-xl text-emerald-500 tabular-nums">
                     {formatConvertedAmount(paymentTotalBase, baseCurrency)}
