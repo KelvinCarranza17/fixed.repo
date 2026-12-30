@@ -18,7 +18,7 @@ test('general balance payment payload identifies the imported balance and preser
     method: 'TRANSFER',
     reference: '  TRX-100  ',
     bankAccountId: 'bank-1',
-    date: new Date('2026-11-30T12:00:00.000Z'),
+    date: '2026-11-30',
     notes: 'Abono registrado desde punto de Fuerza Comercial',
   }), {
     customerId: 'customer-1',
@@ -29,7 +29,7 @@ test('general balance payment payload identifies the imported balance and preser
     method: 'TRANSFER',
     reference: 'TRX-100',
     bankAccountId: 'bank-1',
-    date: '2026-11-30T12:00:00.000Z',
+    date: '2026-11-30',
     notes: 'Abono registrado desde punto de Fuerza Comercial',
   });
 });

@@ -36,10 +36,14 @@ const customerBalanceStatusClass = (status?: string | null) => status === 'MATUR
 function OpeningDebtDetail({ debt }: { debt?: PortfolioCustomer['customer']['openingDebt'] }) {
   if (!debt) return null;
   const amount = (value: number) => formatCurrencyAmount(value, debt.currency);
+  // En un crédito, "Total a pagar" es el crédito completo y "Corriente" todo lo que se debe, con la mora incluida.
+  const isCredit = debt.creditTotal !== undefined;
+  const current = isCredit ? debt.total : debt.current;
   return <dl className="mt-1.5 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground" aria-label="Saldo inicial de la cartera">
-    <div className="flex gap-1"><dt>Total a pagar:</dt><dd className="font-semibold text-foreground">{amount(debt.total)}</dd></div>
+    {isCredit && <div className="flex gap-1"><dt>Desembolsado:</dt><dd className="font-semibold text-foreground">{amount(debt.disbursedAmount ?? 0)}</dd></div>}
+    <div className="flex gap-1"><dt>Total a pagar:</dt><dd className="font-semibold text-foreground">{amount(debt.creditTotal ?? debt.total)}</dd></div>
     {debt.overdue !== null && <div className="flex gap-1"><dt>Mora:</dt><dd className={debt.overdue > 0 ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>{amount(debt.overdue)}</dd></div>}
-    {debt.current !== null && <div className="flex gap-1"><dt>Corriente:</dt><dd className="font-semibold text-foreground">{amount(debt.current)}</dd></div>}
+    {current !== null && <div className="flex gap-1"><dt>Corriente:</dt><dd className="font-semibold text-foreground">{amount(current)}</dd></div>}
     {debt.dueDate && <div className="flex gap-1"><dt>Vence:</dt><dd className="font-semibold text-foreground">{debt.dueDate.split('-').reverse().join('/')}</dd></div>}
   </dl>;
 }
@@ -90,7 +94,7 @@ function downloadPortfolioTemplate() {
     ['Total a pagar', 'Deuda del cliente, escrita en positivo. Déjalo vacío o en 0 si no debe.'],
     ['Mora y Corriente', 'Mora es lo atrasado y Corriente lo que aún no vence; juntas deben sumar el Total a pagar. Si llenas solo una, la otra se calcula.'],
     ['Fecha vencimiento', 'Formato dd/mm/aaaa. Pasada esa fecha, todo lo pendiente se muestra como mora.'],
-    ['Saldo inicial', 'Solo para saldo a favor (positivo). La deuda va en Total a pagar. Los archivos anteriores con deuda en negativo se siguen aceptando.'],
+    ['Saldo inicial', 'Créditos: escribe aquí el monto desembolsado; entonces Total a pagar es el crédito completo, Corriente lo que debe hoy y Mora la parte atrasada de Corriente. Sin montos de deuda, es saldo a favor.'],
     ['Moneda y fecha de corte', 'Se seleccionan una sola vez para toda la carga. Las columnas Tipo saldo inicial y Moneda saldo inicial se conservan por compatibilidad con la plantilla de Ventas; en Carteras prevalecen el signo y los datos de la carga.'],
     ['Datos duplicados', 'La importación no sobrescribe clientes existentes. Revisa los avisos por nombre repetido antes de confirmar.'],
     ['Ubicación', 'Después de importar, cada gestor puede registrar GPS, escoger un punto sin cliente o marcar una posición en el mapa. Marcar la ubicación no registra una visita.'],
@@ -131,6 +135,8 @@ function parseImportRows(rawRows: Array<Record<string, unknown>>, managers: Forc
       dueDate: debt.dueDate,
       overdueAmount: debt.overdueAmount,
       currentAmount: debt.currentAmount,
+      disbursedAmount: debt.disbursedAmount,
+      creditTotal: debt.creditTotal,
       name,
       type,
       companyName: String(getCell(source, ['Nombre de empresa', 'companyName', 'nombre empresa']) || '').trim(),

@@ -6,7 +6,8 @@ export interface GeneralBalancePaymentInput {
   method: 'CASH' | 'TRANSFER' | 'CARD' | 'CHECK';
   reference?: string;
   bankAccountId?: string;
-  date: Date;
+  /** Día civil local (AAAA-MM-DD). */
+  date: string;
   notes?: string;
 }
 
@@ -25,7 +26,7 @@ export function buildGeneralBalancePaymentPayload(input: GeneralBalancePaymentIn
     method: input.method,
     ...(reference ? { reference } : {}),
     ...(input.bankAccountId ? { bankAccountId: input.bankAccountId } : {}),
-    date: input.date.toISOString(),
+    date: input.date,
     ...(input.notes ? { notes: input.notes } : {}),
   };
 }
