@@ -1,4 +1,5 @@
 import React from 'react';
+import { useManualJournalsEnabled } from '../hooks/useManualJournalsEnabled';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -340,6 +341,7 @@ const menuItems: MenuItem[] = [
     submenu: [
       { id: 'plan-cuentas', label: 'Plan de Cuentas', icon: <BookOpen className="size-4" /> },
       { id: 'diario', label: 'Libro Diario', icon: <FileText className="size-4" /> },
+      { id: 'asientos-manuales', label: 'Asientos manuales', icon: <FileText className="size-4" /> },
       { id: 'libro-mayor', label: 'Libro Mayor', icon: <BookOpenCheck className="size-4" /> },
       { id: 'cuentas-t', label: 'Cuentas T', icon: <BookOpenCheck className="size-4" /> },
       { id: 'cuentas-cobrar', label: 'Cuentas por Cobrar', icon: <BadgeDollarSign className="size-4" /> },
@@ -689,6 +691,7 @@ export const PLATFORM_SIDEBAR_MODULE_ORDER: Array<Module | 'overview'> = platfor
 
 export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen, isCollapsed, onClose, onOverview }: SidebarProps) {
   const { hasAccess, canPerform, user } = useAuth();
+  const manualJournalsEnabled = useManualJournalsEnabled();
   const managerCanAdminBranch = Boolean(user?.managerMode && user.managerCanAdminBranch);
   const { themeConfig } = useTheme();
   const hrPaymentRequestPolicy = useHrPaymentRequestIntegrationPolicy();
@@ -939,7 +942,8 @@ export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen,
 
   const canShowSubmenuItem = (parentId: Module | 'overview', subItem: SubMenuItem) => {
     if (subItem.id === 'fuerza-comercial-arqueos' && !collectionCountEnabled) return false;
-    const tenantFeatureEnabled =parentId !== 'ventas' || (
+    if (subItem.id === 'asientos-manuales' && manualJournalsEnabled !== true) return false;
+    const tenantFeatureEnabled = parentId !== 'ventas' || (
       subItem.id === 'ventas-configuracion' ? hasSalesSettingsAccess(user, canPerform)
         : subItem.id === 'leads' ? leadsEnabled
         : subItem.id === 'prestamos' ? customerLoansEnabled

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   PackageCheck, Plus, Eye, Trash2, CheckCircle2, ChevronLeft, Ban,
-  AlertTriangle, XCircle, ArrowDown, FileText, Banknote, Calculator, ArrowRight, Paperclip, CircleDollarSign, RefreshCw, Send
+  AlertTriangle, XCircle, ArrowDown, FileText, Banknote, Calculator, ArrowRight, Paperclip, CircleDollarSign, RefreshCw, Send, BookOpenCheck
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
@@ -56,6 +56,7 @@ import { firstReadable } from '../../utils/displayText';
 import { unitAllowsFractions, useProductCatalogOptions } from '../inventory/ProductCatalogOptions';
 import { useSingleFlight } from '../../hooks/useSingleFlight';
 import { LinkInvoiceDialog, PayInvoiceGroupDialog, ReceiptSelectionBar } from './ReceiptInvoiceGroup';
+import { PaymentAccountingDialog } from './PaymentAccountingDialog';
 import { usePurchaseReference } from '../../hooks/usePurchaseReference';
 import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 
@@ -657,6 +658,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
   const [selection, setSelection] = useState<PurchaseReceipt[]>([]);
   const [linkingInvoice, setLinkingInvoice] = useState(false);
   const [payGroupId, setPayGroupId] = useState<string | null>(null);
+  const [accountingReceiptId, setAccountingReceiptId] = useState<string | null>(null);
   const { payOnlyLinkedInvoices } = usePurchaseGeneralSettings();
   const { orderCodeOf } = usePurchaseReference();
 
@@ -2387,6 +2389,11 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
                     <Banknote className="size-4" />
                   </Button>
                 )}
+                {row.accountingPending && activeInvoice && canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice') && (
+                  <Button title="Enviar a contabilizar la cuenta por pagar" aria-label={`Enviar a contabilizar ${row.number || 'recepción'}`} variant="ghost" size="icon" className="size-8 shrink-0 rounded-lg text-amber-600 hover:bg-amber-500/10" onClick={() => setAccountingReceiptId(String(row.id))}>
+                    <BookOpenCheck className="size-4" />
+                  </Button>
+                )}
                 {canAccessPaymentAction && (
                   <Button
                     title="Registrar pago"
@@ -2448,6 +2455,9 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         onClose={() => setLinkingInvoice(false)}
         onSaved={() => { setLinkingInvoice(false); setSelection([]); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
       />}
+      {accountingReceiptId && <PaymentAccountingDialog receiptId={accountingReceiptId} onClose={() => setAccountingReceiptId(null)}
+        onSaved={() => { setAccountingReceiptId(null); onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }}
+      />}
       {payGroupId && <PayInvoiceGroupDialog
         key={payGroupId}
         groupId={payGroupId}
@@ -2501,6 +2511,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
             {canReceiveRow && <Button type="button" className="rounded-xl bg-primary text-primary-foreground" onClick={() => { setDetailReceipt(null); openReceiptEditor(detailReceipt.id); }}><PackageCheck className="mr-2 size-4" />Recepcionar</Button>}
             {canAccessInvoiceAction && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt, undefined, true); }}><FileText className="mr-2 size-4" />Registrar compra a crédito</Button>}
             {canAccessInvoiceAndPaymentAction && <Button type="button" variant="outline" className="rounded-xl border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt); }}><Banknote className="mr-2 size-4" />Registrar factura y pagar</Button>}
+            {detailReceipt.accountingPending && activeInvoice && canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice') && <Button type="button" variant="outline" className="rounded-xl border-amber-500/30 text-amber-600 hover:bg-amber-500/10" onClick={() => { const id = String(detailReceipt.id); setDetailReceipt(null); setAccountingReceiptId(id); }}><BookOpenCheck className="mr-2 size-4" />Enviar a contabilizar</Button>}
             {canAccessPaymentAction && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt, payableInvoice); }}><Banknote className="mr-2 size-4" />Registrar pago</Button>}
             {canAccessCreditAction && <Button type="button" variant="outline" className={cn('rounded-xl', creditBlockedReason && 'cursor-not-allowed opacity-50')} disabled={Boolean(creditBlockedReason)} onClick={() => openReceiptCredit(detailReceipt, activeInvoice)}><Send className="mr-2 size-4" />Crear nota de crédito</Button>}
             {needsInventorySync && canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'retryInventory') && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); void handleRepairInventory(detailReceipt); }}><RefreshCw className="mr-2 size-4" />Reintentar inventario</Button>}

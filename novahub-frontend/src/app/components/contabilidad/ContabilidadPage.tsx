@@ -5,8 +5,7 @@ import {
   BookOpenCheck, Building2, FileSpreadsheet, HelpCircle,
   Database, GitBranch, ChevronDown, X, Settings2,
   ArrowLeftRight, ClipboardCheck,
-  Inbox, CircleDollarSign,
-} from 'lucide-react';
+  Inbox, CircleDollarSign, PenLine } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Button } from '../ui/button';
 import { ModuleSubnavigation } from '../ui/ModuleSubnavigation';
@@ -29,6 +28,8 @@ import { ActivosFijosView } from './ActivosFijosView';
 import { CambiosPatrimonioView } from './CambiosPatrimonioView';
 import { ConfiguracionContableView } from './ConfiguracionContableView';
 import { CategoriasGastosView } from './CategoriasGastosView';
+import { AsientosManualesView } from './AsientosManualesView';
+import { useManualJournalsEnabled } from '../../hooks/useManualJournalsEnabled';
 import { BudgetItemsView } from './BudgetItemsView';
 import { DiferenciasCambiariasView } from './DiferenciasCambiariasView';
 import { InvoiceAuditView } from './InvoiceAuditView';
@@ -40,6 +41,7 @@ import { CuentasSaldosView } from './CuentasSaldosView';
 const SECTIONS = [
   { id: 'plan-cuentas', label: 'Plan de Cuentas', icon: BookOpen },
   { id: 'diario', label: 'Libro Diario', icon: FileText },
+  { id: 'asientos-manuales', label: 'Asientos manuales', icon: PenLine },
   { id: 'libro-mayor', label: 'Libro Mayor', icon: BookOpenCheck },
   { id: 'cuentas-t', label: 'Cuentas T', icon: BookOpenCheck },
   { id: 'cuentas-cobrar', label: 'Cuentas por Cobrar', icon: CircleDollarSign },
@@ -71,6 +73,7 @@ const SECTION_PERMISSIONS: Record<string, string> = {
   'plan-cuentas': 'ACCOUNTING_CHART',
   'solicitudes-pago': 'ACCOUNTING_HR_PAYMENT_REQUESTS',
   diario: 'ACCOUNTING_JOURNAL',
+  'asientos-manuales': 'ACCOUNTING_JOURNAL',
   'cuentas-cobrar': 'ACCOUNTING_RECEIVABLES',
   'cuentas-pagar': 'ACCOUNTING_PAYABLES',
   'libro-mayor': 'ACCOUNTING_LEDGER',
@@ -329,7 +332,11 @@ interface ContabilidadPageProps {
 
 export function ContabilidadPage({ activeSubModule, onSubModuleChange, isSidebarCollapsed}: ContabilidadPageProps) {
   const { canPerform } = useAuth();
+  const manualJournalsEnabled = useManualJournalsEnabled();
   const visibleSections = SECTIONS.filter(section => {
+    // Mientras se consulta la opción no se expulsa a quien ya está en la vista.
+    if (section.id === 'asientos-manuales' && manualJournalsEnabled !== true
+      && !(manualJournalsEnabled === undefined && activeSubModule === section.id)) return false;
     const permission = SECTION_PERMISSIONS[section.id];
     return canPerform(permission, 'view');
   });
@@ -419,6 +426,7 @@ export function ContabilidadPage({ activeSubModule, onSubModuleChange, isSidebar
                     {activeSection === 'plan-cuentas' && <PlanCuentasView isSidebarCollapsed={isSidebarCollapsed} helpTrigger={helpTrigger} onOpenJournal={() => handleSectionChange('diario')} />}
                     {activeSection === 'solicitudes-pago' && <SolicitudesPagoRRHHView />}
                     {activeSection === 'diario' && <DiarioView />}
+                    {activeSection === 'asientos-manuales' && <AsientosManualesView />}
                     {activeSection === 'cuentas-cobrar' && <CuentasSaldosView side="RECEIVABLES" />}
                     {activeSection === 'cuentas-pagar' && <CuentasSaldosView side="PAYABLES" />}
                     {activeSection === 'libro-mayor' && <LibroMayorView />}

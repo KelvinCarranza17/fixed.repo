@@ -168,7 +168,6 @@ export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingCon
     if (!group) return;
     if (requiresPaymentReference(method) && !reference.trim()) return toast.error('Ingresa la referencia del pago.');
     if (accountingConnectionEnabled && isBankPaymentMethod(method, true) && !bankAccountId) return toast.error('Selecciona el banco del pago.');
-    if (files.length === 0) return toast.error('Adjunte al menos una evidencia del pago.');
     setSaving(true);
     const toastId = toast.loading('Registrando el pago de la factura...');
     try {
@@ -221,7 +220,7 @@ export function PayInvoiceGroupDialog({ groupId, onClose, onSaved, accountingCon
               {usesBank && <BankAccountSelect currency={toCurrency(group.currency)} value={bankAccountId} onChange={setBankAccountId} label={accountingConnectionEnabled ? 'Banco del pago' : 'Banco opcional para el movimiento financiero'} required={accountingConnectionEnabled} />}
               {hasPaymentReferenceField(method) && <div><Label htmlFor="group-pay-reference" required={requiresPaymentReference(method)}>Referencia</Label><Input id="group-pay-reference" value={reference} onChange={(event) => setReference(event.target.value)} disabled={saving} className="font-mono" /></div>}
               <div>
-                <Label htmlFor="group-pay-files" required>Evidencias del pago</Label>
+                <Label htmlFor="group-pay-files">Evidencias del pago (opcional)</Label>
                 <Input id="group-pay-files" type="file" multiple accept="application/pdf,image/*,.pdf,.doc,.docx,.xls,.xlsx" onChange={(event) => setFiles(Array.from(event.target.files || []))} disabled={saving} />
               </div>
               <div><Label htmlFor="group-pay-notes">Notas</Label><Input id="group-pay-notes" value={notes} onChange={(event) => setNotes(event.target.value)} disabled={saving} /></div>

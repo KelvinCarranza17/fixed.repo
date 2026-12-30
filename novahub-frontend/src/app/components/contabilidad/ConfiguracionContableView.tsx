@@ -1,4 +1,5 @@
 import { Table } from "@/app/components/ui/table";
+import { ConfiguracionAsientosManualesCard } from './ConfiguracionAsientosManualesCard';
 import { Fragment, useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from 'react'
 import { motion } from 'motion/react'
 import {
@@ -2096,6 +2097,8 @@ const [mappingsSearch, setMappingsSearch] = useState('')
       </Card>
 
       <ConfiguracionConciliacionCard />
+
+      <ConfiguracionAsientosManualesCard />
 
       {canReadAccountingJournals && <Card className="border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-sm">
         <CardHeader className="border-b border-border/30 px-5 pb-4 pt-5">

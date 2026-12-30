@@ -52,6 +52,8 @@ export interface PurchaseOrderSummary {
 
 // ✅ CORRECTED: was /purchase-receipts (404) → now /purchases/receipts
 export const purchaseReceiptsService = {
+  accountingPreview: (id: string) => api.get<PaymentAccountingPreview>(`/purchases/receipts/${id}/accounting`),
+  postAccounting: (id: string, lines: Array<{ id: string; accountId: string }>) => api.post<{ number: string }>(`/purchases/receipts/${id}/accounting`, { lines }),
   getAll: (filters?: ApiFilters, signal?: AbortSignal) => api.get<PaginatedResponse<PurchaseReceipt>>('/purchases/receipts', { params: filters as any, signal }),
   getSummary: (filters?: ApiFilters & { summarySearch?: string }, signal?: AbortSignal) =>
     api.get<PurchaseReceiptSummary>('/purchases/receipts/summary', { params: filters as any, signal }),
@@ -67,7 +69,7 @@ export const purchaseReceiptsService = {
   registerInvoiceGroup: (data: { receiptIds: string[]; number: string; date?: string; dueDate?: string; attachments: Array<{ fileName: string; fileType: string; fileSize: number; fileUrl: string }> }) =>
     api.idempotentPost<{ groupId: string; number: string }>('/purchases/receipts/invoice-group', data),
   getInvoiceGroup: (groupId: string) => api.get<SupplierInvoiceGroup>(`/purchases/invoice-groups/${groupId}`),
-  payInvoiceGroup: (groupId: string, data: { method: string; bankAccountId?: string; reference?: string; date?: string; notes?: string }) =>
+  payInvoiceGroup: (groupId: string, data: { amount?: number; method: string; bankAccountId?: string; reference?: string; date?: string; notes?: string }) =>
     api.idempotentPost<{ groupId: string; number: string }>(`/purchases/invoice-groups/${groupId}/pay`, data),
 };
 
@@ -184,11 +186,14 @@ export interface PaymentMadeSummary {
 }
 
 export interface PaymentAccountingPreview {
-  entryId: string;
-  number: string;
-  date: string;
-  description: string;
-  lines: Array<{ id: string; accountId: string; accountLabel: string; description?: string | null; debit: number; credit: number }>;
+  /** En orden de contabilización: la cuenta por pagar antes que su pago. */
+  entries: Array<{
+    entryId: string;
+    number: string;
+    date: string;
+    description: string;
+    lines: Array<{ id: string; accountId: string; accountLabel: string; description?: string | null; debit: number; credit: number }>;
+  }>;
   accounts: Array<{ id: string; code: string; name: string }>;
 }
 

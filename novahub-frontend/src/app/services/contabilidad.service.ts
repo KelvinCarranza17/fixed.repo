@@ -104,8 +104,9 @@ export const contabilidadService = {
     api.get<any>('/financials/transactions', { params: { accountId, ...params }, signal }),
 
   // Asientos Contables
-  getJournals: (params?: { status?: string; dateFrom?: string; dateTo?: string; accountId?: string; referenceType?: string; referenceId?: string; search?: string; costCenterId?: string; branchId?: string; page?: number; pageSize?: number; report?: boolean; export?: boolean }, signal?: AbortSignal) =>
+  getJournals: (params?: { status?: string; dateFrom?: string; dateTo?: string; accountId?: string; referenceType?: string; referenceId?: string; search?: string; costCenterId?: string; branchId?: string; page?: number; pageSize?: number; report?: boolean; export?: boolean; origin?: string }, signal?: AbortSignal) =>
     api.get<any>('/accounting/journals', { params, signal }),
+  getManualJournalSettings: (signal?: AbortSignal) => api.get<{ enabled: boolean }>('/accounting/manual-journals/settings', { signal }),
   getWarehouseAccountingAllocations: (params?: { warehouseId?: string; accountId?: string; productId?: string; sourceType?: string; sourceId?: string; dateFrom?: string; dateTo?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api.get<any>('/accounting/warehouse-allocations', { params, signal }),
   getBankAccountMovements: (bankAccountId: string, params?: { dateFrom?: string; dateTo?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
