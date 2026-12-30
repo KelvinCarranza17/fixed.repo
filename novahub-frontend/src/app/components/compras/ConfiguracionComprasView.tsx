@@ -1,4 +1,5 @@
 import { AccountLinkSwitchCard } from '../contabilidad/AccountLinking';
+import { PriceListReminderCard } from './PriceListReminderCard';
 import { SupplierPriceListsSettingsCard } from './SupplierPriceListsSettingsCard';
 
 export function ConfiguracionComprasView() {
@@ -9,6 +10,7 @@ export function ConfiguracionComprasView() {
         <p className="text-sm text-muted-foreground">Reglas generales del módulo de Compras.</p>
       </div>
       <SupplierPriceListsSettingsCard />
+      <PriceListReminderCard />
       <AccountLinkSwitchCard kind="suppliers" />
     </div>
   );

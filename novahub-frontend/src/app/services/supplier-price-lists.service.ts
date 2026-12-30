@@ -6,7 +6,16 @@ export interface PurchaseGeneralSettings {
   costPerPurchaseEnabled: boolean;
   costAssignmentMode: 'ORDER_THEN_FIFO' | 'FIFO';
   payOnlyLinkedInvoices: boolean;
+  priceReminderEnabled: boolean;
+  priceReminderFrequency: PriceReminderFrequency;
+  priceReminderIntervalDays: number;
+  priceReminderTime: string;
+  priceReminderStartDate: string | null;
 }
+
+export type PriceReminderFrequency = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'CUSTOM';
+
+export interface PriceReminderStatus { due: boolean; occurrence: string | null }
 
 export interface SupplierRef { id: string; code: string; name: string; isPrimary?: boolean }
 
@@ -60,6 +69,8 @@ export interface SupplierPriceMatrix {
 const BASE = '/purchases/supplier-price-lists';
 
 export const supplierPriceListsService = {
+  reminder: () => api.get<PriceReminderStatus>(`${BASE}/reminder`),
+  acknowledgeReminder: () => api.post<PriceReminderStatus>(`${BASE}/reminder/acknowledge`, {}),
   matrix: () => api.get<SupplierPriceMatrix>(`${BASE}/matrix`),
   getSettings: () => api.get<PurchaseGeneralSettings>('/purchases/general-settings'),
   saveSettings: (body: Partial<PurchaseGeneralSettings>) => api.put<PurchaseGeneralSettings>('/purchases/general-settings', body),
