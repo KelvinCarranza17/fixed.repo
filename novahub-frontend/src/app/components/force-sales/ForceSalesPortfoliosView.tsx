@@ -6,6 +6,7 @@ import { resolvePortfolioDebt } from '../../utils/forceSalesPortfolioDebt';
 import { getForceSalesImportErrorMessages, validateNicaraguanCustomerTaxId } from '../../utils/forceSalesPortfolioImportValidation';
 import { ForceSalesPortfolioImportPreview, type ForceSalesImportManager, type ForceSalesImportRow } from './ForceSalesPortfolioImportPreview';
 import { ForceSalesCustomerAccountDialog } from './ForceSalesCustomerAccountDialog';
+import { ForceSalesBalanceCorrectionDialog } from './ForceSalesBalanceCorrectionDialog';
 import { ForceSalesPortfolioCustomerHistoryDialog } from './ForceSalesPortfolioCustomerHistoryDialog';
 import { ForceSalesUnlocatedCustomersDialog } from './ForceSalesUnlocatedCustomersDialog';
 import { ForceSalesPortfolioReportDialog } from './ForceSalesPortfolioReportDialog';
@@ -201,6 +202,8 @@ export function ForceSalesPortfoliosView({
   const canReadCustomerBalances = canPerform('SALES_CLIENTS', 'view');
   const canRegisterPayments = canPerform('SALES_PAYMENTS', 'pay') || canPerform('SALES_CREDIT_NOTES', 'pay');
   const canReadPayments = canPerform('SALES_PAYMENTS', 'view');
+  const canCorrectBalances = canPerform('SALES_CLIENTS', 'edit');
+  const [correctionTarget, setCorrectionTarget] = useState<{ id: string; name: string } | null>(null);
   const [reportFormat, setReportFormat] = useState<'excel' | 'pdf' | null>(null);
   const [accountTarget, setAccountTarget] = useState<{ id: string; name: string; balance?: number } | null>(null);
   const [portfolios, setPortfolios] = useState<ForceSalesPortfolio[]>([]);
@@ -838,6 +841,7 @@ export function ForceSalesPortfoliosView({
             <>
               {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`Ver historial de ${getCustomerDisplayName(record.customer)}`} onClick={() => setCustomerHistoryTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer) })}><History className="mr-1.5 size-4" />Historial</Button>}
               {record.active && canReadCustomerBalances && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`${canRegisterPayments ? 'Ver saldo y abonar' : 'Ver saldo'} de ${getCustomerDisplayName(record.customer)}`} onClick={() => setAccountTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer), balance: Number(record.customer.balanceDue ?? record.customer.balance ?? 0) })}><Wallet className="mr-1.5 size-4" />{canRegisterPayments ? 'Saldo y abono' : 'Saldo'}</Button>}
+              {record.active && canManage && canCorrectBalances && record.customer.openingDebt && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" aria-label={`Corregir saldo de ${getCustomerDisplayName(record.customer)}`} onClick={() => setCorrectionTarget({ id: record.customer.id, name: getCustomerDisplayName(record.customer) })}><Pencil className="mr-1.5 size-4" />Corregir saldo</Button>}
               {record.canOfferLocate && <Button size="sm" variant="outline" className="h-9 w-full min-w-0 sm:w-auto sm:shrink-0" onClick={() => void openLocateDialog(portfolio, record.row, openRouteId)}><MapPin className="mr-1.5 size-4" />Ubicar</Button>}
               {openRouteId && canUpdateRoute && record.active && record.row.hasMapLocation && record.row.mapPointId && !routeStopIds.has(String(record.row.mapPointId)) && (
                 <Button size="sm" variant="outline" className="col-span-2 h-9 w-full min-w-0 sm:col-span-1 sm:w-auto sm:shrink-0" disabled={addingRouteCustomerId !== null || refreshingRouteId !== null}
@@ -1191,6 +1195,7 @@ export function ForceSalesPortfoliosView({
         open={Boolean(customerHistoryTarget)}
         onOpenChange={(open) => { if (!open) setCustomerHistoryTarget(null); }}
       />
+      {correctionTarget && <ForceSalesBalanceCorrectionDialog key={correctionTarget.id} customerId={correctionTarget.id} customerName={correctionTarget.name} onClose={() => setCorrectionTarget(null)} onSaved={() => void reload()} />}
       <ForceSalesCustomerAccountDialog
         key={accountTarget?.id || 'closed'}
         customerId={accountTarget?.id || null}
