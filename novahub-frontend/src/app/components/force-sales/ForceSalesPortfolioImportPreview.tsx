@@ -40,6 +40,8 @@ type ForceSalesPortfolioImportPreviewProps = {
 
 const normalizeName = (value: unknown) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 const debtSummary = (row: ForceSalesImportRow) => [
+  row.disbursedAmount !== undefined ? `Desembolsado ${row.disbursedAmount}` : '',
+  row.creditTotal !== undefined ? `Crédito ${row.creditTotal}` : '',
   row.dueDate ? `Vence ${String(row.dueDate).split('-').reverse().join('/')}` : '',
   row.overdueAmount !== undefined ? `Mora ${row.overdueAmount}` : '',
   row.currentAmount !== undefined ? `Corriente ${row.currentAmount}` : '',

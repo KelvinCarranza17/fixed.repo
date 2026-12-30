@@ -35,6 +35,8 @@ export type PortfolioCustomer = {
       total: number;
       overdue: number | null;
       current: number | null;
+      creditTotal?: number;
+      disbursedAmount?: number;
     } | null;
   };
 };
