@@ -24,6 +24,8 @@ export interface PdfTemplateReportSection {
   templateIndex?: number;
   /** Color base heredado del renderer nativo del módulo Reportes. */
   color?: readonly number[];
+  /** 'fields' dibuja pares etiqueta/valor sin cuadrícula; 'signatures', líneas de firma. */
+  variant?: 'fields' | 'signatures';
 }
 
 export interface PdfTemplateReportSectionStyle {
@@ -840,6 +842,16 @@ export function createPdfTemplateSampleData(targetKey: string): PdfTemplateData 
         ['AF-0001', 'Computadora de caja 1', 'Equipo informático', '15/03/2026', '$ 750.00', '$ 75.00', '$ 675.00', 'Activo'], ['AF-0002', 'Estantería metálica', 'Mobiliario', '10/02/2026', 'C$ 12,500.00', 'C$ 625.00', 'C$ 11,875.00', 'Activo'],
       ], [12, 20, 14, 11, 12, 13, 12, 6], ['left', 'left', 'left', 'center', 'right', 'right', 'right', 'center']),
     };
+    if (target.key === 'contabilidad.journal-voucher') {
+      const voucher: PdfTemplateReportSection[] = [
+        { ...reportSection('voucher-info', '', ['Dato', 'Dato'], [['Documento: AS-000124', 'Fecha: 08/09/2026'], ['Período: Septiembre 2026', 'Sucursal: Casa Matriz'], ['Referencia: FAC-001245', 'Estado: Contabilizado'], ['Concepto: Cancelación de factura FAC-001245 con retención del 2%', '']], [50, 50], ['left', 'left']), variant: 'fields' },
+        reportSection('voucher-lines', '', ['N° Cuenta', 'Centro de costo', 'Descripción', 'Debe', 'Haber'], [
+          ['212215', 'Contabilidad', 'Cancelación de factura', 'C$ 13,917.23', 'C$ 0.00'], ['213302', 'Contabilidad', 'Retención IR 2%', 'C$ 0.00', 'C$ 242.04'], ['112104', 'Contabilidad', 'Banco córdobas', 'C$ 0.00', 'C$ 13,675.19'],
+        ], [12, 16, 44, 14, 14], ['left', 'left', 'left', 'right', 'right']),
+        { ...reportSection('voucher-signatures', '', ['Elaborado', 'Revisado', 'Autorizado'], [['Elaborado', 'Revisado', 'Autorizado']], [34, 33, 33], ['center', 'center', 'center']), variant: 'signatures' },
+      ];
+      return { ...base, party: undefined, document: { ...base.document, title: 'COMPROBANTE DE DIARIO', number: '', date: '', status: '', notes: '' }, reportSections: voucher, items: voucher[1].rows, rows: voucher[1].rows };
+    }
     const section = sectionsByTarget[target.key] || reportSection('accounting-summary', target.label, ['Indicador', 'Valor', 'Detalle']);
     return { ...base, party: undefined, document: { ...base.document, title: target.label.toUpperCase(), number: '', date: '', status: '', notes: '' }, reportSections: [section], items: section.rows, rows: section.rows };
   }
@@ -1632,7 +1644,7 @@ function createBaseTemplateDefinition(targetKey: string, requestedSettings?: Rec
         type: 'report-sections', label: 'Secciones del reporte', x: 5, y: 31, width: 90, height: 60,
         subsequentY: 31, subsequentHeight: 63, backgroundColor: '#ffffff', borderColor: line, color: text, columns: tableColumns, repeatHeader: true,
       }, 'cash-report-sections'));
-    } else if (target.module === 'reportes' || isDashboard || isPortalSummary) {
+    } else if (target.module === 'reportes' || isDashboard || isPortalSummary || target.key === 'contabilidad.journal-voucher') {
       nodes.push(node({
         type: 'report-sections', label: 'Secciones del reporte', x: 5, y: reportSectionsY, width: 90, height: reportSectionsHeight,
         subsequentY: 31, subsequentHeight: 63, backgroundColor: '#ffffff', borderColor: line, color: text, columns: tableColumns, repeatHeader: true,

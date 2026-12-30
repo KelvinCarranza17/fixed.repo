@@ -1506,10 +1506,18 @@ function createReportSectionsNode(node: PdfTemplateNode, data: PdfTemplateData, 
     const rowTextColor = sectionStyle.rowTextColor || node.tableTextColor || textColor;
     const sectionElement = document.createElement('div');
     Object.assign(sectionElement.style, { width: '100%', marginBottom: sectionIndex === sections.length - 1 ? '0' : compact ? '6px' : '9px', overflow: 'visible' });
+    if (section.variant) {
+      sectionElement.appendChild(createPdfPlainSectionTable(section, {
+        fontFamily: browserFontFamily(settings.fontFamily), fontSize: pdfPointsToCss(baseFontSize * 8 / 9),
+        color: rowTextColor, lineColor: textColor, width: fullWidthReportSections ? '100%' : '96%',
+      }));
+      content.appendChild(sectionElement);
+      return;
+    }
     const title = document.createElement('div');
     title.textContent = section.title;
     Object.assign(title.style, { display: 'block', boxSizing: 'border-box', width: fullWidthReportSections ? '100%' : '96%', height: 'auto', minHeight: pdfPointsToCss(tableTitleFontSize), margin: fullWidthReportSections ? '0' : '0 auto 15px', color: textColor, fontFamily: browserFontFamily(settings.fontFamily), fontSize: pdfPointsToCss(tableTitleFontSize), fontWeight: '700', lineHeight: '1.25', padding: '2px 0 1px', borderBottom: 'none', whiteSpace: 'normal', overflow: 'visible', overflowWrap: 'anywhere' });
-    sectionElement.appendChild(title);
+    if (section.title) sectionElement.appendChild(title);
 
     const table = document.createElement('table');
     Object.assign(table.style, { width: fullWidthReportSections ? '100%' : '96%', height: 'auto', margin: fullWidthReportSections ? `${sectionTableGap}px 0 0` : '0 auto', borderCollapse: tablePresentation.rowGap ? 'separate' : 'collapse', borderSpacing: tablePresentation.rowGap ? `0 ${tablePresentation.rowGap}px` : '0', tableLayout: 'fixed', fontFamily: browserFontFamily(settings.fontFamily), fontSize: pdfPointsToCss(tableFontSize), lineHeight: compact ? '1.25' : '1.3' });
@@ -1544,6 +1552,7 @@ function createReportSectionsNode(node: PdfTemplateNode, data: PdfTemplateData, 
         cell.textContent = cellText;
         const rowColor = sectionStyle.rowColor || resolvePdfTableRowBackground(pdfTableStyle, { tableRow: node.tableRowColor || '#ffffff', tableStripe: sectionStyle.stripeColor || rowBackground }, rowIndex);
         Object.assign(cell.style, { padding: isCustomerList ? '4px 6px' : isStandardReportTable ? compact ? '5px 6px' : '7px 8px' : compact ? '5px 6px' : '7px 8px', height: 'auto', maxHeight: 'none', minWidth: '0', maxWidth: '100%', color: rowTextColor, textAlign: column.align || 'left', verticalAlign: getPdfTableCellVerticalAlignment('body'), whiteSpace: keepSessionDateTogether ? 'nowrap' : 'pre-wrap', overflow: 'visible', overflowWrap: keepSessionDateTogether ? 'normal' : 'anywhere', wordBreak: keepSessionDateTogether ? 'normal' : 'break-word', lineHeight: compact || isCustomerList ? '1.2' : '1.35', backgroundColor: safeHtml2CanvasColor(rowColor, '#ffffff'), ...getPdfTableCellBorders(pdfTableStyle, columnIndex, section.columns.length, tableBorderColor, primaryColor) });
+        if (row.__emphasis) cell.style.fontWeight = '700';
       });
     });
     sectionElement.appendChild(table);
@@ -1578,6 +1587,49 @@ function createReportSectionsNode(node: PdfTemplateNode, data: PdfTemplateData, 
   }
   element.appendChild(content);
   return element;
+}
+
+/** Datos del documento y firmas: texto sin cuadrícula, dentro de una tabla para que se pagine como el resto. */
+function createPdfPlainSectionTable(
+  section: PdfTemplateReportSection,
+  style: { fontFamily: string; fontSize: string; color: string; lineColor: string; width: string },
+) {
+  const table = document.createElement('table');
+  Object.assign(table.style, { width: style.width, margin: '0 auto', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: style.fontFamily, fontSize: style.fontSize, lineHeight: '1.35', color: style.color });
+  table.setAttribute('data-responsive-cards', 'false');
+  const body = table.createTBody();
+  section.rows.forEach(row => {
+    const tr = body.insertRow();
+    const values = section.columns.map(column => String(row[column.token] ?? row[column.id] ?? ''));
+    values.forEach((value, columnIndex) => {
+      // Un dato sin pareja (p. ej. el concepto) ocupa toda la fila.
+      if (section.variant === 'fields' && !value) return;
+      const cell = tr.insertCell();
+      Object.assign(cell.style, { width: `${section.columns[columnIndex].width || 100 / section.columns.length}%`, verticalAlign: 'top', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', textAlign: section.columns[columnIndex].align || 'left' });
+      if (section.variant === 'signatures') {
+        cell.style.padding = '56px 16px 0';
+        const line = document.createElement('div');
+        Object.assign(line.style, { borderTop: `1px solid ${style.lineColor}`, paddingTop: '4px', fontWeight: '700', textAlign: 'center' });
+        const [label, ...names] = value.split('\n');
+        line.textContent = label;
+        if (names.length) {
+          const name = document.createElement('div');
+          name.style.fontWeight = '400';
+          name.textContent = names.join(' ');
+          line.appendChild(name);
+        }
+        cell.appendChild(line);
+        return;
+      }
+      cell.style.padding = '2px 8px 2px 0';
+      if (values.filter(Boolean).length === 1) cell.colSpan = section.columns.length;
+      const separator = value.indexOf(':');
+      const label = document.createElement('strong');
+      label.textContent = separator < 0 ? '' : `${value.slice(0, separator + 1)} `;
+      cell.append(label, value.slice(separator + 1).trim());
+    });
+  });
+  return table;
 }
 
 function createTotalsNode(node: PdfTemplateNode, data: PdfTemplateData, settings: PdfTemplateRenderSettings) {

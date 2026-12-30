@@ -3826,6 +3826,70 @@ export async function generateJournalPDF({
   return doc;
 }
 
+/** Comprobante imprimible de un asiento manual, con líneas de firma. */
+export async function generateJournalVoucherPDF({ number, date, period, branch, reference, concept, status, lines, totalDebit, totalCredit, preparedBy, tenantName, tenantLogo, format = 'configured' }: {
+  number: string;
+  date: string;
+  period: string;
+  branch: string;
+  reference: string;
+  concept: string;
+  status: string;
+  lines: Array<{ account: string; costCenter: string; description: string; debit: string; credit: string }>;
+  totalDebit: string;
+  totalCredit: string;
+  preparedBy: string;
+  tenantName: string;
+  tenantLogo?: string | null;
+  format?: PdfDownloadFormat;
+}) {
+  const column = (label: string, width: number, align: 'left' | 'center' | 'right' = 'left', index = 0) => ({ id: `column-${index}`, label, token: `column-${index}`, width, align });
+  const row = (...values: string[]) => Object.fromEntries(values.map((value, index) => [`column-${index}`, value]));
+  const detail = [
+    ...lines.map(line => row(line.account, line.costCenter, line.description, line.debit, line.credit)),
+    { ...row('', '', 'Totales', totalDebit, totalCredit), __emphasis: true },
+  ];
+  const reportSections = [
+    {
+      id: 'voucher-info', title: '', variant: 'fields' as const,
+      columns: [column('Dato', 50, 'left', 0), column('Dato', 50, 'left', 1)],
+      rows: [
+        row(`Documento: ${number}`, `Fecha: ${date}`),
+        row(`Período: ${period}`, `Sucursal: ${branch}`),
+        row(`Referencia: ${reference}`, `Estado: ${status}`),
+        row(`Concepto: ${concept}`, ''),
+      ],
+    },
+    {
+      id: 'voucher-lines', title: '',
+      columns: [column('N° Cuenta', 11, 'left', 0), column('Centro de costo', 17, 'left', 1), column('Descripción', 34, 'left', 2), column('Debe', 19, 'right', 3), column('Haber', 19, 'right', 4)],
+      rows: detail,
+    },
+    {
+      id: 'voucher-signatures', title: '', variant: 'signatures' as const,
+      columns: [column('Elaborado', 34, 'center', 0), column('Revisado', 33, 'center', 1), column('Autorizado', 33, 'center', 2)],
+      rows: [row(`Elaborado\n${preparedBy}`, 'Revisado', 'Autorizado')],
+    },
+  ];
+  const fileName = `comprobante_diario_${number.replace(/[^\w-]+/g, '_')}.pdf`;
+  const rendered = await renderConfiguredDefinition({
+    targetKey: 'contabilidad.journal-voucher',
+    data: {
+      company: { name: tenantName, logo: tenantLogo },
+      document: { title: 'COMPROBANTE DE DIARIO' },
+      reportSections,
+      reportContentMode: 'tables',
+      items: detail,
+      rows: detail,
+    },
+    tenantName,
+    tenantLogo,
+    format: format === 'novahub-format' ? 'configured' : format,
+    fileName,
+  });
+  return rendered?.doc || null;
+}
+
 /** Genera el reporte PDF del Libro Mayor. */
 export async function generateLedgerPDF({
   rows,

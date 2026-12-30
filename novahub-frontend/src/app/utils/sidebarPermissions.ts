@@ -481,6 +481,7 @@ export const SIDEBAR_SUBMENU_MODULE_REQUIREMENTS: Record<string, string[]> = {
   'plan-cuentas': ['ACCOUNTING_CHART'],
   'solicitudes-pago': ['ACCOUNTING_HR_PAYMENT_REQUESTS'],
   diario: ['ACCOUNTING_JOURNAL'],
+  'asientos-manuales': ['ACCOUNTING_JOURNAL'],
   'libro-mayor': ['ACCOUNTING_LEDGER'],
   'cuentas-t': ['ACCOUNTING_LEDGER'],
   'balance-comprobacion': ['ACCOUNTING_TRIAL_BALANCE'],
