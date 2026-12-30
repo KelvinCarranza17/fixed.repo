@@ -28,7 +28,7 @@ const toCurrency = (value: unknown): 'NIO' | 'USD' => (String(value || '').toUpp
 const money = (value: number, currency: unknown) => `${getCurrencySymbol(toCurrency(currency))} ${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: getCurrencyDecimalPlaces(), maximumFractionDigits: getCurrencyDecimalPlaces() })}`;
 const errorMessage = (error: any, fallback: string) => error?.response?.data?.message || error?.message || fallback;
 
-async function uploadEvidence(files: File[], folder: string, allowOffice: boolean) {
+export async function uploadEvidence(files: File[], folder: string, allowOffice: boolean) {
   const uploaded: Array<{ fileName: string; fileType: string; fileSize: number; fileUrl: string }> = [];
   for (const file of files) {
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
