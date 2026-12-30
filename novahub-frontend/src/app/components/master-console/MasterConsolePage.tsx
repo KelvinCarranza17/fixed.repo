@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   Eye,
+  Layers,
   Search,
   ShieldAlert,
 } from 'lucide-react';
@@ -20,6 +21,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { cn } from '../ui/utils';
 import { SalesKpiCard } from '../ventas/SalesKpiCard';
 import { ClientDetailPanel } from './ClientDetailPanel';
+import { RubrosReport } from './RubrosReport';
+import { useRubros } from './useRubros';
 
 type TenantSummary = MasterConsoleOverview['tenantsSummary'][number];
 type TenantStatusFilter = 'all' | 'active' | 'mora' | 'suspended' | 'pending';
@@ -88,6 +91,8 @@ export function MasterConsolePage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(50);
   const { formatAmount } = useCurrency();
+  const [showRubros, setShowRubros] = useState(false);
+  const rubrosQuery = useRubros();
 
   const fetchOverview = useCallback(async () => {
     try {
@@ -245,6 +250,8 @@ export function MasterConsolePage() {
               onRefresh={() => void openClientDetail(selectedClientId)}
             />
           </div>
+        ) : showRubros ? (
+          <RubrosReport query={rubrosQuery} onBack={() => setShowRubros(false)} />
         ) : (
           <>
             <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -263,7 +270,7 @@ export function MasterConsolePage() {
               </Badge>
             </header>
 
-            <section aria-label="Indicadores de empresas" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section aria-label="Indicadores de empresas" className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
               <SalesKpiCard
                 title="Activas"
                 value={overview.activeTenants}
@@ -291,6 +298,13 @@ export function MasterConsolePage() {
                 icon={Clock}
                 color="text-primary"
                 bg="bg-primary/10"
+              />
+              <SalesKpiCard
+                title="Rubros"
+                value={rubrosQuery.data?.length ?? '—'}
+                icon={Layers}
+                sub="Ver reporte"
+                onClick={() => setShowRubros(true)}
               />
             </section>
 
