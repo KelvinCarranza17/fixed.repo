@@ -279,6 +279,8 @@ interface ReceiptPaymentDraft {
   reference: string;
   notes: string;
   invoiceOnly?: boolean;
+  /** El asiento de la recepción sigue en espera de que se envíe a contabilizar. */
+  accountingPending?: boolean;
 }
 
 const RECEIPT_PAYMENT_METHODS = [
@@ -315,7 +317,7 @@ async function uploadReceiptPaymentEvidence(files: File[], invoiceId: string, pa
   }
 }
 
-function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, accountingConnectionEnabled, financeConnectionEnabled, canPay, canRegisterInvoice }: { draft: ReceiptPaymentDraft | null; onClose: () => void; onSaved: () => void; onRegisterInvoice: (payload: { draft: ReceiptPaymentDraft; number: string; date: string; dueDate: string; files: File[] }) => Promise<any>; accountingConnectionEnabled: boolean; financeConnectionEnabled: boolean; canPay: boolean; canRegisterInvoice: boolean }) {
+function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, onSendAccounting, accountingConnectionEnabled, financeConnectionEnabled, canPay, canRegisterInvoice }: { draft: ReceiptPaymentDraft | null; onClose: () => void; onSaved: () => void; onRegisterInvoice: (payload: { draft: ReceiptPaymentDraft; number: string; date: string; dueDate: string; files: File[] }) => Promise<any>; onSendAccounting: (receiptId: string) => void; accountingConnectionEnabled: boolean; financeConnectionEnabled: boolean; canPay: boolean; canRegisterInvoice: boolean }) {
   const guard = useSingleFlight();
   const { displayCurrency, baseCurrency, exchangeRate: globalRate, convertBetweenCurrencies, toBaseAmount, formatConvertedAmount, formatExplicitAmount } = useCurrency();
   const [paymentLines, setPaymentLines] = useState<ReceiptPaymentLine[]>([]);
@@ -328,6 +330,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
   const [invoiceDueDate, setInvoiceDueDate] = useState('');
   const [invoiceFiles, setInvoiceFiles] = useState<File[]>([]);
   const [invoiceSaving, setInvoiceSaving] = useState(false);
+  const [sendAccounting, setSendAccounting] = useState(false);
   const [invoiceValidationAttempted, setInvoiceValidationAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paymentValidationAttempted, setPaymentValidationAttempted] = useState(false);
@@ -355,6 +358,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
     setInvoiceDate(draft.invoiceDate || new Date().toISOString().slice(0, 10));
     setInvoiceDueDate(draft.invoiceDueDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10));
     setInvoiceFiles([]);
+    setSendAccounting(false);
     setInvoiceValidationAttempted(false);
     setPaymentValidationAttempted(false);
   }, [draft, displayCurrency, globalRate]);
@@ -378,6 +382,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
       if (draft.invoiceOnly) {
       toast.success('Compra a crédito registrada. Ya puedes verla en Créditos del proveedor y registrar el pago desde ahí, Pagos realizados o la recepción.', { id: invoiceToastId });
         closePaymentDialog();
+        if (sendAccounting && draft.accountingPending) onSendAccounting(draft.receiptId);
         return;
       }
       setInvoiceId(String(savedInvoice?.id || ''));
@@ -491,7 +496,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
         <DialogHeader className="border-b border-border/60 bg-gradient-to-br from-primary/[0.12] via-background to-primary/[0.05] px-6 py-6 pr-12" data-tour="purchases-payment-title">
           <DialogTitle className="flex items-center gap-3 nh-module-title">
             <span className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">{draft?.invoiceOnly ? <FileText className="size-5" /> : <CircleDollarSign className="size-5" />}</span>
-            {draft?.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar pago de la recepción'}
+            {draft?.invoiceOnly ? 'Agregar factura' : 'Registrar pago de la recepción'}
           </DialogTitle>
           <DialogDescription>{draft?.invoiceOnly ? 'El proveedor te entrega la mercancía a crédito: registra su factura para crear la cuenta por pagar y liquidarla después.' : 'El pago quedará guardado también en Pagos realizados y actualizará el saldo de la cuenta por pagar.'}</DialogDescription>
           <PurchaseViewTutorial view="payments" context="form" labelOverride={draft?.invoiceOnly ? 'Cómo registrar compra a crédito' : 'Cómo registrar pago'} targetPrefix="purchases-payment" />
@@ -531,7 +536,18 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
                   <p className="mt-1 text-[10px] text-muted-foreground">Imagen original hasta 10 MB; se optimiza. PDF hasta 10 MB.</p>
                   {invoiceFiles.length > 0 && <p className="mt-1 flex items-center gap-1 truncate text-[10px] font-bold text-primary"><Paperclip className="size-3 shrink-0" />{invoiceFiles.map((file) => file.name).join(', ')}</p>}
                 </div>
-                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar factura y continuar')}</Button>
+                {draft.invoiceOnly && accountingConnectionEnabled && (draft.accountingPending ? (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+                    <Label htmlFor="receipt-invoice-accounting" className="min-w-0 cursor-pointer">
+                      <span className="block text-xs font-black">Enviar a contabilizar ahora</span>
+                      <span className="block text-[10px] font-medium text-muted-foreground">Al guardar verás el asiento y podrás cambiar las cuentas. Apagado, queda en espera.</span>
+                    </Label>
+                    <Switch id="receipt-invoice-accounting" checked={sendAccounting} onCheckedChange={setSendAccounting} disabled={invoiceSaving} />
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-border bg-muted/30 p-3 text-[10px] text-muted-foreground">La recepción no tiene un asiento en espera de envío.</p>
+                ))}
+                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Guardar factura' : 'Registrar factura y continuar')}</Button>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1143,7 +1159,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         return (
           <div className="flex min-w-0 flex-col items-center gap-1">
             {paymentStatusLabel && <Badge variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-0.5 text-center text-[9px] font-black uppercase leading-tight', paymentStatusClass)}>{paymentStatusLabel}</Badge>}
-            {paymentStatus !== 'CREDIT' && <Badge title={receiptStatus?.label || displayStatus} variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-1 text-center text-[9px] font-black uppercase leading-tight', receiptStatus?.color || 'bg-muted/20 text-muted-foreground')}>{receiptStatus?.label || displayStatus}</Badge>}
+            {row.accountingPending && <Badge title="Aprobada y recibida; su asiento aún no se ha contabilizado" variant="outline" className="max-w-full whitespace-normal break-words border-none bg-amber-500/10 px-2 py-1 text-center text-[9px] font-black uppercase leading-tight text-amber-700 dark:text-amber-300">Por contabilizar</Badge>}
+            {paymentStatus !== 'CREDIT' && !(row.accountingPending && displayStatus === 'RECEIVED') && <Badge title={receiptStatus?.label || displayStatus} variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-1 text-center text-[9px] font-black uppercase leading-tight', receiptStatus?.color || 'bg-muted/20 text-muted-foreground')}>{receiptStatus?.label || displayStatus}</Badge>}
           </div>
         );
       } },
@@ -1278,6 +1295,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
       reference: '',
       notes: orderCodeOf((receipt.purchaseOrder as any)?.supplierOrderCode) ? `Pago del pedido ${(receipt.purchaseOrder as any).supplierOrderCode}` : `Pago de la recepción ${receipt.number || ''}`,
       invoiceOnly,
+      accountingPending: Boolean(receipt.accountingPending),
     });
   };
 
@@ -1602,7 +1620,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
 
   const currentAvailableOrders = orders.filter(o => o.supplierId === localDoc?.supplierId && ['APPROVED'].includes((o.status||'').toUpperCase()) && !(o.receipts || []).some((receipt: any) => String(receipt.status || '').toUpperCase() === 'PENDING'));
 
-  const paymentDialog = <ReceiptPaymentDialog draft={paymentDraft} onClose={() => setPaymentDraft(null)} onSaved={() => { onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }} onRegisterInvoice={registerInvoiceFromPaymentModal} accountingConnectionEnabled={accountingConnectionEnabled} financeConnectionEnabled={financeConnectionEnabled} canPay={canPerform('PURCHASES_PAYMENTS', 'read') && canPerform('PURCHASES_PAYMENTS', 'pay')} canRegisterInvoice={canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice')} />;
+  const paymentDialog = <ReceiptPaymentDialog draft={paymentDraft} onClose={() => setPaymentDraft(null)} onSaved={() => { onRefresh(); void queryClient.invalidateQueries({ queryKey: ['purchases'] }); }} onRegisterInvoice={registerInvoiceFromPaymentModal} onSendAccounting={setAccountingReceiptId} accountingConnectionEnabled={accountingConnectionEnabled} financeConnectionEnabled={financeConnectionEnabled} canPay={canPerform('PURCHASES_PAYMENTS', 'read') && canPerform('PURCHASES_PAYMENTS', 'pay')} canRegisterInvoice={canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice')} />;
   const creditDialog = (
     <Dialog open={Boolean(creditDraft)} onOpenChange={(open) => { if (!open && !creditLoading) { setCreditDraft(null); setCreditReason(''); setCreditCreationAttempted(false); setCreditQuantities({}); } }}>
       <DialogContent className="w-[calc(100%-2rem)] !max-w-2xl rounded-3xl">
@@ -2367,8 +2385,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
                 )}
                 {canAccessInvoiceAction && (
                   <Button
-                    title="Registrar compra a crédito"
-                    aria-label={`Registrar compra a crédito de ${row.number || 'recepción'}`}
+                    title="Agregar factura a esta recepción"
+                    aria-label={`Agregar factura a ${row.number || 'recepción'}`}
                     variant="ghost"
                     size="icon"
                     className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -2509,7 +2527,7 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
             && canPerform('PURCHASES_RECEIPTS', 'registerInvoice');
           return <>
             {canReceiveRow && <Button type="button" className="rounded-xl bg-primary text-primary-foreground" onClick={() => { setDetailReceipt(null); openReceiptEditor(detailReceipt.id); }}><PackageCheck className="mr-2 size-4" />Recepcionar</Button>}
-            {canAccessInvoiceAction && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt, undefined, true); }}><FileText className="mr-2 size-4" />Registrar compra a crédito</Button>}
+            {canAccessInvoiceAction && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt, undefined, true); }}><FileText className="mr-2 size-4" />Agregar factura</Button>}
             {canAccessInvoiceAndPaymentAction && <Button type="button" variant="outline" className="rounded-xl border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt); }}><Banknote className="mr-2 size-4" />Registrar factura y pagar</Button>}
             {detailReceipt.accountingPending && activeInvoice && canPerform('PURCHASES_RECEIPTS', 'read') && canPerform('PURCHASES_RECEIPTS', 'registerInvoice') && <Button type="button" variant="outline" className="rounded-xl border-amber-500/30 text-amber-600 hover:bg-amber-500/10" onClick={() => { const id = String(detailReceipt.id); setDetailReceipt(null); setAccountingReceiptId(id); }}><BookOpenCheck className="mr-2 size-4" />Enviar a contabilizar</Button>}
             {canAccessPaymentAction && <Button type="button" variant="outline" className="rounded-xl" onClick={() => { setDetailReceipt(null); openPaymentModal(detailReceipt, payableInvoice); }}><Banknote className="mr-2 size-4" />Registrar pago</Button>}
