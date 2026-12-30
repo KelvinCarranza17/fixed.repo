@@ -17,15 +17,10 @@ import { useAuth } from '../../contexts/AuthContext';
 import { todayIso } from '../../utils/dateFormat';
 import { HorizontalTableScroller } from '../ui/HorizontalTableScroller';
 
-const COST_CENTER_TYPES: Record<string, string> = {
-  DEPARTMENT: 'Área / departamento',
-  PROJECT: 'Proyecto',
-  REGION: 'Región',
-  BRANCH: 'Sucursal',
-  OTHER: 'Otro',
-};
+// Valores de la antigua lista fija: ya no se ofrecen y se muestran como «sin tipo».
+const RETIRED_TYPES = new Set(['DEPARTMENT', 'PROJECT', 'REGION', 'BRANCH', 'OTHER']);
 
-const typeLabel = (type?: string) => COST_CENTER_TYPES[type ?? 'OTHER'] ?? type ?? '';
+const ownType = (type?: string) => (type && !RETIRED_TYPES.has(type) ? type : '');
 
 const errorMessage = (error: unknown, fallback: string) => {
   const e = error as { response?: { data?: { message?: string } }; message?: string } | undefined;
@@ -38,17 +33,17 @@ export function CostCenterFormDialog({
 }: { open: boolean; onOpenChange: (open: boolean) => void; center?: CostCenter | null; onSaved: (center: CostCenter) => void }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [type, setType] = useState('DEPARTMENT');
+  const [type, setType] = useState('');
   const [saving, setSaving] = useState(false);
   // Los tipos propios salen de los centros ya guardados; «newType» es el que se está escribiendo.
   const [customTypes, setCustomTypes] = useState<string[]>([]);
   const [newType, setNewType] = useState<string | null>(null);
-  const typeOptions = [...new Set([...Object.keys(COST_CENTER_TYPES), ...customTypes, type])];
+  const typeOptions = [...new Set([...customTypes, type])].filter(Boolean);
 
   const addType = () => {
     const written = (newType ?? '').trim().replace(/\s+/g, ' ');
     if (!written) return;
-    const existing = typeOptions.find((value) => typeLabel(value).toLocaleLowerCase('es') === written.toLocaleLowerCase('es'));
+    const existing = typeOptions.find((value) => value.toLocaleLowerCase('es') === written.toLocaleLowerCase('es'));
     const value = existing ?? written;
     if (!existing) setCustomTypes((current) => [...current, value]);
     setType(value);
@@ -59,13 +54,13 @@ export function CostCenterFormDialog({
     if (!open) return;
     let active = true;
     contabilidadService.getCostCenters()
-      .then((centers) => { if (active) setCustomTypes([...new Set(centers.map((item) => item.type ?? '').filter((value) => value && !COST_CENTER_TYPES[value]))].sort()); })
-      .catch(() => { /* Sin la lista quedan los tipos base y el botón para escribir uno. */ });
+      .then((centers) => { if (active) setCustomTypes([...new Set(centers.map((item) => ownType(item.type)).filter(Boolean))].sort()); })
+      .catch(() => { /* Sin la lista queda el botón para escribir uno. */ });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNewType(null);
     setCode(center?.code ?? '');
     setName(center?.name ?? '');
-    setType(center?.type ?? 'DEPARTMENT');
+    setType(ownType(center?.type));
     return () => { active = false; };
   }, [open, center]);
 
@@ -107,10 +102,10 @@ export function CostCenterFormDialog({
             <Label className="text-xs font-bold">Tipo</Label>
             {newType === null ? (
               <div className="flex min-w-0 gap-2">
-                <Select value={type} onValueChange={setType}>
-                  <SelectTrigger className="min-w-0 flex-1 rounded-xl text-sm"><SelectValue /></SelectTrigger>
+                <Select value={type} onValueChange={setType} disabled={typeOptions.length === 0}>
+                  <SelectTrigger className="min-w-0 flex-1 rounded-xl text-sm"><SelectValue placeholder={typeOptions.length ? 'Sin tipo' : 'Agrega un tipo con +'} /></SelectTrigger>
                   <SelectContent>
-                    {typeOptions.map((value) => <SelectItem key={value} value={value}>{typeLabel(value)}</SelectItem>)}
+                    {typeOptions.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={() => setNewType('')} aria-label="Agregar tipo"><Plus className="size-4" /></Button>
@@ -209,7 +204,7 @@ export function CostCentersDialog({ open, onOpenChange, canEdit }: { open: boole
                         <tr key={center.id} className="border-t">
                           <td className="p-2 font-mono text-xs">{center.code}</td>
                           <td className="p-2">{center.name}</td>
-                          <td className="p-2"><Badge variant="outline">{typeLabel(center.type)}</Badge></td>
+                          <td className="p-2">{ownType(center.type) ? <Badge variant="outline">{ownType(center.type)}</Badge> : <span className="text-muted-foreground">—</span>}</td>
                           <td className="p-2"><Switch checked={center.isActive} disabled={!canEdit} onCheckedChange={() => void toggle(center)} aria-label={`Activar ${center.name}`} /></td>
                           <td className="p-2 text-right">{canEdit && <Button variant="ghost" size="icon" className="size-7" title="Editar" onClick={() => { setEditing(center); setFormOpen(true); }}><Pencil className="size-3.5" /></Button>}</td>
                         </tr>

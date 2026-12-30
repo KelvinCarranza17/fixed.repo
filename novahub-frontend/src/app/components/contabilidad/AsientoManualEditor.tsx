@@ -284,15 +284,11 @@ export function AsientoManualEditor({ journal, onBack, onChanged }: Props) {
       </div>
 
       <Card className="rounded-2xl">
-        <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="min-w-0 space-y-1.5">
             <Label htmlFor="asiento-fecha">Fecha</Label>
             <DateField id="asiento-fecha" value={date} onChange={setDate} disabled={!canEdit} />
             <p className="text-xs text-muted-foreground">Período: {periodLabel(date)}</p>
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <Label>Sucursal</Label>
-            <p className="break-words text-sm font-semibold">{branchName}</p>
           </div>
           {canEdit ? (
             <CurrencySelector value={currency} onChange={setCurrency} baseCurrency={baseCurrency} exchangeRate={exchangeRate} label="Moneda" />
@@ -303,11 +299,11 @@ export function AsientoManualEditor({ journal, onBack, onChanged }: Props) {
             <Label>Monto</Label>
             <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-right text-sm font-semibold tabular-nums">{money(totalDebit)}</p>
           </div>
-          <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-4">
+          <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-3">
             <Label htmlFor="asiento-referencia">Referencia (opcional)</Label>
             <Input id="asiento-referencia" maxLength={150} value={reference} disabled={!canEdit} onChange={(event) => setReference(event.target.value)} />
           </div>
-          <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-4">
+          <div className="min-w-0 space-y-1.5 sm:col-span-2 lg:col-span-3">
             <Label htmlFor="asiento-concepto">Concepto</Label>
             <Input id="asiento-concepto" maxLength={300} value={concept} disabled={!canEdit} onChange={(event) => setConcept(event.target.value)} />
           </div>
