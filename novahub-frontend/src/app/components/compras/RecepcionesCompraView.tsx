@@ -1159,7 +1159,8 @@ export function RecepcionesCompraView({ data, summaryData, summaryLoading, summa
         return (
           <div className="flex min-w-0 flex-col items-center gap-1">
             {paymentStatusLabel && <Badge variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-0.5 text-center text-[9px] font-black uppercase leading-tight', paymentStatusClass)}>{paymentStatusLabel}</Badge>}
-            {paymentStatus !== 'CREDIT' && <Badge title={receiptStatus?.label || displayStatus} variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-1 text-center text-[9px] font-black uppercase leading-tight', receiptStatus?.color || 'bg-muted/20 text-muted-foreground')}>{receiptStatus?.label || displayStatus}</Badge>}
+            {row.accountingPending && <Badge title="Aprobada y recibida; su asiento aún no se ha contabilizado" variant="outline" className="max-w-full whitespace-normal break-words border-none bg-amber-500/10 px-2 py-1 text-center text-[9px] font-black uppercase leading-tight text-amber-700 dark:text-amber-300">Por contabilizar</Badge>}
+            {paymentStatus !== 'CREDIT' && !(row.accountingPending && displayStatus === 'RECEIVED') && <Badge title={receiptStatus?.label || displayStatus} variant="outline" className={cn('max-w-full whitespace-normal break-words border-none px-2 py-1 text-center text-[9px] font-black uppercase leading-tight', receiptStatus?.color || 'bg-muted/20 text-muted-foreground')}>{receiptStatus?.label || displayStatus}</Badge>}
           </div>
         );
       } },
