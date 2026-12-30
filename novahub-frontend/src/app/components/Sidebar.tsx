@@ -88,6 +88,7 @@ import {
   Zap,
   Lightbulb,
 } from 'lucide-react';
+import { useCollectionCountEnabled } from '../hooks/useCollectionCountEnabled';
 import { cn } from './ui/utils';
 import { isEnterpriseModuleInFamily } from '../constants/enterpriseModules';
 import { useAuth, type Module } from '../contexts/AuthContext';
@@ -254,6 +255,7 @@ const menuItems: MenuItem[] = [
     submenu: [
       { id: 'fuerza-comercial', label: 'Mapa comercial', icon: <MapPinned className="size-4" /> },
       { id: 'fuerza-comercial-carteras', label: 'Carteras', icon: <FileSpreadsheet className="size-4" /> },
+      { id: 'fuerza-comercial-arqueos', label: 'Arqueos', icon: <Calculator className="size-4" /> },
       { id: 'fuerza-comercial-kanban', label: 'Kanban comercial', icon: <LayoutDashboard className="size-4" /> },
       { id: 'fuerza-comercial-historial', label: 'Historial de visitas', icon: <History className="size-4" /> },
       { id: 'fuerza-comercial-reportes', label: 'Reportes de gestores', icon: <BarChart3 className="size-4" /> },
@@ -696,6 +698,7 @@ export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen,
   const leadsEnabled = Boolean(leadCapabilities.data?.enabled);
   const customerLoansCapability = useTenantQuery<{ enabled: boolean }>(['sales', 'customer-loans-sidebar-capability'], (signal) => customerLoansService.getConfig(signal), { staleTime: 60_000, retry: 0, enabled: canPerform('SALES_CUSTOMER_LOANS', 'view') });
   const customerLoansEnabled = customerLoansCapability.data?.enabled === true;
+  const collectionCountEnabled = useCollectionCountEnabled();
   const salesGeneralSettingsForSidebar = useSalesGeneralSettings();
   const reconciliationsEnabled = salesGeneralSettingsForSidebar.data?.reconciliationsEnabled === true;
   const { supplierPriceListsEnabled } = usePurchaseGeneralSettings();
@@ -935,7 +938,8 @@ export function Sidebar({ activeModule, activeSubModule, onModuleChange, isOpen,
   };
 
   const canShowSubmenuItem = (parentId: Module | 'overview', subItem: SubMenuItem) => {
-    const tenantFeatureEnabled = parentId !== 'ventas' || (
+    if (subItem.id === 'fuerza-comercial-arqueos' && !collectionCountEnabled) return false;
+    const tenantFeatureEnabled =parentId !== 'ventas' || (
       subItem.id === 'ventas-configuracion' ? hasSalesSettingsAccess(user, canPerform)
         : subItem.id === 'leads' ? leadsEnabled
         : subItem.id === 'prestamos' ? customerLoansEnabled

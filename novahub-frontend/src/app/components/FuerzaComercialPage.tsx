@@ -8,6 +8,8 @@ import { subscribeToNotificationEvents } from '../services/notifications.service
 import { canAccessModuleView } from '../utils/moduleViewAccess';
 import { ForceSalesNavigation } from './force-sales/ForceSalesNavigation';
 import { ForceSalesPortfoliosView } from './force-sales/ForceSalesPortfoliosView';
+import { ForceSalesCollectionCountsView } from './force-sales/ForceSalesCollectionCountsView';
+import { useCollectionCountEnabled } from '../hooks/useCollectionCountEnabled';
 import { forceSalesPortfoliosService, type PortfolioLocationRequest, type PortfolioPointDetails } from '../services/force-sales-portfolios.service';
 import { ForceSalesMapHeader } from './force-sales/ForceSalesMapHeader';
 import { ForceSalesCustomerLinkDialog, type ForceSalesCustomerOption } from './force-sales/ForceSalesCustomerLinkDialog';
@@ -109,6 +111,7 @@ export function FuerzaComercialPage({ activeSubModule, onSubModuleChange, isSide
     setMapFullscreen(false);
   }
   const [mapConfig, setMapConfig] = useState<ForceSalesMapConfig | null>(null);
+  const collectionCountEnabled = useCollectionCountEnabled();
   const isSuperAdmin = user?.role === 'superadmin';
   const normalizedRole = String(user?.role || '').toUpperCase();
   const normalizedUserType = String(user?.userType || '').toUpperCase();
@@ -523,6 +526,17 @@ export function FuerzaComercialPage({ activeSubModule, onSubModuleChange, isSide
           </p>
         </div>
       </div>
+    );
+  }
+
+  if (activeSubModule === 'fuerza-comercial-arqueos' && collectionCountEnabled && canPerform('SALES_PAYMENTS', 'view')) {
+    return (
+      <section className="flex min-h-[calc(100dvh-4rem)] min-w-0 flex-col overflow-hidden bg-background">
+        <div className="shrink-0 border-b border-border/70 px-3 py-2 sm:px-4">
+          <ForceSalesNavigation activeSubModule={activeSubModule} onSubModuleChange={onSubModuleChange} isSidebarCollapsed={isSidebarCollapsed} showKanban={!mapConfig || allowedModes.includes('prospecting')} />
+        </div>
+        <ForceSalesCollectionCountsView />
+      </section>
     );
   }
 
