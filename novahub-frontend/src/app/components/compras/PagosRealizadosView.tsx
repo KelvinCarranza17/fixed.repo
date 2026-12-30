@@ -699,7 +699,6 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
       : 0;
     if (groupId) {
       if (!group) return toast.error('Espere a que cargue la factura compartida.');
-      if (canManagePaymentEvidence && paymentEvidenceFiles.length === 0) return toast.error('Adjunte al menos una evidencia del pago.');
       if (effectiveLines[0].amount > groupBalance + 0.01) return toast.error('El pago no puede superar el saldo pendiente de la factura del proveedor');
       if (effectiveLines[0].amount < groupBalance - 0.01 && !partialPaymentEnabled) return toast.error('Active "Pago parcial" para registrar solo una parte de la factura');
     } else if (selectedInvoice && effectivePaymentBase > invoiceBalanceBase + 0.01) {
@@ -1175,7 +1174,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
                   {canManagePaymentEvidence && <div className="col-span-full rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
                     <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-foreground">Evidencias del pago</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-foreground">Evidencias del pago (opcional)</p>
                         <p className="text-[10px] text-muted-foreground">Comprobante en imagen o documento (PDF, DOCX, XLSX). Se asociará a la factura seleccionada.</p>
                       </div>
                       {!localDoc.supplierInvoiceId && <Badge variant="outline" className="w-fit border-amber-500/30 bg-amber-500/10 text-amber-600">Seleccione una factura</Badge>}
