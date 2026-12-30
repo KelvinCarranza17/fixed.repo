@@ -2786,6 +2786,12 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
         newItems[idx].stock = undefined;
       }
 
+      // La base guardada pertenece a la cantidad y el precio anteriores.
+      if (field === 'quantity' || field === 'unitPrice') {
+        newItems[idx].taxBase = 0;
+        newItems[idx].withholdingBase = 0;
+      }
+
       if (['quantity', 'unitPrice', 'taxType', 'taxRate', 'taxBase', 'taxAmount', 'withholdingType', 'withholdingRate'].includes(field)) {
         const q = Number(newItems[idx].quantity || 0);
         const p = Number(newItems[idx].unitPrice || 0);
