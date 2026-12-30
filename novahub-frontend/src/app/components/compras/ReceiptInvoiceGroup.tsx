@@ -96,7 +96,6 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
 
   const save = guard('linkInvoice', async () => {
     if (!number.trim()) return toast.error('Ingresa el número de factura del proveedor.');
-    if (files.length === 0) return toast.error('Selecciona al menos una imagen o PDF de la factura.');
     setSaving(true);
     const toastId = toast.loading('Vinculando factura...');
     try {
@@ -129,7 +128,7 @@ export function LinkInvoiceDialog({ receipts, onClose, onSaved }: { receipts: an
           <div><Label htmlFor="group-invoice-date">Fecha factura</Label><Input id="group-invoice-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} disabled={saving} /></div>
           <div><Label htmlFor="group-invoice-due">Vencimiento</Label><Input id="group-invoice-due" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} disabled={saving} /><p className="mt-1 text-[10px] text-muted-foreground">Vacío usa el plazo del proveedor.</p></div>
           <div className="sm:col-span-2">
-            <Label htmlFor="group-invoice-files" required>Evidencia de factura</Label>
+            <Label htmlFor="group-invoice-files">Evidencia de factura (opcional)</Label>
             <Input id="group-invoice-files" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setFiles(Array.from(event.target.files || []))} disabled={saving} />
             {files.length > 0 && <p className="mt-1 flex items-center gap-1 break-words text-[10px] font-bold text-primary"><Paperclip className="size-3 shrink-0" />{files.map((file) => file.name).join(', ')}</p>}
           </div>

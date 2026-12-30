@@ -369,9 +369,8 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
     if (!canRegisterInvoice) return toast.error('Tu rol no permite registrar facturas de proveedor.');
     setInvoiceValidationAttempted(true);
     if (!invoiceNumber.trim()) return toast.error('Ingresa el número de factura del proveedor.');
-    if (invoiceFiles.length === 0) return toast.error('Selecciona al menos una imagen o PDF de la factura.');
     setInvoiceSaving(true);
-    const invoiceToastId = toast.loading('Registrando factura y evidencia...');
+    const invoiceToastId = toast.loading('Registrando factura...');
     try {
       const invoice = await onRegisterInvoice({ draft, number: invoiceNumber.trim(), date: invoiceDate, dueDate: invoiceDueDate, files: invoiceFiles });
       const savedInvoice = invoice?.data ?? invoice;
@@ -493,7 +492,7 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             <span className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20">{draft?.invoiceOnly ? <FileText className="size-5" /> : <CircleDollarSign className="size-5" />}</span>
             {draft?.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar pago de la recepción'}
           </DialogTitle>
-          <DialogDescription>{draft?.invoiceOnly ? 'El proveedor te entrega la mercancía a crédito: adjunta su factura para crear la cuenta por pagar y liquidarla después.' : 'El pago quedará guardado también en Pagos realizados y actualizará el saldo de la cuenta por pagar.'}</DialogDescription>
+          <DialogDescription>{draft?.invoiceOnly ? 'El proveedor te entrega la mercancía a crédito: registra su factura para crear la cuenta por pagar y liquidarla después.' : 'El pago quedará guardado también en Pagos realizados y actualizará el saldo de la cuenta por pagar.'}</DialogDescription>
           <PurchaseViewTutorial view="payments" context="form" labelOverride={draft?.invoiceOnly ? 'Cómo registrar compra a crédito' : 'Cómo registrar pago'} targetPrefix="purchases-payment" />
         </DialogHeader>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
@@ -512,8 +511,8 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
             {!invoiceId ? (
               <div className="space-y-4 rounded-2xl border border-primary/25 bg-primary/[0.03] p-4">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-widest text-foreground">{draft.invoiceOnly ? 'Factura de compra a crédito' : 'Evidencia de factura y cuenta por pagar'}</p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">{draft.invoiceOnly ? 'Registra el número, las fechas y la evidencia. El saldo quedará pendiente de pago.' : 'Registra la factura del proveedor y su evidencia aquí.'}</p>
+                  <p className="text-xs font-black uppercase tracking-widest text-foreground">{draft.invoiceOnly ? 'Factura de compra a crédito' : 'Factura y cuenta por pagar'}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{draft.invoiceOnly ? 'Registra el número y las fechas; la evidencia es opcional. El saldo quedará pendiente de pago.' : 'Registra la factura del proveedor aquí.'}</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
@@ -526,13 +525,12 @@ function ReceiptPaymentDialog({ draft, onClose, onSaved, onRegisterInvoice, acco
                   <div><p className="mb-1 text-[10px] font-black uppercase tracking-widest">Total factura · calculado ({getReceiptCurrencyMeta(draft.currency).symbol})</p><Input value={formatReceiptAmount(draft.amount, draft.currency)} readOnly aria-readonly="true" disabled={invoiceSaving} className="h-10 border-primary/30 bg-primary/5 font-black text-primary" /></div>
                 </div>
                 <div>
-                  <Label htmlFor="receipt-invoice-evidence" required className="mb-1 text-[10px] font-black uppercase tracking-widest">Evidencia de factura</Label>
-                  <Input id="receipt-invoice-evidence" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setInvoiceFiles(Array.from(event.target.files || []))} disabled={invoiceSaving} required aria-invalid={invoiceValidationAttempted && invoiceFiles.length === 0} aria-describedby={invoiceValidationAttempted && invoiceFiles.length === 0 ? 'receipt-invoice-evidence-error' : undefined} className="h-10 bg-background text-xs" />
-                  {invoiceValidationAttempted && invoiceFiles.length === 0 && <p id="receipt-invoice-evidence-error" role="alert" className="mt-1 text-[10px] text-destructive">Adjunta al menos una imagen o PDF de la factura.</p>}
+                  <Label htmlFor="receipt-invoice-evidence" className="mb-1 text-[10px] font-black uppercase tracking-widest">Evidencia de factura (opcional)</Label>
+                  <Input id="receipt-invoice-evidence" type="file" multiple accept="application/pdf,image/*,.pdf" onChange={(event) => setInvoiceFiles(Array.from(event.target.files || []))} disabled={invoiceSaving} className="h-10 bg-background text-xs" />
                   <p className="mt-1 text-[10px] text-muted-foreground">Imagen original hasta 10 MB; se optimiza. PDF hasta 10 MB.</p>
                   {invoiceFiles.length > 0 && <p className="mt-1 flex items-center gap-1 truncate text-[10px] font-bold text-primary"><Paperclip className="size-3 shrink-0" />{invoiceFiles.map((file) => file.name).join(', ')}</p>}
                 </div>
-                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar evidencia y continuar')}</Button>
+                <Button onClick={handleRegisterInvoice} disabled={!canRegisterInvoice || invoiceSaving} className="h-10 w-full rounded-xl font-black uppercase tracking-widest">{invoiceSaving ? 'Registrando factura...' : (draft.invoiceOnly ? 'Registrar compra a crédito' : 'Registrar factura y continuar')}</Button>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
