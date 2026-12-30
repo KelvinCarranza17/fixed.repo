@@ -2851,12 +2851,8 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
       : Number(selected.costPrice ?? selected.cost ?? selected.price ?? 0) + Number(selectedVariant?.costModifier || 0);
     const currentStock = getProductStockForWarehouse(selected, selectedVariant?.id, localDoc.warehouseId)
       ?? (selected.quantity ?? 0);
-    const rawTaxRate = Number(selected.taxRate);
-    const taxRate = rawTaxRate > 0 && rawTaxRate <= 1 ? rawTaxRate * 100 : Number.isFinite(rawTaxRate) && rawTaxRate >= 0 ? rawTaxRate : 15;
     const quantity = normalizePurchaseOrderQuantity(currentItem.quantity, purchaseItemAllowsFractions(currentItem));
     const lineTotal = Number((quantity * purchasePrice).toFixed(getCurrencyDecimalPlaces()));
-    const taxType = selected.taxType || (taxRate > 0 ? 'GRAVADO' : 'EXENTO');
-    const taxBase = isTaxExempt(taxType) ? 0 : lineTotal;
     const categoryId = selected.categoryId || selected.category?.id || categories.find((category: any) =>
       String(category.name || '').trim().toLowerCase() === String(selected.category?.name || selected.category || '').trim().toLowerCase()
     )?.id || '';
@@ -2877,10 +2873,11 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
       // La lista del proveedor, si la función está activa, reemplaza este precio en cuanto se conozca.
       supplierPriceListId: null,
       listPending: true,
-      taxType,
-      taxRate: isTaxExempt(taxType) ? 0 : taxRate,
-      taxBase,
-      taxAmount: isTaxExempt(taxType) ? 0 : Number((taxBase * taxRate / 100).toFixed(getCurrencyDecimalPlaces())),
+      // El IVA no se asume: la línea empieza exenta y quien arma la orden lo marca.
+      taxType: 'EXENTO',
+      taxRate: 0,
+      taxBase: 0,
+      taxAmount: 0,
       withholdingType: 'NONE',
       withholdingRate: 0,
       withholdingBase: 0,
@@ -3314,7 +3311,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                 </Button>
                 <Button data-testid="purchase-order-add-item" variant="outline" size="sm" onClick={() => {
                   const isServiceOrder = localDoc.purchaseType === 'SERVICE';
-                  const newItems = [...(localDoc.items || []), { id: `new-${Date.now()}`, productId: '', code: '', name: '', category: '', categoryId: '', stockApplies: isServiceOrder ? false : false, stock: undefined, currentStock: 0, quantity: 1, unitPrice: 0, taxType: 'GRAVADO', taxRate: 15, taxBase: 0, taxAmount: 0, withholdingType: 'NONE', withholdingRate: 0, withholdingBase: 0, accountId: '', total: 0 }];
+                  const newItems = [...(localDoc.items || []), { id: `new-${Date.now()}`, productId: '', code: '', name: '', category: '', categoryId: '', stockApplies: isServiceOrder ? false : false, stock: undefined, currentStock: 0, quantity: 1, unitPrice: 0, taxType: 'EXENTO', taxRate: 0, taxBase: 0, taxAmount: 0, withholdingType: 'NONE', withholdingRate: 0, withholdingBase: 0, accountId: '', total: 0 }];
                   setLocalDoc({ ...localDoc, items: newItems as any });
                 }} className="h-8 text-[10px] font-black uppercase tracking-widest rounded-xl">
                   <Plus className="size-3 mr-2" /> Agregar Item
