@@ -4,6 +4,7 @@ import { safeSetItem } from '../services/safe-storage';
 import { useAuth } from './AuthContext';
 import { ensureReadableBrandColor, ensureReadableForeground, validateThemeRoot } from '../utils/color-contrast';
 import { readPersistedDarkMode } from '../utils/theme-mode';
+import { isLegacyDefaultPalette, withoutLegacyDefaults } from '../utils/brand-defaults';
 
 export interface BrandColors {
   primary: string;
@@ -103,7 +104,7 @@ function brandingColors(branding: Branding): Partial<BrandColors> {
     colors.sidebarAccent = branding.accentColor;
   }
   if (branding.accentForeground) colors.accentForeground = branding.accentForeground;
-  return colors;
+  return withoutLegacyDefaults(colors);
 }
 
 function normalizePaletteMode(value: unknown, fallback: ThemePaletteMode = DEFAULT_PALETTE_MODE): ThemePaletteMode {
@@ -118,7 +119,7 @@ function normalizeUserTheme(value: unknown): UserThemeSettings {
     : undefined;
   return {
     ...(paletteMode ? { paletteMode } : {}),
-    colors: candidate.colors && typeof candidate.colors === 'object' ? candidate.colors : {},
+    colors: candidate.colors && typeof candidate.colors === 'object' ? withoutLegacyDefaults(candidate.colors) : {},
   };
 }
 
@@ -132,9 +133,7 @@ function readStoredTheme(userId: string, tenantId: string): ThemeConfig {
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<ThemeConfig>;
       const storedColors = { ...defaultColors, ...(parsed.colors || {}) };
-      const legacyDefault = String(storedColors.primary || '').toLowerCase() === '#10b981'
-        && ['#064e3b', '#0f172a'].includes(String(storedColors.accent || '').toLowerCase());
-      const colors = legacyDefault
+      const colors = isLegacyDefaultPalette(storedColors.primary, storedColors.accent)
         ? { ...storedColors, primary: defaultColors.primary, primaryForeground: defaultColors.primaryForeground, accent: defaultColors.accent, accentForeground: defaultColors.accentForeground, sidebarPrimary: defaultColors.sidebarPrimary, sidebarAccent: defaultColors.sidebarAccent }
         : storedColors;
       if (parsed.tenantName === 'Solcom ERP') return createDefaultTheme(userId, tenantId);

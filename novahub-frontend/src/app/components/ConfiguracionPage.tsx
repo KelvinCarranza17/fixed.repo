@@ -47,6 +47,7 @@ import {
 } from '../utils/sidebarPermissions';
 import { PERMISSION_SUBMODULES } from '../utils/sidebarPermissions';
 import { getReadableForeground } from '../utils/color-contrast';
+import { isLegacyDefaultPalette } from '../utils/brand-defaults';
 import { DEFAULT_EXCHANGE_RATE, formatExchangeRate } from '../utils/currency';
 import { optimizeImageFile } from '../utils/image-optimization';
 import { FastColorInput } from './ui/FastColorInput';
@@ -1058,9 +1059,11 @@ export function ConfiguracionPage({ initialTab = 'branding', onTabChange, isSide
       : branding?.userTheme?.paletteMode === 'details'
         ? 'details'
         : themeConfig.paletteMode;
-    const resolvedPrimary = userThemeColors.primary || branding?.primaryColor;
+    // El par antiguo del backend no es una elección: no debe reemplazar el tema activo.
+    const legacyBrand = isLegacyDefaultPalette(branding?.primaryColor, branding?.accentColor);
+    const resolvedPrimary = userThemeColors.primary || (legacyBrand ? undefined : branding?.primaryColor);
     const resolvedSidebar = userThemeColors.sidebar || branding?.sidebarColor;
-    const resolvedAccent = userThemeColors.accent || branding?.accentColor;
+    const resolvedAccent = userThemeColors.accent || (legacyBrand ? undefined : branding?.accentColor);
     const resolvedPrimaryForeground = userThemeColors.primaryForeground;
     const resolvedSidebarForeground = userThemeColors.sidebarForeground;
     if (!themeDraftDirtyRef.current) {
