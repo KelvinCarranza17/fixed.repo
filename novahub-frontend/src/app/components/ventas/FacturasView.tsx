@@ -19,6 +19,7 @@ import { Copy,
   Bluetooth, ChevronDown, FileText, Plus, Printer, TrendingUp, CheckCircle2, AlertCircle, CreditCard, Eye, Trash2, Ban, ChevronLeft, Send, Inbox, Link2, Smartphone, Upload, Save, FileSpreadsheet, Download
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
+import { useDirectCancellation } from './useDirectCancellation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -286,6 +287,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const [cancelReleaseNumber, setCancelReleaseNumber] = useState(false);
   const [bulkReleaseNumber, setBulkReleaseNumber] = useState(false);
   const [cancelRelatedPayments, setCancelRelatedPayments] = useState(true);
+  const directCancellation = useDirectCancellation();
   const [pendingBulkInvoiceActions, setPendingBulkInvoiceActions] = useState<{ draftIds: string[]; invoiceIds: string[] } | null>(null);
   const [bulkInvoiceActionReason, setBulkInvoiceActionReason] = useState('');
   const [bulkInvoiceActionReasonAttempted, setBulkInvoiceActionReasonAttempted] = useState(false);
@@ -4183,8 +4185,8 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
             const invoiceCount = selectedRows.filter((invoice) => !isDraftInvoice(invoice) && isInvoiceCancellableFromList(invoice)).length;
             if (draftCount > 0 && invoiceCount > 0) {
               return {
-                title: '¿Cancelar borradores y solicitar anulaciones?',
-                description: `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se enviarán ${invoiceCount} solicitud${invoiceCount === 1 ? '' : 'es'} para anular facturas emitidas.`,
+                title: directCancellation ? '¿Cancelar borradores y anular facturas?' : '¿Cancelar borradores y solicitar anulaciones?',
+                description: directCancellation ? `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se anularán ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}.` : `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se enviarán ${invoiceCount} solicitud${invoiceCount === 1 ? '' : 'es'} para anular facturas emitidas.`,
                 confirmLabel: 'Continuar',
               };
             }
@@ -4196,9 +4198,9 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
               };
             }
             return {
-              title: `¿Solicitar la anulación de ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}?`,
-              description: 'Las facturas emitidas no se anularán ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.',
-              confirmLabel: invoiceCount === 1 ? 'Enviar solicitud' : 'Enviar solicitudes',
+              title: `¿${directCancellation ? 'Anular' : 'Solicitar la anulación de'} ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}?`,
+              description: directCancellation ? 'Se anularán ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'Las facturas emitidas no se anularán ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.',
+              confirmLabel: directCancellation ? 'Anular' : invoiceCount === 1 ? 'Enviar solicitud' : 'Enviar solicitudes',
             };
           }}
           isLoading={loading}
@@ -4377,20 +4379,20 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
           }
         }}
         title={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
-          ? '¿Cancelar borradores y solicitar anulaciones?'
+          ? (directCancellation ? '¿Cancelar borradores y anular facturas?' : '¿Cancelar borradores y solicitar anulaciones?')
           : pendingBulkInvoiceActions?.draftIds.length
             ? `¿Cancelar ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'}?`
-            : `¿Solicitar la anulación de ${pendingBulkInvoiceActions?.invoiceIds.length ?? 0} factura${pendingBulkInvoiceActions?.invoiceIds.length === 1 ? '' : 's'}?`}
+            : `¿${directCancellation ? 'Anular' : 'Solicitar la anulación de'} ${pendingBulkInvoiceActions?.invoiceIds.length ?? 0} factura${pendingBulkInvoiceActions?.invoiceIds.length === 1 ? '' : 's'}?`}
         description={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
-          ? `Se cancelarán ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'} directamente y se enviarán ${pendingBulkInvoiceActions.invoiceIds.length} solicitud${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 'es'} de anulación a Contabilidad.`
+          ? `Se cancelarán ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'} directamente y ${directCancellation ? `se anularán ${pendingBulkInvoiceActions.invoiceIds.length} factura${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 's'}` : `se enviarán ${pendingBulkInvoiceActions.invoiceIds.length} solicitud${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 'es'} de anulación a Contabilidad`}.`
           : pendingBulkInvoiceActions?.draftIds.length
             ? 'Los borradores se cancelarán directamente y su registro se conservará.'
-            : 'Las facturas emitidas no se anularán ahora. Se enviarán solicitudes a Contabilidad para revisión y aprobación.'}
+            : directCancellation ? 'Se anularán ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'Las facturas emitidas no se anularán ahora. Se enviarán solicitudes a Contabilidad para revisión y aprobación.'}
         confirmLabel={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
           ? 'Confirmar acciones'
           : pendingBulkInvoiceActions?.draftIds.length
             ? `Sí, cancelar ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'}`
-            : pendingBulkInvoiceActions?.invoiceIds.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
+            : directCancellation ? 'Anular' : pendingBulkInvoiceActions?.invoiceIds.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
         variant="destructive"
         loading={bulkInvoiceActionLoading}
         onConfirm={async () => {
@@ -4406,7 +4408,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
             ]);
             const resultMessages = [
               draftIds.length ? `${draftIds.length} borrador${draftIds.length === 1 ? '' : 'es'} cancelado${draftIds.length === 1 ? '' : 's'}` : '',
-              invoiceIds.length ? `${invoiceIds.length} solicitud${invoiceIds.length === 1 ? '' : 'es'} de anulación enviada${invoiceIds.length === 1 ? '' : 's'} a Contabilidad` : '',
+              invoiceIds.length ? (directCancellation ? `${invoiceIds.length} factura${invoiceIds.length === 1 ? '' : 's'} anulada${invoiceIds.length === 1 ? '' : 's'}` : `${invoiceIds.length} solicitud${invoiceIds.length === 1 ? '' : 'es'} de anulación enviada${invoiceIds.length === 1 ? '' : 's'} a Contabilidad`) : '',
             ].filter(Boolean);
             toast.success(resultMessages.join(' · '), { id: toastId });
             setPendingBulkInvoiceActions(null);
@@ -4437,19 +4439,19 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
         open={pendingCancelIds !== null}
         onOpenChange={(open) => { if (!open && !cancelLoading) { setPendingCancelIds(null); setCancelReason(''); setCancelReasonAttempted(false); setCancelRelatedPayments(true); } }}
         title={pendingCancelIds?.length === 1 ? '¿Solicitar anulación?' : `¿Solicitar anulación de ${pendingCancelIds?.length ?? ''} facturas?`}
-        description="La factura no se anulará ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación."
-        confirmLabel={pendingCancelIds?.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
+        description={directCancellation ? 'Se anulará ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'La factura no se anulará ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.'}
+        confirmLabel={directCancellation ? 'Anular' : pendingCancelIds?.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
         variant="destructive"
         loading={cancelLoading}
         onConfirm={async () => {
           if (!canPerform('SALES_INVOICES', 'cancel') || !pendingCancelIds?.length) return false;
           if (!cancelReason.trim()) { setCancelReasonAttempted(true); return false; }
           const ids = pendingCancelIds;
-          const cancelToastId = toast.loading(ids.length === 1 ? 'Enviando solicitud a Contabilidad...' : `Enviando ${ids.length} solicitudes a Contabilidad...`);
+          const cancelToastId = toast.loading(directCancellation ? 'Anulando...' : ids.length === 1 ? 'Enviando solicitud a Contabilidad...' : `Enviando ${ids.length} solicitudes a Contabilidad...`);
           try {
             setCancelLoading(true);
             await Promise.all(ids.map((id) => invoicesService.requestCancellation(id, cancelReason.trim(), undefined, cancelReleaseNumber, cancelRelatedPayments)));
-            toast.success(ids.length === 1 ? 'Solicitud enviada a Contabilidad' : 'Solicitudes enviadas a Contabilidad', { id: cancelToastId });
+            toast.success(directCancellation ? (ids.length === 1 ? 'Factura anulada' : 'Facturas anuladas') : ids.length === 1 ? 'Solicitud enviada a Contabilidad' : 'Solicitudes enviadas a Contabilidad', { id: cancelToastId });
             setEditingId(null);
             setIsCreating(false);
             onRefresh();

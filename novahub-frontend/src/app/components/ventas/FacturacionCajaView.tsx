@@ -6,6 +6,7 @@ import {
   AlertCircle, Bluetooth, Coins, Settings2, Store, MapPin, BellRing, RefreshCw, CheckCircle2, Ban, Download, FileText, Upload,
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
+import { useDirectCancellation } from './useDirectCancellation';
 import { Button } from '../ui/button';
 import { safeGetItem, safeSetItem } from '../../services/safe-storage';
 import { Badge } from '../ui/badge';
@@ -477,6 +478,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
   const canReleasePosQueue = canPerform('RETAIL_POS', 'release');
   const canReconcilePosQueue = canPerform('RETAIL_POS', 'reconcile');
   const canRequestInvoiceCancellation = canPerform('SALES_INVOICES', 'cancel');
+  const directCancellation = useDirectCancellation();
   const [cancelInvoiceTarget, setCancelInvoiceTarget] = useState<PosInvoice | null>(null);
   const [cancelInvoiceReason, setCancelInvoiceReason] = useState('');
   const [cancelInvoiceReasonAttempted, setCancelInvoiceReasonAttempted] = useState(false);
@@ -3397,9 +3399,9 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
       <ConfirmDialog
         open={cancelInvoiceTarget !== null}
         onOpenChange={(open) => { if (!open && !cancelInvoiceLoading) setCancelInvoiceTarget(null); }}
-        title={`¿Solicitar anulación de ${cancelInvoiceTarget?.number || 'la factura'}?`}
-        description="La factura no se anulará ahora. Contabilidad revisará la solicitud; si la aprueba, también se anulan sus pagos."
-        confirmLabel="Enviar solicitud"
+        title={`¿${directCancellation ? 'Anular' : 'Solicitar anulación de'} ${cancelInvoiceTarget?.number || 'la factura'}?`}
+        description={directCancellation ? 'Se anulará ahora: la mercadería vuelve al inventario y el cobro sale de la caja.' : 'La factura no se anulará ahora. Contabilidad revisará la solicitud; si la aprueba, también se anulan sus pagos.'}
+        confirmLabel={directCancellation ? 'Anular factura' : 'Enviar solicitud'}
         variant="destructive"
         loading={cancelInvoiceLoading}
         onConfirm={async () => {
@@ -3409,8 +3411,13 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
           setCancelInvoiceLoading(true);
           try {
             await invoicesService.requestCancellation(invoiceId, cancelInvoiceReason.trim(), createIdempotencyKey('pos-invoice-cancellation'), false, true);
-            setCancellationRequestedIds((ids) => [...ids, invoiceId]);
-            toast.success('Solicitud enviada a Contabilidad');
+            if (directCancellation) {
+              toast.success('Factura anulada');
+              void refreshCashViewFromNotification();
+            } else {
+              setCancellationRequestedIds((ids) => [...ids, invoiceId]);
+              toast.success('Solicitud enviada a Contabilidad');
+            }
             return true;
           } catch (error: unknown) {
             toast.error(getErrorMessage(error, 'No se pudo enviar la solicitud de anulación'));
