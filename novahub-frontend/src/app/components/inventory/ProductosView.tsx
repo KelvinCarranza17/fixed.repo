@@ -3452,30 +3452,6 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
         : '';
       const advancedStockSummaryOnly = !isServiceView && Boolean(row._advanced) && Array.isArray(row._stockRows);
       const stock = Number(row.initialStock || 0);
-      const advancedStockCostIssue = advancedStockRows.find((stockRow: any) => {
-        const quantity = Number(stockRow?.quantity ?? 0);
-        if (!Number.isFinite(quantity) || quantity <= 0) return false;
-        if (!canViewInventoryCost) return true;
-        const stockSku = String(stockRow?.variantSku || stockRow?.productCode || '').trim().toLowerCase();
-        const variantRow = Array.isArray(row._variantRows)
-          ? row._variantRows.find((candidate: any) => String(candidate?.sku || '').trim().toLowerCase() === stockSku)
-          : undefined;
-        const rawCost = stockRow?.unitCost !== undefined && stockRow?.unitCost !== null && stockRow?.unitCost !== ''
-          ? stockRow.unitCost
-          : variantRow?.costPrice !== undefined && variantRow?.costPrice !== null && variantRow?.costPrice !== ''
-            ? variantRow.costPrice
-            : cost;
-        const effectiveCost = Number(rawCost);
-        return !Number.isFinite(effectiveCost) || effectiveCost <= 0;
-      });
-      const stockHasQuantity = stock > 0 || advancedStockRows.some((stockRow: any) => Number(stockRow?.quantity ?? 0) > 0);
-      const stockCostError = !isServiceView && stockHasQuantity
-        ? !canViewInventoryCost
-          ? 'El stock inicial requiere un costo mayor que cero y permiso para indicarlo'
-          : advancedStockCostIssue
-            ? `Inventario ${String(advancedStockCostIssue.variantSku || advancedStockCostIssue.productCode || '').trim() || 'sin SKU'}: el costo debe ser mayor que cero cuando hay stock`
-            : (!advancedStockSummaryOnly && (!Number.isFinite(cost) || Number(cost) <= 0) ? 'El costo debe ser mayor que cero cuando hay stock' : '')
-        : '';
        const warehouseName = String(row.warehouse || '').trim();
        const warehouseExists = advancedStockSummaryOnly || !warehouseName || warehouseNames.has(warehouseName.toLowerCase());
        const warehouseOk = advancedStockSummaryOnly
@@ -3487,8 +3463,7 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
         Array.from(commercialNote).length > 100 ? 'Nota comercial supera 100 caracteres' : '',
         invalidTaxRate ? 'Tasa de IVA inválida' : '',
          !categoryOk && !categoryWillBeCreated ? 'Categoría no encontrada' : '',
-         !isServiceView && canViewInventoryCost && (cost === undefined || !Number.isFinite(cost) || cost < 0) ? 'Costo requerido y debe ser válido' : '',
-         stockCostError,
+         !isServiceView && canViewInventoryCost && cost !== undefined && (!Number.isFinite(cost) || cost < 0) ? 'Costo inválido' : '',
          isServiceView && cost !== undefined && (!Number.isFinite(cost) || cost < 0) ? 'Costo del servicio inválido' : '',
          isServiceView && row.estimatedDuration !== undefined && row.estimatedDuration !== '' && (!Number.isInteger(Number(row.estimatedDuration)) || Number(row.estimatedDuration) < 0) ? 'Duración estimada inválida' : '',
          isServiceView && (!Number.isFinite(servicePrice) || servicePrice < 0) ? 'Precio del servicio inválido' : '',
