@@ -28,6 +28,8 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 
+import { splitVoidedSales } from './voidedSales';
+
 interface SesionActivaStepProps {
   session: CashRegisterSession;
   logs: SessionLog[];
@@ -278,14 +280,17 @@ export function SesionActivaStep({
     return <Input {...common} value={String(value)} onChange={(e) => setValue(e.target.value)} />;
   };
 
-  const totalVentasNIO = logs.filter(l => l.type === 'SALE').reduce((acc, l) => acc + Number(l.amountNIO || 0), 0);
-  const totalVentasUSD = logs.filter(l => l.type === 'SALE').reduce((acc, l) => acc + Number(l.amountUSD || 0), 0);
+  // Lo vendido y anulado en este turno no es venta ni gasto; queda en la lista marcado como anulado.
+  const { counted: countedLogs, voided: voidedLogs } = splitVoidedSales(logs);
+
+  const totalVentasNIO = countedLogs.filter(l => l.type === 'SALE').reduce((acc, l) => acc + Number(l.amountNIO || 0), 0);
+  const totalVentasUSD = countedLogs.filter(l => l.type === 'SALE').reduce((acc, l) => acc + Number(l.amountUSD || 0), 0);
   const ventasConverted = isUSD
     ? (totalVentasUSD + (totalVentasNIO / sessionRate))
     : (totalVentasNIO + (totalVentasUSD * sessionRate));
 
-  const totalGastosNIO = logs.filter(l => l.type === 'EXIT').reduce((acc, l) => acc + Number(l.amountNIO || 0), 0);
-  const totalGastosUSD = logs.filter(l => l.type === 'EXIT').reduce((acc, l) => acc + Number(l.amountUSD || 0), 0);
+  const totalGastosNIO = countedLogs.filter(l => l.type === 'EXIT').reduce((acc, l) => acc + Number(l.amountNIO || 0), 0);
+  const totalGastosUSD = countedLogs.filter(l => l.type === 'EXIT').reduce((acc, l) => acc + Number(l.amountUSD || 0), 0);
   const gastosConverted = isUSD
     ? (totalGastosUSD + (totalGastosNIO / sessionRate))
     : (totalGastosNIO + (totalGastosUSD * sessionRate));
@@ -294,7 +299,7 @@ export function SesionActivaStep({
     const initial = { nio: Number(session.initialAmountNIO || 0), usd: Number(session.initialAmountUSD || 0) };
     const byMethod: Record<string, { nio: number; usd: number }> = {};
     let expenses = { nio: 0, usd: 0 };
-    for (const log of logs) {
+    for (const log of splitVoidedSales(logs).counted) {
       const nio = Number(log.amountNIO || 0);
       const usd = Number(log.amountUSD || 0);
       if (log.type === 'EXIT') {
@@ -500,6 +505,7 @@ export function SesionActivaStep({
                 const logConverted = isUSD 
                   ? (logUSD + (logNIO / sessionRate))
                   : (logNIO + (logUSD * sessionRate));
+                const isVoided = voidedLogs.has(log);
 
                 return (
                 <div key={log.id} className={`flex flex-col gap-2 rounded-xl border border-border/50 bg-card px-3 py-3 text-sm shadow-sm transition-colors hover:bg-muted/10 xl:grid ${showSystemAmounts ? 'xl:grid-cols-[minmax(4.5rem,.8fr)_minmax(5.5rem,.95fr)_minmax(0,2fr)_auto_minmax(6.5rem,auto)]' : 'xl:grid-cols-[minmax(4.5rem,.8fr)_minmax(5.5rem,.95fr)_minmax(0,2fr)_auto]'} xl:gap-3 xl:rounded-none xl:border-0 xl:bg-transparent xl:px-3 xl:py-3 xl:shadow-none`}>
@@ -516,7 +522,9 @@ export function SesionActivaStep({
                     })()}
                   </div>
                   <div className="flex min-w-0 flex-col items-start gap-1">
-                    {renderLogIcon(log.type)}
+                    {isVoided
+                      ? <Badge variant="secondary" className="rounded-sm px-2 text-[10px]">{log.type === 'EXIT' ? 'ANULACIÓN' : 'ANULADA'}</Badge>
+                      : renderLogIcon(log.type)}
                     {log.paymentMethod && <span className="truncate text-[9px] font-black uppercase tracking-wide text-muted-foreground" title={paymentMethodLabel(log.paymentMethod)}>{paymentMethodLabel(log.paymentMethod)}</span>}
                   </div>
                   <div className="min-w-0 truncate text-sm font-medium" title={log.description || ''}>
@@ -528,7 +536,7 @@ export function SesionActivaStep({
                     {new Date(log.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                   </div>
                   {showSystemAmounts && (
-                    <div className={`min-w-0 text-right font-mono text-sm font-bold flex flex-col items-end justify-center whitespace-nowrap ${log.type === 'EXIT' ? 'text-destructive' : log.type === 'OPEN' ? 'text-muted-foreground' : 'text-emerald-500'}`}>
+                    <div className={`min-w-0 text-right font-mono text-sm font-bold flex flex-col items-end justify-center whitespace-nowrap ${isVoided ? 'text-muted-foreground line-through' : log.type === 'EXIT' ? 'text-destructive' : log.type === 'OPEN' ? 'text-muted-foreground' : 'text-emerald-500'}`}>
                       <span>{log.type === 'EXIT' ? '-' : '+'}{symbol} {formatSalesAmount(logConverted)}</span>
                       <span className="text-[9px] opacity-70 font-normal mt-0.5 whitespace-nowrap">
                         C$ {formatSalesAmount(logNIO)} | $ {formatSalesAmount(logUSD)}
