@@ -111,7 +111,7 @@ export function InventoryLossDetailSheet({ row, canViewInventoryCost, formatCurr
   return (
     <Sheet open={Boolean(row)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="right" className="erp-detail-panel erp-detail-panel--wide flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
-        <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 backdrop-blur-md sm:px-6">
+        <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 sm:px-6">
           <div className="flex min-w-0 items-start gap-4">
             <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10 text-destructive shadow-inner">
               <TrendingDown className="size-6" />
@@ -214,7 +214,7 @@ export function InventoryLossDetailSheet({ row, canViewInventoryCost, formatCurr
           </div>}
         </div>
 
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-background/95 px-5 py-3 backdrop-blur-md sm:px-6">
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-background/95 px-5 py-3 sm:px-6">
           <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Consulta de solo lectura</p>
           <Button variant="outline" size="sm" onClick={onClose} className="gap-1.5 rounded-xl text-xs font-bold">Cerrar <ChevronRight className="size-3" /></Button>
         </div>

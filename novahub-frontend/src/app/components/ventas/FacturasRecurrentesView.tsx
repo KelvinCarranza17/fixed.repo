@@ -21,6 +21,7 @@ import { Combobox } from '../ui/Combobox';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { previewSalesTransactionPDF } from '../../utils/pdfGenerator';
 import { recurringExpensesService } from '../../services/finanzas.service';
 import { PriceMissingBadge, SalesLinePriceListSelect } from './SalesLinePriceListSelect';
@@ -748,15 +749,13 @@ export function FacturasRecurrentesView({ data, summaryData, summaryLoading, sum
                   <Input value={formatDateSafe(localDoc?.nextInvoiceDate || '')} disabled className="h-8 text-xs font-bold bg-muted/20" /></div>
                 <div className="col-span-2"><p className="text-[10px] text-muted-foreground mb-1">Moneda de la transacción</p>
                   <Select value={localDoc?.currency || 'NIO'} onValueChange={(currency) => {
+                    if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                     const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                    const previousCurrency = localDoc?.currency || 'NIO';
-                    const previousRate = previousCurrency === 'NIO' ? 1 : Number(localDoc?.exchangeRate || globalRate || 1);
-                    const convertedItems = (localDoc?.items || []).map((item: any) => {
-                      const basePrice = previousCurrency === 'USD' ? Number(item.unitPrice || 0) * previousRate : Number(item.unitPrice || 0);
-                      return { ...item, unitPrice: currency === 'USD' ? basePrice / exchangeRate : basePrice };
-                    });
-                    const calc = recalcTotals(convertedItems);
-                    setLocalDoc({ ...localDoc, currency, exchangeRate, ...calc });
+                    const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
+                    const calc = recalcTotals(converted.items);
+                    // recalcTotals suma los cargos anteriores: se cambian por los ya convertidos.
+                    const total = calc.total - getRecurringAdditionalChargesAmount(localDoc) + getRecurringAdditionalChargesAmount(converted);
+                    setLocalDoc({ ...localDoc, ...converted, ...calc, total, currency, exchangeRate });
                   }}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>
                     <SelectContent><SelectItem value="NIO">Córdobas (C$)</SelectItem><SelectItem value="USD">Dólares ($)</SelectItem></SelectContent>

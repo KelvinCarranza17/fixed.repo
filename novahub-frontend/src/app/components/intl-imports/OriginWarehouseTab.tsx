@@ -36,6 +36,9 @@ import {
   type IntlImportPackageStatus,
   type IntlImportConfig,
 } from '../../services/intl-imports.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { NewIntlPackageModal } from './modals/NewIntlPackageModal';
 import { IntlPackageDetailSheet } from './modals/IntlPackageDetailSheet';
 import { formatCurrencyAmount, formatQuantityNumber } from '../../utils/currency';
@@ -99,6 +102,7 @@ export function OriginWarehouseTab({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('intl-imports.origin-packages');
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
 
@@ -140,7 +144,7 @@ export function OriginWarehouseTab({
       setLoading(true);
       const res = await intlImportsService.listPackages({
         page,
-        limit: 15,
+        limit: pageSize,
         search: search.trim() || undefined,
         status: (statusFilter as IntlImportPackageStatus) || undefined,
       });
@@ -152,7 +156,7 @@ export function OriginWarehouseTab({
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, pageSize, search, statusFilter]);
 
   useEffect(() => {
     const timer = setTimeout(fetchPackages, 250);
@@ -452,12 +456,13 @@ export function OriginWarehouseTab({
         </Table>
 
         {/* Paginación */}
-        {totalPages > 1 && (
+        {(totalPages > 1 || totalItems > DEFAULT_PAGE_SIZE) && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-3 text-xs border-t border-border">
             <span className="text-muted-foreground text-center sm:text-left">
               Mostrando página {page} de {totalPages} ({totalItems} paquetes en total)
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
               <Button
                 variant="outline"
                 size="sm"

@@ -27,6 +27,8 @@ import {
 import { getApiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import type { NotificationDomainRefreshDetail } from '../../services/notification-domain-refresh';
 import { authService } from '../../services/auth.service';
 import { usersService } from '../../services/users.service';
@@ -51,7 +53,6 @@ import { SalesKpiCard } from '../ventas/SalesKpiCard';
 
 type View = 'list' | 'quick' | 'import';
 
-const PAGE_SIZES = [25, 50, 100, 200];
 
 function formatWeight(value?: number, unit?: string) {
   if (value === undefined || value === null) return 'No disponible';
@@ -69,7 +70,7 @@ export function ReceivedPackages() {
     userId: '', shipmentModeCode: '', status: '', branchId: '', warehouseId: '', agencyName: '', subagencyName: '', dateFrom: '', dateTo: '',
   });
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useStoredPageSize('tracking.received-packages');
   const sortBy = useMemo(() => 'receivedAt', []);
   const sortOrder = 'desc' as const;
   const [selected, setSelected] = useState<ReceivedPackage | null>(null);
@@ -317,7 +318,7 @@ export function ReceivedPackages() {
           </p>
           <div className="flex items-center gap-2">
             <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className="rounded-xl border border-input bg-background px-2 py-1.5 text-xs">
-              {PAGE_SIZES.map((s) => <option key={s} value={s}>{s} por página</option>)}
+              {PAGE_SIZE_OPTIONS.map((s) =><option key={s} value={s}>{s} por página</option>)}
             </select>
             <Button variant="outline" size="sm" className="rounded-lg text-xs" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
             <span className="font-bold">{result.page}</span>

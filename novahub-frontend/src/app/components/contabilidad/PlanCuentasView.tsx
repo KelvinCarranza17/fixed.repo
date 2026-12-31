@@ -47,6 +47,8 @@ import { Combobox } from '../ui/Combobox';
 import { ColumnFilterMenu, useColumnFilters } from '../ui/ColumnFilterMenu';
 import { parseSpreadsheetInWorker } from '../../utils/import-spreadsheet';
 import { useUserViewPreferences } from '../../hooks/useUserViewPreferences';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { generateConfiguredReportTemplate } from '../../utils/pdfGenerator';
 import { ExportMenu } from '../ui/ExportMenu';
 import { Checkbox } from '../ui/checkbox';
@@ -259,7 +261,7 @@ export function PlanCuentasView({ isSidebarCollapsed = true, helpTrigger, onOpen
   // Cuentas elegidas con la casilla para exportar sus saldos a Excel.
   const [exportIds, setExportIds] = useState<Set<string>>(new Set());
   const [transactionsPage, setTransactionsPage] = useState(1);
-  const [transactionsPageSize, setTransactionsPageSize] = useState(50);
+  const [transactionsPageSize, setTransactionsPageSize] = useStoredPageSize('accounting.account-transactions');
   const [selectedTransaction, setSelectedTransaction] = useState<AccountTransaction | null>(null);
   const tablePreferences = useUserViewPreferences('accounting.chart-of-accounts');
   const persistedAccountKeys = tablePreferences.preferences.visibleColumnKeys as AccountColumnKey[] | undefined;
@@ -1426,7 +1428,7 @@ export function PlanCuentasView({ isSidebarCollapsed = true, helpTrigger, onOpen
                         className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none"
                         aria-label="Transacciones por página"
                       >
-                        {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+                        {PAGE_SIZE_OPTIONS.map((size) =><option key={size} value={size}>{size}</option>)}
                       </select>
                       <span>por página · {formatQuantityNumber(accountTransactionsMeta.total ?? 0)} total</span>
                     </div>

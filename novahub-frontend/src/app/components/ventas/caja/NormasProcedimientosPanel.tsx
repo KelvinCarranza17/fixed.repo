@@ -9,6 +9,7 @@ import { cajaService } from '../../../services/caja.service';
 import { api, getApiErrorMessage } from '../../../services/api';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useSalesIntegrationPolicy } from '../../../hooks/useSalesIntegrationPolicy';
+import { CategoriasMovimientoPanel } from './CategoriasMovimientoPanel';
 
 const WEEKDAYS = [
   { index: 1, label: 'L', name: 'Lunes' },
@@ -204,6 +205,7 @@ export function NormasProcedimientosPanel() {
 
   return (
     <div className="space-y-4 pb-6">
+      <CategoriasMovimientoPanel canConfigure={canConfigure} />
       <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
         <p className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-foreground">
           <ClipboardList className="size-4 text-primary" /> Normas operativas de la caja

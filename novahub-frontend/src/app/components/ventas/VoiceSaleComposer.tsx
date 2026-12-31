@@ -36,6 +36,8 @@ interface VoiceSaleComposerProps<TProduct extends VoiceSaleCatalogProduct> {
   products: TProduct[];
   disabled?: boolean;
   featureEnabled?: boolean;
+  /** Solo el icono del micrófono; el borrador aparece al dictar. */
+  compact?: boolean;
   title?: string;
   description?: string;
   onApply: (lines: VoiceSaleLine<TProduct>[], metadata: VoiceSaleMetadata) => void;
@@ -45,6 +47,7 @@ export function VoiceSaleComposer<TProduct extends VoiceSaleCatalogProduct>({
   products,
   disabled = false,
   featureEnabled = true,
+  compact = false,
   title = 'Venta rápida por voz',
   description = 'Dictá productos y cantidades. Revisá el borrador antes de agregarlo a la venta.',
   onApply,
@@ -239,9 +242,22 @@ export function VoiceSaleComposer<TProduct extends VoiceSaleCatalogProduct>({
 
   if (!featureEnabled) return null;
 
-  return (
-    <Card className="overflow-hidden rounded-3xl border-primary/20 bg-primary/[0.025] shadow-sm" data-tour="pos-voice">
+  const dictating = listening && !wakeMode;
+  const micLabel = !hasCatalog ? 'Cargá el catálogo para dictar' : dictating ? 'Detener dictado' : title;
+  const micButton = (
+    <div className="flex justify-end" data-tour="pos-voice">
+      <Button type="button" size="icon" variant={dictating ? 'destructive' : 'outline'} className="size-10 shrink-0 rounded-xl" onClick={dictating ? stopRecognition : startRecognition} disabled={disabled || !hasCatalog} aria-label={micLabel} aria-pressed={dictating} title={micLabel}>
+        {dictating ? <MicOff className="size-5" /> : <Mic className="size-5" />}
+      </Button>
+    </div>
+  );
+
+  if (compact && !open) return micButton;
+
+  const card = (
+    <Card className="overflow-hidden rounded-3xl border-primary/20 bg-primary/[0.025] shadow-sm" data-tour={compact ? undefined : 'pos-voice'}>
       <CardContent className="p-3 sm:p-5">
+        {!compact && <>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -266,10 +282,11 @@ export function VoiceSaleComposer<TProduct extends VoiceSaleCatalogProduct>({
           </div>
         </div>
         <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Parser local: no usa IA, API de transcripción ni tokens. “Hola Nova” funciona mientras esta pantalla está abierta y el navegador mantiene el micrófono autorizado.</p>
+        </>}
 
         {!hasCatalog && <p className="mt-3 rounded-xl border border-amber-300/40 bg-amber-50 px-3 py-2 text-xs text-amber-800">Cargá el catálogo para poder validar productos antes de agregarlos.</p>}
 
-        {open && <div className="mt-4 space-y-3 rounded-3xl border border-primary/20 bg-background/80 p-3 sm:p-4">
+        {open && <div className={`${compact ? '' : 'mt-4 '}space-y-3 rounded-3xl border border-primary/20 bg-background/80 p-3 sm:p-4`}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-black uppercase tracking-wider text-primary">Borrador controlado</p>
@@ -305,4 +322,6 @@ export function VoiceSaleComposer<TProduct extends VoiceSaleCatalogProduct>({
       </CardContent>
     </Card>
   );
+
+  return compact ? <div className="space-y-2">{micButton}{card}</div> : card;
 }

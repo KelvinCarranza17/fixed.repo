@@ -12,6 +12,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '../ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useTenantQuery, asList, invalidateTenantQueries } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { usersService } from '../../services/users.service';
 import { customersService } from '../../services/ventas.service';
 import { projectsService, type ProjectListItem, type ProjectDetail, type ProjectDeleteImpact } from '../../services/projects.service';
@@ -58,7 +61,7 @@ export function ProyectosListView({ loading, onSelect, onChanged, canCreate, can
   const [branchId, setBranchId] = useState<string>('ALL');
   const [managerId, setManagerId] = useState<string>('ALL');
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(20);
+  const [pageSize, setPageSize] = useStoredPageSize('projects.list');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<ProjectListItem | null>(null);
 
@@ -66,7 +69,7 @@ export function ProyectosListView({ loading, onSelect, onChanged, canCreate, can
   const customersQuery = useTenantQuery<any[]>(['projects', 'customers'], (signal) => customersService.getAllLookup(undefined, signal), { enabled: dialogOpen });
 
   const listQuery = useTenantQuery<any>(
-    ['projects', 'list', search, status, priority, branchId, managerId, page],
+    ['projects', 'list', search, status, priority, branchId, managerId, page, pageSize],
     (signal) => projectsService.list({
       search: search || undefined,
       status: (status === 'ALL' ? undefined : status) as any,
@@ -335,10 +338,11 @@ export function ProyectosListView({ loading, onSelect, onChanged, canCreate, can
         </CardContent>
       </Card>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+      {(totalPages > 1 || total > DEFAULT_PAGE_SIZE) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">{total} proyectos</p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
             <span className="text-xs text-muted-foreground">Página {page} de {totalPages}</span>
             <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Siguiente</Button>

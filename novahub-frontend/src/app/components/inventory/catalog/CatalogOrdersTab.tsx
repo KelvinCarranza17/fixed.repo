@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../../ui/PageSizeSelect';
 import { useState } from 'react';
 import { MessageCircle, RefreshCw } from 'lucide-react';
 import { Button } from '../../ui/button';
@@ -18,9 +20,10 @@ const PAYMENT: Record<CatalogOrderRow['paymentMethod'], string> = { CARD: 'Tarje
 export function CatalogOrdersTab({ canEdit, canConvert, onChanged }: { canEdit: boolean; canConvert: boolean; onChanged: () => void }) {
   const [status, setStatus] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('inventory.catalog-orders');
   const [busy, setBusy] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
-  const query = useTenantQuery(['digital-catalog', 'orders', status, page], (signal) => digitalCatalogService.orders({ status, page }, signal), { refetchInterval: 30_000 });
+  const query = useTenantQuery(['digital-catalog', 'orders', status, page, pageSize], (signal) => digitalCatalogService.orders({ status, page, pageSize }, signal), { refetchInterval: 30_000, enabled: pageSizeReady });
   const rows = query.data?.rows || [];
   const pages = query.data ? Math.max(1, Math.ceil(query.data.total / query.data.pageSize)) : 1;
 
@@ -48,7 +51,7 @@ export function CatalogOrdersTab({ canEdit, canConvert, onChanged }: { canEdit: 
         </NativeSelect>
         <Button type="button" variant="outline" onClick={() => void query.refetch()}><RefreshCw className="size-4" />Actualizar</Button>
       </div>
-      {query.isLoading && <Skeleton className="h-48 w-full" />}
+      {(query.isLoading || !pageSizeReady) && <Skeleton className="h-48 w-full" />}
       {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
       {query.data && !rows.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Todavía no hay pedidos aquí. Comparte el enlace de tu tienda.</p>}
       {rows.map((order) => (
@@ -92,8 +95,9 @@ export function CatalogOrdersTab({ canEdit, canConvert, onChanged }: { canEdit: 
           )}
         </article>
       ))}
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
+          <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
           <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
           <span>Página {page} de {pages}</span>
           <Button type="button" size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Siguiente</Button>

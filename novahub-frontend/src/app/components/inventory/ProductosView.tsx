@@ -1,3 +1,4 @@
+import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '../../utils/pageSize';
 import { previewWorkbook } from '../../utils/filePreview';
 import { memo, startTransition, useEffect, useMemo, useState, useRef, useCallback, type ComponentProps } from 'react';
 import { CatalogOptionsDialog, MeasureUnitItems, useProductCatalogOptions, visibleUnitsFor } from './ProductCatalogOptions';
@@ -3451,30 +3452,6 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
         : '';
       const advancedStockSummaryOnly = !isServiceView && Boolean(row._advanced) && Array.isArray(row._stockRows);
       const stock = Number(row.initialStock || 0);
-      const advancedStockCostIssue = advancedStockRows.find((stockRow: any) => {
-        const quantity = Number(stockRow?.quantity ?? 0);
-        if (!Number.isFinite(quantity) || quantity <= 0) return false;
-        if (!canViewInventoryCost) return true;
-        const stockSku = String(stockRow?.variantSku || stockRow?.productCode || '').trim().toLowerCase();
-        const variantRow = Array.isArray(row._variantRows)
-          ? row._variantRows.find((candidate: any) => String(candidate?.sku || '').trim().toLowerCase() === stockSku)
-          : undefined;
-        const rawCost = stockRow?.unitCost !== undefined && stockRow?.unitCost !== null && stockRow?.unitCost !== ''
-          ? stockRow.unitCost
-          : variantRow?.costPrice !== undefined && variantRow?.costPrice !== null && variantRow?.costPrice !== ''
-            ? variantRow.costPrice
-            : cost;
-        const effectiveCost = Number(rawCost);
-        return !Number.isFinite(effectiveCost) || effectiveCost <= 0;
-      });
-      const stockHasQuantity = stock > 0 || advancedStockRows.some((stockRow: any) => Number(stockRow?.quantity ?? 0) > 0);
-      const stockCostError = !isServiceView && stockHasQuantity
-        ? !canViewInventoryCost
-          ? 'El stock inicial requiere un costo mayor que cero y permiso para indicarlo'
-          : advancedStockCostIssue
-            ? `Inventario ${String(advancedStockCostIssue.variantSku || advancedStockCostIssue.productCode || '').trim() || 'sin SKU'}: el costo debe ser mayor que cero cuando hay stock`
-            : (!advancedStockSummaryOnly && (!Number.isFinite(cost) || Number(cost) <= 0) ? 'El costo debe ser mayor que cero cuando hay stock' : '')
-        : '';
        const warehouseName = String(row.warehouse || '').trim();
        const warehouseExists = advancedStockSummaryOnly || !warehouseName || warehouseNames.has(warehouseName.toLowerCase());
        const warehouseOk = advancedStockSummaryOnly
@@ -3486,8 +3463,7 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
         Array.from(commercialNote).length > 100 ? 'Nota comercial supera 100 caracteres' : '',
         invalidTaxRate ? 'Tasa de IVA inválida' : '',
          !categoryOk && !categoryWillBeCreated ? 'Categoría no encontrada' : '',
-         !isServiceView && canViewInventoryCost && (cost === undefined || !Number.isFinite(cost) || cost < 0) ? 'Costo requerido y debe ser válido' : '',
-         stockCostError,
+         !isServiceView && canViewInventoryCost && cost !== undefined && (!Number.isFinite(cost) || cost < 0) ? 'Costo inválido' : '',
          isServiceView && cost !== undefined && (!Number.isFinite(cost) || cost < 0) ? 'Costo del servicio inválido' : '',
          isServiceView && row.estimatedDuration !== undefined && row.estimatedDuration !== '' && (!Number.isInteger(Number(row.estimatedDuration)) || Number(row.estimatedDuration) < 0) ? 'Duración estimada inválida' : '',
          isServiceView && (!Number.isFinite(servicePrice) || servicePrice < 0) ? 'Precio del servicio inválido' : '',
@@ -5126,8 +5102,8 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
       <div className="mt-4 flex flex-col items-stretch justify-between gap-3 border-t border-border/40 pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center" data-tour="inventory-products-pagination">
         <div className="flex items-center gap-2">
           <span>Mostrar</span>
-          <select value={pagination?.pageSize || pageSize} onChange={(event) => { const nextSize = Number(event.target.value) as 50 | 100 | 200; if (pagination) pagination.onPageSizeChange(nextSize); else { setPageSize(nextSize); setPage(1); } }} className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none" aria-label="Registros por página">
-            {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+          <select value={pagination?.pageSize || pageSize} onChange={(event) => { const nextSize = Number(event.target.value) as PageSizeOption; if (pagination) pagination.onPageSizeChange(nextSize); else { setPageSize(nextSize); setPage(1); } }} className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none" aria-label="Registros por página">
+            {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
           <span>por página</span>
           <span className="ml-2 rounded-lg border border-border/40 px-2 py-1">

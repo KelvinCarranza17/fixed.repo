@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { formatDateOnly } from '../../utils/dateFormat';
 import { useState } from 'react';
 import { TrendingDown, PackageX, BookOpenCheck, ExternalLink, Eye, AlertTriangle } from 'lucide-react';
@@ -46,12 +48,13 @@ export function InventoryLossesView({ warehouses, warehouseId, active = true }: 
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<any | null>(null);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('inventory.losses');
 
   const lossesQuery = useQuery({
-    queryKey: ['inventory', 'losses', tenantKey, user?.id || 'anonymous', dateFrom, dateTo, page, warehouseId],
+    queryKey: ['inventory', 'losses', tenantKey, user?.id || 'anonymous', dateFrom, dateTo, page, pageSize, warehouseId],
     queryFn: ({ signal }) => inventoryService.getLosses({
       page,
-      pageSize: 50,
+      pageSize,
       ...(dateFrom ? { dateFrom } : {}),
       ...(dateTo ? { dateTo } : {}),
       ...(warehouseId ? { warehouseId } : {}),
@@ -61,7 +64,7 @@ export function InventoryLossesView({ warehouses, warehouseId, active = true }: 
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
     retry: 1,
-    enabled: Boolean(user) && canReadInventory && active,
+    enabled: Boolean(user) && canReadInventory && active && pageSizeReady,
   });
 
   const data = lossesQuery.data;
@@ -81,7 +84,7 @@ export function InventoryLossesView({ warehouses, warehouseId, active = true }: 
     ? formatExplicitAmount(amount, normalizeCurrency(currency || baseCurrency))
     : formatConvertedAmount(amount, normalizeCurrency(currency || baseCurrency));
   const formatCurrentAmount = (amount: number, currency?: string) => renderLossAmount(amount, currency);
-  const loading = lossesQuery.isLoading || lossesQuery.isFetching;
+  const loading = !pageSizeReady || lossesQuery.isLoading || lossesQuery.isFetching;
   const loadErrorMessage = lossesQuery.error instanceof Error
     ? lossesQuery.error.message
     : 'No se pudieron cargar las pérdidas de inventario.';
@@ -350,6 +353,7 @@ export function InventoryLossesView({ warehouses, warehouseId, active = true }: 
           <span>{formatQuantityNumber(meta.total)} pérdida(s)</span>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <div className="col-span-2"><PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} /></div>
           <Button variant="outline" size="sm" className="h-8 w-full" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
           <Button variant="outline" size="sm" className="h-8 w-full" disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)}>Siguiente</Button>
         </div>

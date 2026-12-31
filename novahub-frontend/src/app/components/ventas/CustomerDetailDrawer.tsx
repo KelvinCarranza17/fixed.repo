@@ -648,7 +648,7 @@ export function CustomerDetailDrawer({
           className="flex flex-col flex-1 min-h-0 gap-0"
         >
           {/* Header Sticky */}
-          <SheetHeader className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border/50 px-6 py-4 space-y-3">
+          <SheetHeader className="sticky top-0 z-10 bg-background/95 border-b border-border/50 px-6 py-4 space-y-3">
             <div className="flex items-start gap-4 pr-8">
               <div className="size-12 rounded-2xl bg-primary/10 flex items-center justify-center font-black text-primary text-base border border-primary/20 shrink-0 shadow-inner">
                 {String(getCustomerDisplayName(customer) || '?').charAt(0).toUpperCase()}
@@ -1162,7 +1162,7 @@ export function CustomerDetailDrawer({
           </ScrollArea>
 
           {/* Footer Sticky */}
-          <div className="sticky bottom-0 z-10 bg-background/95 backdrop-blur-md border-t border-border/50 px-6 py-3 flex items-center justify-between gap-2">
+          <div className="sticky bottom-0 z-10 bg-background/95 border-t border-border/50 px-6 py-3 flex items-center justify-between gap-2">
             <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">Detalle del Cliente</p>
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="gap-1.5 font-bold rounded-xl text-xs">
               Cerrar <ChevronRight className="size-3" />

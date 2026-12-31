@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Label } from '../ui/label';
 import { toast } from '@/app/services/toast';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { CurrencyValuationAmount } from '../ui/CurrencyValuation';
 import { useAuth } from '../../contexts/AuthContext';
@@ -41,8 +43,6 @@ const ENROLLMENT_STATUS_LABELS: Record<string, string> = {
   COMPLETED: 'Completado',
 };
 
-const PAGE_SIZE_OPTIONS = [6, 9, 12, 18, 24];
-
 export function CapacitacionesView({ trainings, employees, onRefresh, headerActions, onFormOpenChange }: any & { headerActions?: ReactNode; onFormOpenChange?: (open: boolean) => void }) {
   const { canPerform } = useAuth();
   const { displayCurrency } = useCurrency();
@@ -65,7 +65,7 @@ export function CapacitacionesView({ trainings, employees, onRefresh, headerActi
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [pageSize, setPageSize] = useState(6);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.trainings');
   const [currentPage, setCurrentPage] = useState(1);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);

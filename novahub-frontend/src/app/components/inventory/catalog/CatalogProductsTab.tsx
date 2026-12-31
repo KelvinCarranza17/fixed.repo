@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../../ui/PageSizeSelect';
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Package, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { Button } from '../../ui/button';
@@ -18,6 +20,7 @@ export function CatalogProductsTab({ currency, canEdit, onChanged }: { currency:
   const [term, setTerm] = useState('');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('inventory.catalog-products');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +28,7 @@ export function CatalogProductsTab({ currency, canEdit, onChanged }: { currency:
     const timer = window.setTimeout(() => { setTerm(search.trim()); setPage(1); }, 350);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const query = useTenantQuery(['digital-catalog', 'products', term, status, page], (signal) => digitalCatalogService.products({ search: term || undefined, status, page }, signal));
+  const query = useTenantQuery(['digital-catalog', 'products', term, status, page, pageSize], (signal) => digitalCatalogService.products({ search: term || undefined, status, page, pageSize }, signal), { enabled: pageSizeReady });
   const rows = query.data?.rows || [];
   const pages = query.data ? Math.max(1, Math.ceil(query.data.total / query.data.pageSize)) : 1;
 
@@ -67,7 +70,7 @@ export function CatalogProductsTab({ currency, canEdit, onChanged }: { currency:
           </div>
         </div>
       )}
-      {query.isLoading && <Skeleton className="h-48 w-full" />}
+      {(query.isLoading || !pageSizeReady) && <Skeleton className="h-48 w-full" />}
       {query.error && <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />}
       {query.data && !rows.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">No hay productos con ese filtro.</p>}
       <ul className="space-y-2">
@@ -101,8 +104,9 @@ export function CatalogProductsTab({ currency, canEdit, onChanged }: { currency:
           </li>
         ))}
       </ul>
-      {pages > 1 && (
-        <div className="flex items-center justify-center gap-3 text-sm">
+      {rows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
+          <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
           <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
           <span>Página {page} de {pages}</span>
           <Button type="button" size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage(page + 1)}>Siguiente</Button>

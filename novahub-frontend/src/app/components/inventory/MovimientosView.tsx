@@ -1,3 +1,4 @@
+import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '../../utils/pageSize';
 import { previewWorkbook } from '../../utils/filePreview';
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
@@ -573,8 +574,8 @@ export function MovimientosView({ movements, warehouses, pagination, onExportDat
       <div className="mt-3 flex flex-col gap-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground sm:flex-row sm:items-center sm:justify-between" data-tour="movements-pagination">
         {formatQuantityNumber(pagination?.total ?? filteredData.length)} movimientos
         {pagination && <span className="inline-flex flex-wrap items-center gap-2 normal-case tracking-normal sm:ml-4">
-          <select value={pagination.pageSize} onChange={(event) => pagination.onPageSizeChange(Number(event.target.value) as 50 | 100 | 200)} className="h-7 rounded border bg-background px-1 font-bold text-foreground">
-            {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+          <select value={pagination.pageSize} onChange={(event) => pagination.onPageSizeChange(Number(event.target.value) as PageSizeOption)} className="h-7 rounded border bg-background px-1 font-bold text-foreground">
+            {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
           <button type="button" className="rounded border px-2 py-1 disabled:opacity-40" onClick={() => pagination.onPageChange(Math.max(1, pagination.page - 1))} disabled={pagination.page <= 1}>‹</button>
           <span>Pág. {pagination.page}/{pagination.totalPages}</span>

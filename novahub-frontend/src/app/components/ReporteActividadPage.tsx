@@ -4,6 +4,8 @@ import { Table } from '@/app/components/ui/table';
 import { toast } from '@/app/services/toast';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenantQuery } from '../hooks/useTenantQuery';
+import { useStoredPageSize } from '../hooks/useStoredPageSize';
+import { PageSizeSelect } from './ui/PageSizeSelect';
 import { auditService, type AuditLog, type AuditLogQuery } from '../services/audit.service';
 import { auditActorName, auditChanges, auditOutcome, auditWhat } from '../utils/auditHumanize';
 import { formatQuantityNumber } from '../utils/currency';
@@ -25,7 +27,6 @@ const PERIODS: Array<[Period, string]> = [['today', 'Hoy'], ['yesterday', 'Ayer'
 const KIND_LABELS: Record<Kind, string> = { create: 'Creó', update: 'Editó', delete: 'Eliminó o anuló', load: 'Cargó datos', session: 'Entró o salió' };
 const SESSION_ACTIONS = new Set(['LOGIN', 'LOGOUT', 'LOGIN_FAILED', 'SESSION_TAKEOVER']);
 const MAX_PAGES = 50;
-const PAGE_SIZE = 25;
 const PDF_NAME = 'Reporte actividades usuario.pdf';
 const TIME_ZONE = 'America/Managua';
 const FIELD = 'flex min-w-0 flex-col gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground';
@@ -156,6 +157,7 @@ export function ReporteActividadPage() {
   const [moduleFilter, setModuleFilter] = useState('');
   const [kindFilter, setKindFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('audit.activity-report');
   const canExport = Boolean(user?.isPlatformAdmin || user?.isTenantAdmin || user?.managerMode || user?.permissions?.some((permission) => permission.module.toUpperCase() === 'AUDIT_LOGS' && permission.canExport));
 
   const dates = period === 'today' ? { dateFrom: today, dateTo: today }
@@ -175,9 +177,9 @@ export function ReporteActividadPage() {
   const users = summarize(visible);
   const truncated = Boolean(logsQuery.data && logsQuery.data.total > logsQuery.data.items.length);
   const count = (...kinds: Kind[]) => formatQuantityNumber(visible.filter((entry) => entry.ok && kinds.includes(entry.kind)).length);
-  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const currentPage = Math.min(page, pages);
-  const rows = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const rows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const periodLabel = dates.dateFrom === dates.dateTo ? dates.dateFrom : `${dates.dateFrom} a ${dates.dateTo}`;
   const userName = userOptions.find((option) => option.value === selected)?.label;
   const hasFilters = Boolean(selected || moduleFilter || kindFilter || period !== 'today');
@@ -332,6 +334,7 @@ export function ReporteActividadPage() {
             </div>
             {!logsQuery.isLoading && !logsQuery.error && !visible.length && <p className="p-10 text-center text-sm text-muted-foreground">No hay actividad para los filtros elegidos.</p>}
             <div className="flex items-center justify-end gap-2 border-t border-border/60 p-3">
+              <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
               <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
               <span className="min-w-[80px] text-center text-xs font-semibold">{currentPage} / {pages}</span>
               <Button variant="outline" size="sm" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Siguiente</Button>

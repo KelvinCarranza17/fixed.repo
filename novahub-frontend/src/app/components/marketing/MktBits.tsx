@@ -10,6 +10,9 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from '../ui/textarea';
 import { cn } from '../ui/utils';
 import { useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import type { Paginated, Params } from '../../services/marketing.service';
 import { toPayload, type FieldDef, type FormValues } from './mkt.helpers';
 import { EmptyState, ErrorState, Field, NativeSelect, controlClass } from '../organizacion/OrgBits';
@@ -38,7 +41,7 @@ export interface Column<T> { key: string; header: string; render: (row: T) => Re
 export interface FilterDef { key: string; label: string; options: Array<{ value: string; label: string }> }
 
 export function ResourceTable<T extends { id: string }>({
-  id, fetcher, columns, filters = [], searchPlaceholder = 'Buscar…', toolbar, onRowClick, emptyTitle = 'Sin registros', emptyDescription = 'Crea el primer registro para empezar.', pageSize = 10, extraParams,
+  id, fetcher, columns, filters = [], searchPlaceholder = 'Buscar…', toolbar, onRowClick, emptyTitle = 'Sin registros', emptyDescription = 'Crea el primer registro para empezar.', extraParams,
 }: {
   id: string;
   fetcher: (params: Params, signal?: AbortSignal) => Promise<Paginated<T>>;
@@ -49,11 +52,11 @@ export function ResourceTable<T extends { id: string }>({
   onRowClick?: (row: T) => void;
   emptyTitle?: string;
   emptyDescription?: string;
-  pageSize?: number;
   extraParams?: Params;
 }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize(`marketing.${id}`);
   const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const params = useMemo<Params>(() => ({ q: q.trim() || undefined, page, pageSize, ...filterValues, ...extraParams }), [q, page, pageSize, filterValues, extraParams]);
   const query = useTenantQuery(['marketing', 'list', id, JSON.stringify(params)], (signal) => fetcher(params, signal), { staleTime: 15_000, placeholderData: (prev: Paginated<T> | undefined) => prev });
@@ -102,10 +105,11 @@ export function ResourceTable<T extends { id: string }>({
         </div>
       )}
 
-      {total > pageSize && (
-        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
+      {total > DEFAULT_PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
           <span>Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} de {total}</span>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
             <Button type="button" size="icon" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Página anterior"><ChevronLeft className="size-4" /></Button>
             <span className="px-2">{page} / {pages}</span>
             <Button type="button" size="icon" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Página siguiente"><ChevronRight className="size-4" /></Button>

@@ -147,7 +147,7 @@ export function CreditosProveedorView({ data, loading, onRefresh, supplierCatalo
   const { units: measureUnits } = useProductCatalogOptions();
   const itemAllowsFractions = (item: any) => unitAllowsFractions(item?.unit || productCatalog.find((product: any) => String(product.id) === String(item?.productId))?.unit, measureUnits);
   const { canPerform, user } = useAuth();
-  const { displayCurrency, displayCurrencyLabel, baseCurrency, displayMode, valuationMode, valuationModeSuffix, toBaseAmount, formatConvertedAmount, formatCurrentAmount, formatExplicitAmount, convertAmount, convertCurrentAmount, convertDisplayAmount, exchangeRate } = useCurrency();
+  const { displayCurrency, displayCurrencyLabel, baseCurrency, displayMode, valuationMode, valuationModeSuffix, toBaseAmount, formatConvertedAmount, formatCurrentAmount, formatExplicitAmount, convertAmount, convertCurrentAmount, convertDisplayAmount, convertBetweenCurrencies, exchangeRate } = useCurrency();
   const [searchTerm, setSearchTerm] = useState('');
   const [layoutMode, setLayoutMode] = useState<'table' | 'cards'>('table');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ISSUED' | 'APPLIED'>('ALL');
@@ -678,9 +678,11 @@ export function CreditosProveedorView({ data, loading, onRefresh, supplierCatalo
   const handleItemProductPick = (idx: number, productId: string) => {
     if (!localDoc) return;
     const p = productCatalog.find((x: any) => x.id === productId);
-    const price = [p?.costPrice, p?.cost, p?.price, p?.salePrice]
+    const basePrice = [p?.costPrice, p?.cost, p?.price, p?.salePrice]
       .map((v) => Number(v))
       .find((v) => Number.isFinite(v) && v > 0) ?? 0;
+    // El catálogo está en moneda base; el crédito puede estar en la otra.
+    const price = convertBetweenCurrencies(basePrice, baseCurrency, localDoc.currency || displayCurrency, 1, Number(localDoc.exchangeRate) > 1 ? Number(localDoc.exchangeRate) : exchangeRate);
     const newItems = [...(localDoc.items || [])];
     newItems[idx] = {
       ...newItems[idx],
@@ -892,10 +894,15 @@ export function CreditosProveedorView({ data, loading, onRefresh, supplierCatalo
                     rateDecimals={2}
                     disabled={!canMutate}
                     onChange={(newCurrency) => {
+                      const sourceCurrency = localDoc.currency || displayCurrency;
+                      const sourceRate = Number(localDoc.exchangeRate) > 1 ? Number(localDoc.exchangeRate) : (sourceCurrency === baseCurrency ? 1 : exchangeRate);
+                      const nextRate = newCurrency === baseCurrency ? 1 : (Number(exchangeRate) > 0 ? Number(exchangeRate) : 1);
+                      const convert = (value: unknown) => convertBetweenCurrencies(Number(value || 0), sourceCurrency, newCurrency, sourceRate, nextRate);
                       setLocalDoc({
                         ...localDoc,
+                        items: (localDoc.items || []).map((item: any) => ({ ...item, unitPrice: convert(item.unitPrice), total: convert(item.total) })) as any,
                         currency: newCurrency,
-                        exchangeRate: newCurrency === baseCurrency ? 1 : (Number(exchangeRate) > 0 ? Number(exchangeRate) : 1),
+                        exchangeRate: nextRate,
                       });
                     }}
                   />

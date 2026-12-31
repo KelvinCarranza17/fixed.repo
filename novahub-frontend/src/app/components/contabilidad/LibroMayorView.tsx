@@ -16,6 +16,8 @@ import { toast } from '@/app/services/toast';
 import { Combobox } from '../ui/Combobox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { accountingList, useAccountingQuery } from '../../hooks/useAccountingQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '../ui/sheet';
 import { journalPartyLabel, journalPartyTypeLabel, referenceTypeLabel, withJournalParty } from '../../utils/accountingLabels';
 import { DateField } from '../ui/DateField';
@@ -65,7 +67,6 @@ const MOVEMENT_TYPES = [
   { value: 'CREDIT', label: 'Solo créditos' },
 ];
 
-const PAGE_SIZES = [50, 100, 200];
 
 function formatCurrency(n: number): string {
   return new Intl.NumberFormat('es-NI', { minimumFractionDigits: getCurrencyDecimalPlaces(), maximumFractionDigits: getCurrencyDecimalPlaces() }).format(n);
@@ -92,7 +93,7 @@ export function LibroMayorView() {
   const [filterMovement, setFilterMovement] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useStoredPageSize('accounting.ledger');
   const [selectedEntry, setSelectedEntry] = useState<LedgerEntry | null>(null);
   const [selectedJournal, setSelectedJournal] = useState<unknown | null>(null);
   const [journalLoading, setJournalLoading] = useState(false);
@@ -584,7 +585,7 @@ export function LibroMayorView() {
                   }}
                   className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none"
                 >
-                  {PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
+                  {PAGE_SIZE_OPTIONS.map(size =><option key={size} value={size}>{size}</option>)}
                 </select>
               </div>
               <div className="flex items-center justify-between gap-1 sm:justify-end">
@@ -609,7 +610,7 @@ export function LibroMayorView() {
 
       <Sheet open={Boolean(selectedEntry)} onOpenChange={(open) => { if (!open) closeEntryDetail(); }}>
         <SheetContent side="right" className="erp-detail-panel erp-detail-panel--compact flex w-full min-w-0 flex-col gap-0 overflow-hidden p-0">
-          <SheetHeader className="sticky top-0 z-10 border-b border-border/50 bg-background/95 px-5 py-5 backdrop-blur-md sm:px-6">
+          <SheetHeader className="sticky top-0 z-10 border-b border-border/50 bg-background/95 px-5 py-5 sm:px-6">
             <div className="flex items-start gap-3 pr-8">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <BookOpen className="size-5" />

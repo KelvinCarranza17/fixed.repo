@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { previewWorkbook } from '../../utils/filePreview';
 import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -256,7 +258,7 @@ export function MobiliarioEquiposView({ externalBranchId }: { externalBranchId?:
   const [statusFilter, setStatusFilter] = useState('all');
   const [branchFilter, setBranchFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [pageSize] = useState(50);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('inventory.company-assets');
   const [monthCutoff, setMonthCutoff] = useState('');
   const monthOptions = useMemo(() => buildMonthOptions(24), []);
   const cutoffDate = useMemo(() => (monthCutoff ? lastDayOfMonth(monthCutoff) : null), [monthCutoff]);
@@ -272,6 +274,7 @@ export function MobiliarioEquiposView({ externalBranchId }: { externalBranchId?:
       page: cutoffDate ? 1 : page,
       pageSize: cutoffDate ? 5000 : pageSize,
     }, signal),
+    { enabled: pageSizeReady },
   );
   const branchesQuery = useAccountingQuery<any[]>(['sucursales'], async (signal) => accountingList(await api.get('/sucursales', { signal })));
   const usersQuery = useAccountingQuery<any[]>(['users-list'], async (signal) => accountingList(await api.get('/users', { signal })));
@@ -290,7 +293,7 @@ export function MobiliarioEquiposView({ externalBranchId }: { externalBranchId?:
   const allAssets: AssetRow[] = Array.isArray(response) ? response : Array.isArray(response?.data) ? response.data : [];
   const summary = response?.summary ?? null;
   const meta = response?.meta ?? { total: allAssets.length, page, pageSize, totalPages: Math.max(1, Math.ceil(allAssets.length / pageSize)) };
-  const loading = listQuery.isLoading || listQuery.isFetching;
+  const loading = !pageSizeReady || listQuery.isLoading || listQuery.isFetching;
   const branches = (branchesQuery.data || []).map(b => ({ id: String(b.id), name: `${b.code || ''} ${b.name || ''}`.trim() }));
   const users = (usersQuery.data || []).map(u => ({ id: String(u.id), name: String(u.name || u.email || '') }));
 
@@ -942,7 +945,8 @@ export function MobiliarioEquiposView({ externalBranchId }: { externalBranchId?:
               </div>
               <div className="flex items-center justify-between border-t border-border/40 bg-muted/20 px-4 py-2">
                 <p className="text-[10px] text-muted-foreground">{displayTotal} activo(s)</p>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
                   <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={page <= 1 || loading} onClick={() => setPage(p => p - 1)}>Anterior</Button>
                   <span className="px-2 text-[10px] text-muted-foreground">{page} / {displayTotalPages}</span>
                   <Button variant="ghost" size="sm" className="h-7 text-xs" disabled={page >= displayTotalPages || loading} onClick={() => setPage(p => p + 1)}>Siguiente</Button>

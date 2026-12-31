@@ -16,6 +16,7 @@ import { EditableDataTable, ColumnDef } from '../ui/EditableDataTable';
 import { ViewLayoutSelect } from '../ui/ViewLayoutSelect';
 import { salesOrdersService, type SalesOrderKpiSummary } from '../../services/ventas.service';
 import { toast } from '@/app/services/toast';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { toastInsufficientStock } from '../../utils/stockAlert';
 import { cn } from '../ui/utils';
 import type { SalesOrder, Customer, Product, Employee, SalesPaginationControls } from '../../types';
@@ -53,11 +54,13 @@ import { getSalesStatusColor, SALES_WORKFLOW_STATUS_COLORS } from '../../utils/s
 import { SalesDocumentDetailSheet, getSalesLineIdentifiers, type SalesDocumentPanelData } from './SalesDocumentDetailSheet';
 import { getLegacySalesExtraCostFields, getSalesExtraChargesAmount, getSalesExtraChargesPayload, normalizeSalesExtraCharges, type SalesExtraChargeLine } from '../../utils/salesCharges';
 import { equivalentInOtherCurrency, summarizeAmountsByCurrency } from '../../utils/currency';
-import { SalesWarehouseSelect, getProductStockForSalesWarehouse } from './SalesWarehouseSelect';
+import { SalesWarehouseSelect, getDefaultSalesWarehouseId, getProductStockForSalesWarehouse } from './SalesWarehouseSelect';
 import { SalesWarehouseStockHint } from './SalesWarehouseStockHint';
 import { getSingleSalesVariant } from '../../utils/sales-stock';
 import { SalesVariantSelect } from './SalesVariantSelect';
 import { SalesProductPicker, type SalesCatalogItem } from './SalesProductPicker';
+import { UnifiedItemPicker, type UnifiedPickSelection } from './UnifiedItemPicker';
+import { useSalesPricingDefaults, useUnifiedSalesForm } from '../../hooks/useUnifiedSalesForm';
 import { SalesCustomerActionButton } from './SalesCustomerActionButton';
 import { AppOrdersButton, AppOrderTrackingBlock } from './AppOrdersPanel';
 import { clearSalesEditorDraft, getSalesEditorDraftKey, readSalesEditorDraft, writeSalesEditorDraft } from '../../services/sales-draft-storage';
@@ -131,6 +134,8 @@ const getOrderWorkflowIssues = (order: SalesOrder | null | undefined): string[] 
   });
   return issues;
 };
+
+const newPickedLineId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryError, loading, onRefresh, onGenerateInvoice, targetOrderId, onClearTargetOrderId, customers = [], products = [], productsLoading = false, productsError = false, warehouses = [], employees = [], pagination, onSearchChange, dateFrom = '', dateTo = '', onDateRangeChange, selectedBranchId = '', statusFilter: controlledStatusFilter, onStatusFilterChange, salesAlert }: OrdenesVentaViewProps) {
   const guard = useSingleFlight();
@@ -245,6 +250,11 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
   const pendingTripRef = useRef<TripCostInput | null>(null);
   const handlePendingTrip = useCallback((payload: TripCostInput | null) => { pendingTripRef.current = payload; }, []);
   const [pricingMode, setPricingMode] = useState<'global' | 'individual'>('global');
+  const unifiedDesign = useUnifiedSalesForm();
+  const pricingDefaults = useSalesPricingDefaults();
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
+  // Documento con «Aplicar descuento» marcado, aunque el porcentaje siga en cero.
+  const [discountDocId, setDiscountDocId] = useState<string | null>(null);
   const [localRates, setLocalRates] = useState({ dRate: 0, tRate: 0 });
   const localDocRef = useRef<SalesOrder | null>(null);
   const hydratedDraftKeyRef = useRef<string | null>(null);
@@ -843,18 +853,115 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
     return { items: pricedItems, subtotal, discountAmount, taxAmount, total: subtotal - discountAmount + taxAmount + additionalChargesTotal() };
   };
 
-  const recalculateGlobalPricing = (items: any[]) => {
+  const recalculateGlobalPricing = (items: any[], rates = localRates) => {
     const normalizedItems = items.map((line: any) => ({ ...line, total: Number(line.quantity || 0) * Number(line.unitPrice || 0) }));
     const subtotal = normalizedItems.reduce((sum: number, line: any) => sum + Number(line.total || 0), 0);
-    const discountAmount = subtotal * (Number(localRates.dRate || 0) / 100);
+    const discountAmount = subtotal * (Number(rates.dRate || 0) / 100);
     const base = subtotal - discountAmount;
-    const taxAmount = calculateGlobalTaxAmount(normalizedItems, localRates.dRate, localRates.tRate);
+    const taxAmount = calculateGlobalTaxAmount(normalizedItems, rates.dRate, rates.tRate);
     return { items: normalizedItems, subtotal, discountAmount, taxAmount, total: base + taxAmount + additionalChargesTotal() };
   };
 
 
+  /** Asigna un artículo a una línea: lo usan el selector de cada línea y el selector unificado. */
+  const assignProductToLine = (newItems: any[], idx: number, selectedProd: any, val: string, pickedVariant?: any): boolean => {
+    if (!localDoc) return false;
+    const selectedVariant = resolveItemType(newItems[idx]) === 'SERVICE' ? null : pickedVariant || getSingleSalesVariant(selectedProd);
+    const effectivePriceListId = newItems[idx].priceListId || localDoc.priceListId || null;
+    if (val && !destinationPricingEnabled && hasSalesProductPriceListConflict(newItems, val, effectivePriceListId, idx, localDoc.priceListId || null)) {
+      toast.error('Este producto ya está agregado con la misma lista de precios.');
+      return false;
+    }
+    newItems[idx].productId = val;
+    newItems[idx].destinationPriceId = null;
+    newItems[idx].destinationSnapshot = null;
+    newItems[idx].variantId = selectedVariant?.id || null;
+    newItems[idx].variantSku = selectedVariant?.sku || null;
+    newItems[idx].variantName = selectedVariant?.name || null;
+    newItems[idx].variantAttributes = selectedVariant?.attributes || null;
+    if (selectedProd) {
+      newItems[idx].description = selectedProd.name;
+      newItems[idx].commercialNoteSnapshot = selectedProd.commercialNote || null;
+      newItems[idx].unitPrice = getCatalogUnitPrice(selectedProd, localDoc?.currency || 'NIO', Number(localDoc?.exchangeRate || globalRate || 1));
+      newItems[idx].total = Number(newItems[idx].quantity) * Number(newItems[idx].unitPrice);
+    } else {
+      newItems[idx].description = 'Producto Customizado';
+      newItems[idx].commercialNoteSnapshot = null;
+      newItems[idx].unitPrice = 0;
+      newItems[idx].total = 0;
+    }
+    return true;
+  };
+
+  /** Totales y guardado después de asignar artículos a las líneas. */
+  const applyLineItems = (newItems: any[]) => {
+    if (!localDoc) return;
+    const newSubtotal = newItems.reduce((acc, it) => acc + Number(it.total || 0), 0);
+    const dAmount = newSubtotal * (localRates.dRate / 100);
+    const base = newSubtotal - dAmount;
+    const tAmount = calculateGlobalTaxAmount(newItems, localRates.dRate, localRates.tRate);
+    const newTotal = base + tAmount + additionalChargesTotal();
+    setLocalDoc({ ...localDoc, items: newItems, subtotal: newSubtotal, discountAmount: dAmount, taxAmount: tAmount, total: newTotal } as any);
+    if (!hasSalesProductPriceListConflicts(newItems, localDoc.priceListId)) void handleUpdate(localDoc!.id, { items: newItems, subtotal: newSubtotal, discountAmount: dAmount, taxAmount: tAmount, total: newTotal } as any);
+  };
+
+  const pickerWarehouseId = localDoc?.warehouseId || getDefaultSalesWarehouseId(warehouses) || null;
+
+  const addPickedItems = (selections: UnifiedPickSelection[]) => {
+    if (!localDoc) return;
+    const lines = [...(localDoc.items || [])] as any[];
+    for (const { product, variant, quantity } of selections) {
+      const isService = String(product.itemType || product.type || '').toUpperCase() === 'SERVICE';
+      const variantId = isService ? '' : String((variant || getSingleSalesVariant(product))?.id || '');
+      const existing = lines.findIndex((line) => line.productId === product.id && String(line.variantId || '') === variantId);
+      if (existing >= 0) {
+        const nextQuantity = Number(lines[existing].quantity || 0) + quantity;
+        const warehouseId = lines[existing].warehouseId || pickerWarehouseId;
+        const availableStock = isService ? undefined : getProductStockForSalesWarehouse(product as any, warehouseId, variantId || undefined);
+        if (availableStock !== null && availableStock !== undefined && nextQuantity > availableStock) {
+          toastInsufficientStock(`Stock insuficiente para ${product.name || 'el producto'} en la bodega seleccionada. Disponible: ${availableStock}`);
+          continue;
+        }
+        lines[existing] = { ...lines[existing], quantity: nextQuantity, total: nextQuantity * Number(lines[existing].unitPrice || 0) };
+        continue;
+      }
+      lines.push({
+        id: newPickedLineId(),
+        itemType: isService ? 'SERVICE' : 'PRODUCT',
+        productId: '',
+        description: '',
+        quantity,
+        unitPrice: 0,
+        total: 0,
+        ...(pricingMode === 'individual' ? { taxRate: !isService && pricingDefaults.applyTax ? 15 : 0, discount: 0 } : {}),
+      });
+      if (!assignProductToLine(lines, lines.length - 1, product, product.id, variant)) lines.pop();
+    }
+    if (pricingMode !== 'individual') {
+      applyLineItems(lines);
+      return;
+    }
+    const next = recalculateIndividualPricing(lines);
+    setLocalDoc({ ...localDoc, ...next } as any);
+    if (!hasSalesProductPriceListConflicts(next.items, localDoc.priceListId)) void handleUpdate(localDoc.id, next as any);
+  };
+
+  const discountEnabled = localRates.dRate > 0 || (Boolean(localDoc) && discountDocId === String(localDoc?.id));
+
+  const toggleGlobalDiscount = (checked: boolean) => {
+    if (!localDoc) return;
+    const dRate = checked ? pricingDefaults.discountPercent : 0;
+    const dAmount = Number(localDoc.subtotal || 0) * (dRate / 100);
+    const tAmount = calculateGlobalTaxAmount(localDoc.items || [], dRate, localRates.tRate);
+    const total = Number(localDoc.subtotal || 0) - dAmount + tAmount + additionalChargesTotal();
+    setDiscountDocId(checked ? String(localDoc.id) : null);
+    pricingDefaults.update({ applyDiscount: checked });
+    setLocalRates(prev => ({ ...prev, dRate }));
+    setLocalDoc({ ...localDoc, discountAmount: dAmount, taxAmount: tAmount, total } as any);
+    void handleUpdate(localDoc.id, { discountAmount: dAmount, taxAmount: tAmount, total } as any);
+  };
+
   const formatNumber2 = (value: number) => formatSalesAmount(value);
-  const priceInCurrency = (basePrice: number, currency: string, rate: number) => currency === 'USD' ? basePrice / (rate || 1) : basePrice;
 
   useEffect(() => {
     if (!draftHydrated) return;
@@ -880,6 +987,12 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
     }, 0);
     return () => clearTimeout(timer);
   }, [draftHydrated, editingId, data]);
+
+  /** Marcas recordadas del diseño unificado: solo se usan en documentos nuevos. */
+  const getDefaultGlobalRates = () => ({
+    dRate: pricingDefaults.applyDiscount ? pricingDefaults.discountPercent : 0,
+    tRate: pricingDefaults.applyTax ? 15 : 0,
+  });
 
   const handleAddOrder = () => {
     const now = new Date().toISOString();
@@ -907,8 +1020,11 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
       warehouseId: undefined,
     } as any as SalesOrder;
     commitLocalDoc(draft);
-    setLocalRates({ dRate: 0, tRate: 0 });
-    setPricingMode('global');
+    const individual = unifiedDesign && pricingDefaults.pricingMode === 'individual';
+    const rates = unifiedDesign && !individual ? getDefaultGlobalRates() : { dRate: 0, tRate: 0 };
+    setLocalRates({ ...rates });
+    setPricingMode(individual ? 'individual' : 'global');
+    setDiscountDocId(unifiedDesign && pricingDefaults.applyDiscount ? String(draft.id) : null);
     setEditingId(draft.id);
   };
 
@@ -1160,19 +1276,17 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                   <Select
                     value={localDoc?.currency || 'NIO'}
                     onValueChange={(currency) => {
+                      if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                       const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                      const previousCurrency = localDoc?.currency || 'NIO';
-                      const previousRate = previousCurrency === 'NIO' ? 1 : Number(localDoc?.exchangeRate || globalRate || 1);
-                      const convertedItems = (localDoc?.items || []).map((line: any) => {
-                        const basePrice = previousCurrency === 'USD' ? Number(line.unitPrice || 0) * previousRate : Number(line.unitPrice || 0);
-                        const unitPrice = priceInCurrency(basePrice, currency, exchangeRate);
-                        return { ...line, unitPrice, total: Number(line.quantity || 0) * unitPrice };
-                      });
+                      const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
                       const recalculated = pricingMode === 'individual'
-                        ? recalculateIndividualPricing(convertedItems)
-                        : recalculateGlobalPricing(convertedItems);
-                      setLocalDoc({ ...localDoc, currency, exchangeRate, ...recalculated } as any);
-                      void handleUpdate(localDoc!.id, { currency, exchangeRate, ...recalculated } as any);
+                        ? recalculateIndividualPricing(converted.items)
+                        : recalculateGlobalPricing(converted.items);
+                      // Los recálculos suman los cargos anteriores: se cambian por los ya convertidos.
+                      const total = recalculated.total - additionalChargesTotal(localDoc) + additionalChargesTotal(converted);
+                      const updates = { ...converted, ...recalculated, total, currency, exchangeRate };
+                      setLocalDoc({ ...localDoc, ...updates } as any);
+                      void handleUpdate(localDoc.id, updates as any);
                     }}
                   >
                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>
@@ -1199,12 +1313,18 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                 <span className="text-muted-foreground">Aplicar impuestos/descuentos:</span>
                 <Button type="button" size="sm" variant={pricingMode === 'global' ? 'default' : 'outline'} className="h-7 rounded-lg px-2 text-[10px]" onClick={() => {
                   const items = (localDoc.items || []).map((line: any) => ({ ...line, taxRate: 0, discount: 0, irRate: 0, irTaxId: null, irAmount: 0 }));
-                  const recalculated = recalculateGlobalPricing(items);
+                  // Un documento nuevo del diseño unificado recupera las marcas recordadas.
+                  const rates = unifiedDesign && String(localDoc.id).startsWith('local-') ? getDefaultGlobalRates() : localRates;
+                  const recalculated = recalculateGlobalPricing(items, rates);
+                  if (unifiedDesign) {
+                    setLocalRates(rates);
+                    pricingDefaults.update({ pricingMode: 'global' });
+                  }
                   setPricingMode('global');
                   setLocalDoc({ ...localDoc, ...recalculated } as any);
                   void handleUpdate(localDoc.id, recalculated as any);
                 }}>Global</Button>
-                <Button type="button" size="sm" variant={pricingMode === 'individual' ? 'default' : 'outline'} className="h-7 rounded-lg px-2 text-[10px]" onClick={() => { setPricingMode('individual'); setLocalRates({ dRate: 0, tRate: 0 }); }}>Por producto</Button>
+                <Button type="button" size="sm" variant={pricingMode === 'individual' ? 'default' : 'outline'} className="h-7 rounded-lg px-2 text-[10px]" onClick={() => { setPricingMode('individual'); setLocalRates({ dRate: 0, tRate: 0 }); if (unifiedDesign) { pricingDefaults.update({ pricingMode: 'individual' }); if (pricingMode !== 'individual') { const next = { ...localDoc, ...recalculateIndividualPricing((localDoc.items || []).map((line: any) => ({ ...line, taxRate: resolveItemType(line) !== 'SERVICE' && pricingDefaults.applyTax ? 15 : 0, discount: 0 }))) }; setLocalDoc(next as any); void handleUpdate(localDoc.id, next as any); } } }}>Por producto</Button>
               </div>
               <div className="space-y-3">
                 <div className="flex justify-between items-center text-sm">
@@ -1213,9 +1333,23 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Descuento</span>
-                  <div className="flex items-center gap-2 text-rose-500">
-                    <div className="flex items-center mr-2">{pricingMode === 'global' ? <Input type="number" min="0" max="100" value={localRates.dRate || ''} placeholder="0" onChange={(e) => {
+                  <div className="flex flex-wrap items-center justify-end gap-2 text-rose-500">
+                    {unifiedDesign && pricingMode === 'global' && (
+                      <label className="flex h-8 items-center gap-1.5 rounded-md bg-muted/30 px-2 text-xs font-black text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={discountEnabled}
+                          onChange={(event) => toggleGlobalDiscount(event.target.checked)}
+                        />
+                        Aplicar descuento
+                      </label>
+                    )}
+                    <div className="flex items-center mr-2">{pricingMode === 'global' && (!unifiedDesign || discountEnabled) ? <Input type="number" min="0" max="100" value={localRates.dRate || ''} placeholder="0" onChange={(e) => {
                       const newRate = Number(e.target.value);
+                      if (unifiedDesign) {
+                        setDiscountDocId(String(localDoc?.id));
+                        pricingDefaults.update({ applyDiscount: true, discountPercent: newRate });
+                      }
                       const dAmount = Number(localDoc?.subtotal||0) * (newRate / 100);
                       const base = Number(localDoc?.subtotal||0) - dAmount;
                       const tAmount = calculateGlobalTaxAmount(localDoc?.items || [], newRate, localRates.tRate);
@@ -1229,7 +1363,7 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                       const tAmount = calculateGlobalTaxAmount(localDoc?.items || [], newRate, localRates.tRate);
                       const newTotal = base + tAmount + additionalChargesTotal();
                       handleUpdate(localDoc!.id, { discountAmount: dAmount, taxAmount: tAmount, total: newTotal });
-                    }} className="w-16 h-8 text-right font-bold text-rose-500 bg-transparent" /> : null} {pricingMode === 'global' && <span className="ml-1 text-xs font-black">%</span>}</div>
+                    }} className="w-16 h-8 text-right font-bold text-rose-500 bg-transparent" /> : null} {pricingMode === 'global' && (!unifiedDesign || discountEnabled) && <span className="ml-1 text-xs font-black">%</span>}</div>
                     <span className="min-w-[7.5rem] text-right tabular-nums">-{localDoc?.currency === 'USD' ? '$' : 'C$'} {formatNumber2(Number(localDoc?.discountAmount || 0))}</span>
                   </div>
                 </div>
@@ -1243,6 +1377,7 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                           checked={Number(localRates.tRate || 0) > 0}
                           onChange={(e) => {
                             const newRate = e.target.checked ? 15 : 0;
+                            if (unifiedDesign) pricingDefaults.update({ applyTax: e.target.checked });
                             const dAmount = Number(localDoc?.subtotal || 0) * (localRates.dRate / 100);
                             const base = Number(localDoc?.subtotal || 0) - dAmount;
                             const tAmount = calculateGlobalTaxAmount(localDoc?.items || [], localRates.dRate, newRate);
@@ -1290,7 +1425,12 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
             <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 mb-4 sm:flex-row sm:items-center">
               <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Productos / Servicios</p>
               <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                {(['PRODUCT', 'SERVICE'] as const).map((itemType) => <SalesCustomerActionButton key={itemType} data-testid={itemType === 'PRODUCT' ? 'sales-order-add-product' : 'sales-order-add-service'} type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} onClick={() => {
+                {unifiedDesign && (
+                  <SalesCustomerActionButton data-testid="sales-order-add-product" type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} onClick={() => setItemPickerOpen(true)} className="h-8 w-full rounded-xl text-[10px] font-black uppercase tracking-widest sm:w-auto">
+                    <Plus className="size-3 mr-2" /> Agregar productos y servicios
+                  </SalesCustomerActionButton>
+                )}
+                {!unifiedDesign && (['PRODUCT', 'SERVICE'] as const).map((itemType) => <SalesCustomerActionButton key={itemType} data-testid={itemType === 'PRODUCT' ? 'sales-order-add-product' : 'sales-order-add-service'} type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} onClick={() => {
                   const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
                   const newItems = [...(localDoc.items || []), { id: itemId, itemType, productId: '', description: '', quantity: 1, unitPrice: 0, total: 0 }] as any[];
                   setLocalDoc({ ...localDoc, items: newItems } as any);
@@ -1304,6 +1444,23 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                 </SalesCustomerActionButton>
               </div>
             </div>
+            {unifiedDesign && itemPickerOpen && (
+              <UnifiedItemPicker
+                open={itemPickerOpen}
+                onOpenChange={setItemPickerOpen}
+                title="Agregar a la orden"
+                products={products as SalesCatalogItem[]}
+                warehouseId={pickerWarehouseId}
+                warehouseName={warehouses.find((warehouse) => warehouse.id === pickerWarehouseId)?.name}
+                loading={productsLoading}
+                otherLocationsPermissionModule="SALES_ORDERS"
+                allowQuickService
+                getQuantityInDocument={(productId, variantId) => (localDoc.items || [])
+                  .filter((line: any) => line.productId === productId && (!variantId || line.variantId === variantId))
+                  .reduce((sum: number, line: any) => sum + Number(line.quantity || 0), 0)}
+                onConfirm={addPickedItems}
+              />
+            )}
             <div className="space-y-2">
               <div className="hidden xl:grid grid-cols-12 gap-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground px-2">
                 <div className={cn('sales-line-product-header sales-quote-line-product-header col-span-7', pricingMode === 'individual' && 'xl:col-span-5', productLineLayoutClass)}>
@@ -1342,37 +1499,7 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                           onChange={(val, pickedVariant) => {
                             const newItems = [...(localDoc.items || [])] as any[];
                             const selectedProd = getLineProductCatalog(item).find(p => p.id === val);
-                            const selectedVariant = resolveItemType(item) === 'SERVICE' ? null : pickedVariant || getSingleSalesVariant(selectedProd);
-                            const effectivePriceListId = newItems[idx].priceListId || localDoc.priceListId || null;
-                            if (val && !destinationPricingEnabled && hasSalesProductPriceListConflict(newItems, val, effectivePriceListId, idx, localDoc.priceListId || null)) {
-                              toast.error('Este producto ya está agregado con la misma lista de precios.');
-                              return;
-                            }
-                            newItems[idx].productId = val;
-                            newItems[idx].destinationPriceId = null;
-                            newItems[idx].destinationSnapshot = null;
-                            newItems[idx].variantId = selectedVariant?.id || null;
-                            newItems[idx].variantSku = selectedVariant?.sku || null;
-                            newItems[idx].variantName = selectedVariant?.name || null;
-                            newItems[idx].variantAttributes = selectedVariant?.attributes || null;
-                            if (selectedProd) {
-                              newItems[idx].description = selectedProd.name;
-                              newItems[idx].commercialNoteSnapshot = selectedProd.commercialNote || null;
-                              newItems[idx].unitPrice = getCatalogUnitPrice(selectedProd, localDoc?.currency || 'NIO', Number(localDoc?.exchangeRate || globalRate || 1));
-                              newItems[idx].total = Number(newItems[idx].quantity) * Number(newItems[idx].unitPrice);
-                            } else {
-                              newItems[idx].description = 'Producto Customizado';
-                              newItems[idx].commercialNoteSnapshot = null;
-                              newItems[idx].unitPrice = 0;
-                              newItems[idx].total = 0;
-                            }
-                            const newSubtotal = newItems.reduce((acc, it) => acc + Number(it.total || 0), 0);
-                            const dAmount = newSubtotal * (localRates.dRate / 100);
-                            const base = newSubtotal - dAmount;
-                            const tAmount = calculateGlobalTaxAmount(newItems, localRates.dRate, localRates.tRate);
-                            const newTotal = base + tAmount + additionalChargesTotal();
-                            setLocalDoc({ ...localDoc, items: newItems, subtotal: newSubtotal, discountAmount: dAmount, taxAmount: tAmount, total: newTotal } as any);
-                            if (!hasSalesProductPriceListConflicts(newItems, localDoc.priceListId)) void handleUpdate(localDoc!.id, { items: newItems, subtotal: newSubtotal, discountAmount: dAmount, taxAmount: tAmount, total: newTotal } as any);
+                            if (assignProductToLine(newItems, idx, selectedProd, val, pickedVariant)) applyLineItems(newItems);
                           }}
                           placeholder={resolveItemType(item) === 'SERVICE' ? 'Seleccionar servicio...' : 'Seleccionar producto...'}
                         />
@@ -1424,22 +1551,27 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                               Math.abs(Number(currentItem.unitPrice || 0) - Number(result.unitPrice || 0)) < 0.01 &&
                               !!currentItem.priceMissing === !!result.priceMissing
                             ) return;
-                            const nextItems = [...(localDoc.items || [])] as any[];
-                            nextItems[idx] = {
-                              ...nextItems[idx],
-                              productId: (productCatalog.find((product) => product.id === item.productId) || productCatalog.find((product) => String(product.name).trim() === String(item.description || '').trim()))?.id || nextItems[idx].productId,
-                              priceListId,
-                              destinationPriceId: result.destinationPriceId ?? null,
-                              destinationSnapshot: result.destinationSnapshot ?? null,
-                              unitPrice: result.unitPrice ?? 0,
-                              total: Number(nextItems[idx].quantity || 1) * Number(result.unitPrice ?? 0),
-                              priceMissing: result.priceMissing
+                            const withPrice = (doc: SalesOrder) => {
+                              const nextItems = [...(doc.items || [])] as any[];
+                              nextItems[idx] = {
+                                ...nextItems[idx],
+                                productId: (productCatalog.find((product) => product.id === item.productId) || productCatalog.find((product) => String(product.name).trim() === String(item.description || '').trim()))?.id || nextItems[idx].productId,
+                                priceListId,
+                                destinationPriceId: result.destinationPriceId ?? null,
+                                destinationSnapshot: result.destinationSnapshot ?? null,
+                                unitPrice: result.unitPrice ?? 0,
+                                total: Number(nextItems[idx].quantity || 1) * Number(result.unitPrice ?? 0),
+                                priceMissing: result.priceMissing
+                              };
+                              const next = pricingMode === 'individual' ? recalculateIndividualPricing(nextItems) : recalculateGlobalPricing(nextItems);
+                              return { ...doc, ...next } as SalesOrder;
                             };
-                            const next = pricingMode === 'individual' ? recalculateIndividualPricing(nextItems) : recalculateGlobalPricing(nextItems);
                             // Solo actualiza estado local — sin handleUpdate para evitar el loop
                             // PATCH → onRefresh → deleteMany+create → IDs cambian → re-mount → loop
                             // El precio se persiste en el próximo save explícito (cantidad, guardar borrador, etc.)
-                            setLocalDoc({ ...localDoc, ...next } as any);
+                            // Unificado: varias líneas nuevas resuelven su precio a la vez y cada una parte del documento más reciente.
+                            if (unifiedDesign) setLocalDoc((current) => (current ? withPrice(current) : current));
+                            else setLocalDoc(withPrice(localDoc));
                           }}
                         />
                       )}
@@ -1536,6 +1668,12 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                         const newItems = [...(localDoc.items || [])] as any[];
                         newItems[idx].quantity = newQty;
                         newItems[idx].total = newQty * Number(newItems[idx].unitPrice || 0);
+                        if (unifiedDesign && pricingMode === 'individual') {
+                          const next = { ...localDoc, ...recalculateIndividualPricing(newItems) };
+                          setLocalDoc(next as any);
+                          void handleUpdate(localDoc!.id, next as any);
+                          return;
+                        }
                         const newSubtotal = newItems.reduce((acc, it) => acc + Number(it.total || 0), 0);
                         const dAmount = newSubtotal * (localRates.dRate / 100);
                         const base = newSubtotal - dAmount;
@@ -1566,6 +1704,11 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                         const newItems = [...(localDoc.items || [])] as any[];
                         newItems[idx].unitPrice = Number(String(e.target.value).replace(/,/g, ''));
                         newItems[idx].total = Number(newItems[idx].quantity || 0) * Number(newItems[idx].unitPrice);
+                        if (unifiedDesign && pricingMode === 'individual') {
+                          const next = { ...localDoc, ...recalculateIndividualPricing(newItems) };
+                          setLocalDoc(next as any);
+                          return;
+                        }
                         const newSubtotal = newItems.reduce((acc, it) => acc + Number(it.total || 0), 0);
                         const dAmount = newSubtotal * (localRates.dRate / 100);
                         const base = newSubtotal - dAmount;
@@ -1609,7 +1752,7 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
               ))}
               {(!localDoc.items || localDoc.items.length === 0) && (
                 <div className="text-center py-6 text-xs text-muted-foreground/50 italic border border-dashed border-border/50 rounded-xl bg-muted/10">
-                  No hay productos o servicios asignados a esta orden. Haz clic en "Agregar Producto".
+                  No hay productos o servicios asignados a esta orden. Haz clic en "{unifiedDesign ? 'Agregar productos y servicios' : 'Agregar Producto'}".
                 </div>
               )}
             </div>

@@ -674,7 +674,7 @@ export const TicketsView: React.FC<TicketsViewProps> = ({ data, customerCatalog 
         ))}
       </div>
 
-      <Card className="min-w-0 max-w-full overflow-hidden border-none bg-background/50 backdrop-blur-xl shadow-sm">
+      <Card className="min-w-0 max-w-full overflow-hidden border-none bg-background/50 shadow-sm">
           <div className="flex min-w-0 flex-col justify-between gap-4 border-b border-border/50 p-4 lg:flex-row lg:items-center">
             <div className="min-w-0">
               <h2 className="text-xl font-black uppercase tracking-tight">Mesa de Ayuda</h2>
@@ -834,7 +834,7 @@ export const TicketsView: React.FC<TicketsViewProps> = ({ data, customerCatalog 
 
       <Sheet open={Boolean(activeSelectedTicket)} onOpenChange={(open) => { if (!open) setSelectedTicket(null); }}>
         <SheetContent side="right" className="erp-detail-panel flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0 sm:max-w-xl">
-          <SheetHeader className="sticky top-0 z-10 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 backdrop-blur-md sm:px-6">
+          <SheetHeader className="sticky top-0 z-10 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 sm:px-6">
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0 space-y-2">
                 <SheetTitle className="truncate text-lg font-black uppercase tracking-tight">Detalle del ticket</SheetTitle>

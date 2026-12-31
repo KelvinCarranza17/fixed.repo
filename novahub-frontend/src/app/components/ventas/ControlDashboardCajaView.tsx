@@ -22,6 +22,7 @@ import { Skeleton as BoneyardSkeleton } from 'boneyard-js/react';
 import { formatSalesAmount } from '../../utils/salesPriceList';
 import { GuidedTour, type GuidedTourStep } from '../ui/GuidedTour';
 import { HistoricalCashReport } from './caja/HistoricalCashReport';
+import { splitVoidedSales } from './caja/voidedSales';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
 import { formatCurrencyNumber, formatQuantityNumber } from '../../utils/currency';
@@ -676,7 +677,8 @@ export function ControlDashboardCajaView({
                                   const logNIO = Number(log.amountNIO || 0);
                                   const logUSD = Number(log.amountUSD || 0);
                                   const logConverted = isUSD ? (logUSD + (logNIO / rate)) : (logNIO + (logUSD * rate));
-                                  const typeLabel = log.type === 'SALE' ? 'VENTA' : log.type === 'EXIT' ? 'GASTO' : log.type === 'ENTRY' ? 'ENTRADA' : log.type === 'OPEN' ? 'APERTURA' : log.type;
+                                  const isVoided = splitVoidedSales<any>(h.log).voided.has(log);
+                                  const typeLabel = isVoided ? (log.type === 'EXIT' ? 'ANULACIÓN' : 'ANULADA') : log.type === 'SALE' ? 'VENTA' : log.type === 'EXIT' ? 'GASTO' : log.type === 'ENTRY' ? 'ENTRADA' : log.type === 'OPEN' ? 'APERTURA' : log.type;
 
                                   return (
                                   <div key={log.id} className="flex items-center justify-between text-xs bg-muted/20 p-2 rounded-md border border-border/30">
@@ -685,9 +687,9 @@ export function ControlDashboardCajaView({
                                       <p className="text-[10px] text-muted-foreground">{new Date(log.createdAt).toLocaleTimeString()} • {typeLabel}</p>
                                     </div>
                                     {!isBlindBeforeCount && (
-                                      <div className={`font-mono font-bold text-right flex flex-col items-end justify-center ${log.type === 'EXIT' ? 'text-red-500' : 'text-green-500'}`}>
+                                      <div className={`font-mono font-bold text-right flex flex-col items-end justify-center ${isVoided ? 'text-muted-foreground line-through' : log.type === 'EXIT' ? 'text-red-500' : 'text-green-500'}`}>
                                         <span>{log.type === 'EXIT' ? '-' : '+'}{symbol} {formatSalesAmount(logConverted)}</span>
-                                        <span className={`text-[9px] font-normal mt-0.5 ${log.type === 'EXIT' ? 'text-red-400/70' : 'text-green-400/70'}`}>
+                                        <span className={`text-[9px] font-normal mt-0.5 ${isVoided ? 'text-muted-foreground' : log.type === 'EXIT' ? 'text-red-400/70' : 'text-green-400/70'}`}>
                                           C$ {formatSalesAmount(logNIO)} | $ {formatSalesAmount(logUSD)}
                                         </span>
                                       </div>

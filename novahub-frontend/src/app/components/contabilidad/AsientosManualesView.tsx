@@ -11,13 +11,15 @@ import { contabilidadService } from '../../services/contabilidad.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { accountingList, useAccountingQuery } from '../../hooks/useAccountingQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { formatCurrencyAmount } from '../../utils/currency';
 import { formatDateOnly } from '../../utils/dateFormat';
 import { accountingDescriptionLabel } from '../../utils/accountingLabels';
 import { AsientoManualEditor } from './AsientoManualEditor';
 import { journalStatusBadge, journalStatusText } from './asientosManuales';
 
-const PAGE_SIZE = 25;
 const COLUMNS = 'xl:grid-cols-[120px_90px_minmax(0,1fr)_minmax(0,180px)_130px_120px]';
 
 export function AsientosManualesView() {
@@ -31,6 +33,7 @@ export function AsientosManualesView() {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('accounting.manual-journals');
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setDebounced(search.trim()); setPage(1); }, 250);
@@ -38,7 +41,7 @@ export function AsientosManualesView() {
   }, [search]);
 
   const params = {
-    origin: 'MANUAL', status, page, pageSize: PAGE_SIZE,
+    origin: 'MANUAL', status, page, pageSize,
     ...(dateFrom ? { dateFrom } : {}), ...(dateTo ? { dateTo } : {}), ...(debounced ? { search: debounced } : {}),
   };
   const listQuery = useAccountingQuery<any>(['journals', params], (signal) => contabilidadService.getJournals(params, signal), { enabled: !openId });
@@ -152,8 +155,9 @@ export function AsientosManualesView() {
         )}
       </div>
 
-      {totalPages > 1 && (
+      {(totalPages > 1 || Number(listQuery.data?.meta?.total) > DEFAULT_PAGE_SIZE) && (
         <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
+          <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Anterior</Button>
           <span className="tabular-nums text-muted-foreground">Página {page} de {totalPages}</span>
           <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Siguiente</Button>

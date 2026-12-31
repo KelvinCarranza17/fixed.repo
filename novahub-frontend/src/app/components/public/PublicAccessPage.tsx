@@ -9,10 +9,10 @@ import { formatPdfVariantAttributes } from '../../utils/pdf-line-details';
 import { safeGetItem, safeSetItem, safeRemoveItem } from '../../services/safe-storage';
 import { formatCustomerPhoneForDisplay } from '../../utils/customer-data';
 import { formatCurrencyAmount, formatQuantityNumber } from '../../utils/currency';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, toPageSize } from '../../utils/pageSize';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
 async function publicRequest(path: string, init: RequestInit = {}) { const response = await fetch(`${API}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init.headers || {}) } }); const body = await response.json().catch(() => ({})); if (!response.ok) { const raw = body?.message; const message = typeof raw === 'string' ? raw : raw?.message || raw?.error || body?.error || 'No se pudo abrir el enlace.'; throw new Error(message); } return body; }
-const portalPageSizes = [25, 50, 100, 200] as const;
 const portalSessionPath = (page: number, pageSize: number) => `/public-access/portal/session?page=${page}&pageSize=${pageSize}`;
 
 const documentTypeLabels: Record<string, string> = { estimate: 'Cotización', quotation: 'Cotización', quote: 'Cotización', 'sales-order': 'Orden de venta', order: 'Orden de venta', invoice: 'Factura', 'recurring-invoice': 'Factura recurrente', 'payment-received': 'Pago recibido', payment: 'Pago recibido', 'sales-return': 'Nota de crédito', return: 'Nota de crédito', 'credit-note': 'Crédito', creditnote: 'Crédito' };
@@ -219,15 +219,15 @@ function LegacyPortalView({ data }: { data: any }) {
 function PortalPagination({ pagination, pageLoading, onPageChange }: { pagination?: any; pageLoading?: boolean; onPageChange?: (page: number, pageSize: number) => void }) {
   const page = Number(pagination?.page) || 1;
   const requestedSize = Number(pagination?.pageSize);
-  const pageSize = portalPageSizes.includes(requestedSize as typeof portalPageSizes[number]) ? requestedSize : 25;
+  const pageSize = toPageSize(requestedSize) ?? DEFAULT_PAGE_SIZE;
   const hasMore = Boolean(pagination?.hasMore);
-  if (!pagination || (!hasMore && page <= 1)) return null;
+  if (!pagination || (!hasMore && page <= 1 && pageSize <= DEFAULT_PAGE_SIZE)) return null;
   return <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-4 text-sm text-slate-400">
     <span>Mostrando página {page}. Los resultados se cargan por tipo de documento.</span>
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex items-center gap-2">Mostrar
         <select value={pageSize} disabled={pageLoading} onChange={event => onPageChange?.(1, Number(event.target.value))} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">
-          {portalPageSizes.map(size => <option key={size} value={size}>{size}</option>)}
+          {PAGE_SIZE_OPTIONS.map(size =><option key={size} value={size}>{size}</option>)}
         </select>
       </label>
       <button type="button" disabled={page <= 1 || pageLoading} onClick={() => onPageChange?.(page - 1, pageSize)} className="rounded-lg border border-slate-700 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-50">Anterior</button>
@@ -331,7 +331,7 @@ export function PublicAccessPage({ mode }: { mode: 'document' | 'portal' }) {
         const savedSession = safeGetItem(storageKey);
         if (savedSession) {
           try {
-            const result = await publicRequest(portalSessionPath(1, 25), { headers: { 'x-public-session': savedSession } });
+            const result = await publicRequest(portalSessionPath(1, DEFAULT_PAGE_SIZE), { headers: { 'x-public-session': savedSession } });
             setPortalSession(savedSession);
             if (!cancelled) setData(result);
             return;
@@ -341,7 +341,7 @@ export function PublicAccessPage({ mode }: { mode: 'document' | 'portal' }) {
           }
         }
 
-        const result = await publicRequest(`/public-access/portal/${token}?page=1&pageSize=25`);
+        const result = await publicRequest(`/public-access/portal/${token}?page=1&pageSize=${DEFAULT_PAGE_SIZE}`);
         if (cancelled) return;
         if (result?.requiresVerification) setGate(result);
         else {
@@ -360,7 +360,7 @@ export function PublicAccessPage({ mode }: { mode: 'document' | 'portal' }) {
   }, [mode, token, storageKey]);
 
   if (error) return <AccessShell><div className="rounded-2xl border border-rose-500/30 bg-slate-900 p-8 text-center"><FileText className="mx-auto mb-3 size-9 text-rose-400" /><h1 className="text-xl font-semibold">Enlace no disponible</h1><p className="mt-2 text-slate-400">{error}</p></div></AccessShell>;
-  if (gate) return <AccessShell><OtpForm token={token} mode={mode} maskedTarget={gate.maskedTarget} onVerified={async session => { safeSetItem(storageKey, session); if (mode === 'document') { const result = await publicRequest(`/public-access/document/${token}`, { headers: { 'x-public-session': session } }); setData(result); setGate(null); } else { setPortalSession(session); const result = await publicRequest(portalSessionPath(1, 25), { headers: { 'x-public-session': session } }); setData(result); setGate(null); } }} /></AccessShell>;
+  if (gate) return <AccessShell><OtpForm token={token} mode={mode} maskedTarget={gate.maskedTarget} onVerified={async session => { safeSetItem(storageKey, session); if (mode === 'document') { const result = await publicRequest(`/public-access/document/${token}`, { headers: { 'x-public-session': session } }); setData(result); setGate(null); } else { setPortalSession(session); const result = await publicRequest(portalSessionPath(1, DEFAULT_PAGE_SIZE), { headers: { 'x-public-session': session } }); setData(result); setGate(null); } }} /></AccessShell>;
   if (!data) return <AccessShell><div className="p-12 text-center text-slate-400">Cargando documento…</div></AccessShell>;
   return mode === 'document'
     ? <DocumentView data={{ ...data.data, customer: readableCustomer(data.data?.customer) }} permissions={data.permissions} />

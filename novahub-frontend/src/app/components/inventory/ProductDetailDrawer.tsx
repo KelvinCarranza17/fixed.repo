@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -69,6 +70,7 @@ import { toast } from '@/app/services/toast';
 import { beginNotificationAction, completeNotificationAction, failNotificationAction } from '../../services/notification-action-coordinator';
 import { InventoryViewTutorial } from './InventoryViewTutorial';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTenantQuery } from '../../hooks/useTenantQuery';
 import { AuditHistoryModal } from '../ui/AuditHistoryModal';
 import { formatQuantityNumber } from '../../utils/currency';
 
@@ -231,20 +233,79 @@ export function ProductDetailDrawer({
   extraActions,
 }: ProductDetailDrawerProps) {
   const { baseCurrency } = useCurrency();
-  const { canPerform } = useAuth();
+  const { user, canPerform, selectedBranchId } = useAuth();
+  const queryClient = useQueryClient();
   const canEditStockLevels = canPerform('INVENTORY_ADJUSTMENTS', 'create');
   const canCreateLots = canPerform('INVENTORY_PRODUCTS', 'create');
   const [activeTab, setActiveTab] = useState<TabKey>('general');
-  const [detail, setDetail] = useState<any | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [kardexMovements, setKardexMovements] = useState<any[] | null>(null);
   const [expandedImageOpen, setExpandedImageOpen] = useState(false);
   const [levelDrafts, setLevelDrafts] = useState<Record<string, { minStock: string; maxStock: string }>>({});
   const [savingLevelId, setSavingLevelId] = useState<string | null>(null);
   const [lotDraft, setLotDraft] = useState({ number: '', expirationDate: '', manufactureDate: '', warehouseId: '', quantity: '' });
   const [savingLot, setSavingLot] = useState(false);
-  const [detailRefreshKey, setDetailRefreshKey] = useState(0);
+
+  // ------------------------------------------------------------------
+  // Detalle completo, con caché: al reabrir se pinta al instante y se revalida.
+  // ------------------------------------------------------------------
+  const scopeKey = selectedBranchId || 'all-branches';
+  const detailKey = ['inventory', 'product-detail', productId || 'none', scopeKey];
+  const tenantDetailKey = ['tenant-module', user?.clientTenantId || user?.tenantId || 'current', ...detailKey];
+  const detailQuery = useTenantQuery<any>(
+    detailKey,
+    async (signal) => {
+      const resp: any = await inventoryService.getProduct(productId!, signal);
+      const product = resp?.data?.data || resp?.data || resp;
+      // El producto de la tabla puede traer niveles de almacenes corporativos
+      // autorizados para la sucursal. El endpoint de detalle consulta el
+      // registro local y, por eso, no siempre devuelve esos niveles. Los
+      // conservamos al combinar ambos resultados por ID de almacén.
+      const detailLevels = Array.isArray(product?.stockLevels) ? product.stockLevels : [];
+      const snapshotLevels = Array.isArray(productSnapshot?.stockLevels) ? productSnapshot.stockLevels : [];
+      const detailWarehouseIds = new Set(
+        detailLevels.map((level: any) => String(level?.warehouseId || level?.warehouse?.id || '')).filter(Boolean),
+      );
+      const sharedSnapshotLevels = snapshotLevels.filter((level: any) => {
+        const warehouseId = String(level?.warehouseId || level?.warehouse?.id || '');
+        return Boolean(level?.__sharedWarehouseLevel) && warehouseId && !detailWarehouseIds.has(warehouseId);
+      });
+      return sharedSnapshotLevels.length > 0
+        ? { ...product, stockLevels: [...detailLevels, ...sharedSnapshotLevels], __sharedWarehouseLevelsMerged: true }
+        : product;
+    },
+    { enabled: Boolean(productId), staleTime: 0, retry: false },
+  );
+  // Si la fila de la tabla es más nueva que lo cacheado (p. ej. tras editar), manda la fila.
+  const cachedIsOutdated = Boolean(
+    detailQuery.isFetching && productSnapshot?.updatedAt && detailQuery.data?.updatedAt
+      && new Date(productSnapshot.updatedAt) > new Date(detailQuery.data.updatedAt),
+  );
+  const detail: any | null = cachedIsOutdated ? null : detailQuery.data ?? null;
+  const loading = detailQuery.isFetching;
+  // El snapshot de la tabla sigue siendo suficiente para mostrar el detalle
+  // cuando falla la consulta complementaria. No tapar la vista con un error.
+  const error = !productSnapshot && detailQuery.error
+    ? detailQuery.error.message || 'No se pudo cargar el producto'
+    : null;
+
+  // Los movimientos solo se piden al abrir el Kardex, o en Stock cuando no hay
+  // niveles por bodega y la distribución se calcula a partir de ellos.
+  const hasStockLevels = Boolean((detail ?? productSnapshot)?.stockLevels?.length);
+  const movementsQuery = useTenantQuery<any[]>(
+    ['inventory', 'product-movements', productId || 'none', scopeKey],
+    async (signal) => {
+      const resp: any = await inventoryService.getMovements({ productId: productId!, page: 1, pageSize: 200 }, signal);
+      const list = Array.isArray(resp) ? resp : resp?.data?.data || resp?.data || [];
+      return Array.isArray(list) ? list : [];
+    },
+    {
+      enabled: Boolean(productId) && (activeTab === 'kardex' || (activeTab === 'stock' && !detailQuery.isPending && !hasStockLevels)),
+      staleTime: 0,
+      retry: false,
+    },
+  );
+  // Si falla, se usa el fallback desde props.
+  const kardexMovements = movementsQuery.data ?? null;
+  const loadingMovements = movementsQuery.isLoading;
 
   // Sincroniza los borradores de min/max cuando cambia el detalle del producto
   useEffect(() => {
@@ -285,12 +346,16 @@ export function ProductDetailDrawer({
         minStock,
         maxStock,
       });
-      setDetail((prev: any) => ({
+      // Una lectura en curso podría traer los niveles anteriores al guardado.
+      const wasFetching = detailQuery.isFetching;
+      await queryClient.cancelQueries({ queryKey: tenantDetailKey, exact: true });
+      queryClient.setQueryData(tenantDetailKey, (prev: any) => prev && ({
         ...prev,
-        stockLevels: (prev?.stockLevels || []).map((level: any) =>
+        stockLevels: (prev.stockLevels || []).map((level: any) =>
           level.warehouseId === item.warehouseId ? { ...level, minStock, maxStock } : level,
         ),
       }));
+      if (wasFetching) void detailQuery.refetch();
       toast.success('Mínimo y máximo actualizados');
       completeNotificationAction(actionToken);
     } catch (e: any) {
@@ -302,76 +367,12 @@ export function ProductDetailDrawer({
   };
 
   // ------------------------------------------------------------------
-  // Fetch del detalle completo cuando se abre el drawer
-  // ------------------------------------------------------------------
-  useEffect(() => {
-    if (!productId) {
-      setDetail(null);
-      setKardexMovements(null);
-      setError(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    (async () => {
-      try {
-        // Fetch del producto completo
-        const resp: any = await inventoryService.getProduct(productId, controller.signal);
-        const product = resp?.data?.data || resp?.data || resp;
-        if (cancelled) return;
-        // El producto de la tabla puede traer niveles de almacenes corporativos
-        // autorizados para la sucursal. El endpoint de detalle consulta el
-        // registro local y, por eso, no siempre devuelve esos niveles. Los
-        // conservamos al combinar ambos resultados por ID de almacén.
-        const detailLevels = Array.isArray(product?.stockLevels) ? product.stockLevels : [];
-        const snapshotLevels = Array.isArray(productSnapshot?.stockLevels) ? productSnapshot.stockLevels : [];
-        const detailWarehouseIds = new Set(
-          detailLevels.map((level: any) => String(level?.warehouseId || level?.warehouse?.id || '')).filter(Boolean),
-        );
-        const sharedSnapshotLevels = snapshotLevels.filter((level: any) => {
-          const warehouseId = String(level?.warehouseId || level?.warehouse?.id || '');
-          return Boolean(level?.__sharedWarehouseLevel) && warehouseId && !detailWarehouseIds.has(warehouseId);
-        });
-        setDetail(sharedSnapshotLevels.length > 0
-          ? { ...product, stockLevels: [...detailLevels, ...sharedSnapshotLevels], __sharedWarehouseLevelsMerged: true }
-          : product);
-
-        // Intentar traer movimientos frescos para el kardex
-        try {
-          const movResp: any = await inventoryService.getMovements({ productId, page: 1, pageSize: 200 }, controller.signal);
-          const list = Array.isArray(movResp) ? movResp : movResp?.data?.data || movResp?.data || [];
-          if (!cancelled) setKardexMovements(Array.isArray(list) ? list : []);
-        } catch {
-          // Si falla, dejamos que se use el fallback desde props
-          if (!cancelled) setKardexMovements([]);
-        }
-      } catch (e: any) {
-        if (!cancelled) {
-          // El snapshot de la tabla sigue siendo suficiente para mostrar el detalle
-          // cuando falla la consulta complementaria. No tapar la vista con un error.
-          if (!productSnapshot) setError(e?.message || 'No se pudo cargar el producto');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [productId, detailRefreshKey]);
-
-  // ------------------------------------------------------------------
   // Resetear tab a 'general' cada vez que cambia el producto
   // ------------------------------------------------------------------
   useEffect(() => {
     setActiveTab('general');
   }, [productId]);
+
 
   // ------------------------------------------------------------------
   // Datos derivados
@@ -615,7 +616,8 @@ export function ProductDetailDrawer({
       });
       toast.success('Lote registrado y agregado al inventario');
       setLotDraft((previous) => ({ ...previous, number: '', expirationDate: '', manufactureDate: '', quantity: '' }));
-      setDetailRefreshKey((value) => value + 1);
+      void detailQuery.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['tenant-module', user?.clientTenantId || user?.tenantId || 'current', 'inventory', 'product-movements', productId] });
       completeNotificationAction(actionToken);
     } catch (e: any) {
       toast.error(e?.response?.data?.message || e?.message || 'No se pudo registrar el lote');
@@ -758,7 +760,7 @@ export function ProductDetailDrawer({
               </Card>
             )}
 
-            {loading && !detail && (
+            {loading && !product && (
               <div className="space-y-4">
                 <Skeleton className="h-24 w-full" />
                 <Skeleton className="h-24 w-full" />
@@ -778,7 +780,7 @@ export function ProductDetailDrawer({
                         value={totalStock.toString()}
                         icon={Package}
                         accent="text-primary"
-                        loading={loading && !productSnapshot}
+                        loading={loading && !product}
                       />
                       )}
                      <MetricCard
@@ -801,7 +803,7 @@ export function ProductDetailDrawer({
                         value={<CurrencyValuationAmount amount={stockValue} sourceCurrency={product?.costCurrency || product?.priceCurrency || baseCurrency} sourceExchangeRate={product?.costExchangeRate || product?.priceExchangeRate} className="text-base" />}
                         icon={DollarSign}
                         accent="text-success"
-                        loading={loading && !productSnapshot}
+                        loading={loading && !product}
                        />
                      )}
                     {isService ? (
@@ -810,7 +812,7 @@ export function ProductDetailDrawer({
                         value={<CurrencyValuationAmount {...servicePrice} className="text-base" />}
                         icon={DollarSign}
                         accent="text-success"
-                        loading={loading && !productSnapshot}
+                        loading={loading && !product}
                       />
                      ) : canViewInventoryCost ? (
                       <MetricCard
@@ -818,7 +820,7 @@ export function ProductDetailDrawer({
                         value={<CurrencyValuationAmount amount={inventoryCostPrice} sourceCurrency={product?.costCurrency || product?.priceCurrency || baseCurrency} sourceExchangeRate={product?.costExchangeRate || product?.priceExchangeRate} className="text-base" />}
                         icon={TrendingDown}
                         accent="text-destructive"
-                        loading={loading && !productSnapshot}
+                        loading={loading && !product}
                       />
                      ) : null}
                      <MetricCard
@@ -1022,6 +1024,8 @@ export function ProductDetailDrawer({
                       title="Los servicios no manejan stock"
                       description="Este ítem es un servicio, no aplica distribución por bodega."
                     />
+                  ) : stockByWarehouse.length === 0 && loadingMovements ? (
+                    <Skeleton className="h-40 w-full" />
                   ) : stockByWarehouse.length === 0 ? (
                     <EmptyState
                       icon={Warehouse}
@@ -1139,7 +1143,9 @@ export function ProductDetailDrawer({
                     </Badge>
                   </div>
 
-                  {productMovements.length === 0 ? (
+                  {productMovements.length === 0 && loadingMovements ? (
+                    <Skeleton role="status" aria-label="Cargando movimientos" className="h-40 w-full" />
+                  ) : productMovements.length === 0 ? (
                     <EmptyState
                       icon={History}
                       title="Sin movimientos registrados"

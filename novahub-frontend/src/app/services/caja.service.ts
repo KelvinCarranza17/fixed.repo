@@ -46,6 +46,32 @@ export interface SessionLog {
   paymentMethod?: string;
   reference?: string;
   createdAt: string;
+  movementCategory?: string | null;
+  movementOption?: string | null;
+}
+
+export interface CashMovementCategory {
+  id: string;
+  name: string;
+  hasOptions: boolean;
+  options: { id: string; name: string }[];
+}
+
+export interface CashMovementRow {
+  id: string;
+  createdAt: string;
+  type: 'ENTRY' | 'EXIT';
+  register: string;
+  user: string | null;
+  description: string;
+  reference: string | null;
+  paymentMethod: string | null;
+  amountNIO: number;
+  amountUSD: number;
+  categoryId: string | null;
+  category: string | null;
+  optionId: string | null;
+  option: string | null;
 }
 
 export interface CashRegisterSession {
@@ -808,8 +834,32 @@ export const cajaService = {
     paymentMethod?: 'CASH' | 'CARD' | 'TRANSFER' | 'CHECK';
     description: string;
     reference?: string;
+    categoryId?: string;
+    optionId?: string;
   }) => {
     const res = await api.post<any>(`/caja/sessions/${sessionId}/movement`, dto);
+    return res?.data !== undefined ? res.data : res;
+  },
+
+  getMovementCategories: async (): Promise<CashMovementCategory[]> => {
+    const res = await api.get<any>('/caja/settings/movement-categories');
+    const data = res?.data !== undefined ? res.data : res;
+    return Array.isArray(data) ? data : [];
+  },
+
+  updateMovementCategories: async (categories: CashMovementCategory[]): Promise<CashMovementCategory[]> => {
+    const res = await api.put<any>('/caja/settings/movement-categories', { categories });
+    return res?.data !== undefined ? res.data : res;
+  },
+
+  getCashMovementReport: async (filters: {
+    sessionId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    branchId?: string;
+    registerIds?: string;
+  }): Promise<{ rows: CashMovementRow[]; hiddenSessions: number; complete: boolean }> => {
+    const res = await api.get<any>('/caja/reports/movements', { params: filters });
     return res?.data !== undefined ? res.data : res;
   },
 

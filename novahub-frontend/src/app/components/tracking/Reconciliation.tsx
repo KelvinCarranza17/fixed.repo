@@ -14,6 +14,8 @@ import {
 import { getApiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import type { NotificationDomainRefreshDetail } from '../../services/notification-domain-refresh';
 import { beginNotificationAction, completeNotificationAction } from '../../services/notification-action-coordinator';
 import { suppliersService, purchaseOrdersService } from '../../services/compras.service';
@@ -43,7 +45,7 @@ export function Reconciliation() {
   const canReadReconciliation = canPerform('TRACKING_RECONCILIATION', 'view');
   const canConfirmReconciliation = canPerform('TRACKING_RECONCILIATION', 'confirm');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useStoredPageSize('tracking.reconciliation');
   const [search, setSearch] = useState('');
   const [data, setData] = useState<PaginatedSimple<ReceivedPackage> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -223,7 +225,7 @@ export function Reconciliation() {
             <Input placeholder="Buscar por tracking, cliente, SKU, bodega…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="rounded-xl pl-9" />
           </div>
           <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-semibold">
-            {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} por página</option>)}
+            {PAGE_SIZE_OPTIONS.map((n) =><option key={n} value={n}>{n} por página</option>)}
           </select>
           <Badge variant="outline" className="rounded-lg text-[11px]">{formatQuantityNumber(data?.total ?? 0)} disponibles</Badge>
           {canPerform('TRACKING_RECONCILIATION', 'export') && <ExportMenu onPdf={(paperFormat) => void exportReconciliation('pdf', paperFormat)} onExcel={() => void exportReconciliation('xlsx')} pdfDescription="Reporte configurado de conciliación" excelDescription="Todos los paquetes filtrados" />}

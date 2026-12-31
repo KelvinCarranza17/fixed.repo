@@ -32,12 +32,12 @@ export const digitalCatalogService = {
   save: (body: Partial<CatalogSettings>) => api.patch<CatalogSettings>('/digital-catalog/settings', body),
   createKey: () => api.post<{ key: string }>('/digital-catalog/api-key', {}),
   revokeKey: () => api.delete<{ revoked: boolean }>('/digital-catalog/api-key'),
-  products: (params: { search?: string; status?: string; page?: number }, signal?: AbortSignal) =>
+  products: (params: { search?: string; status?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api.get<{ total: number; page: number; pageSize: number; rows: CatalogProductRow[] }>('/digital-catalog/products', { params, signal }),
   publish: (productIds: string[], published: boolean) => api.post<{ changed: number }>('/digital-catalog/products/publish', { productIds, published }),
   updateListing: (productId: string, body: { featured?: boolean; description?: string; specs?: Array<{ label: string; value: string }> }) =>
     api.patch(`/digital-catalog/products/${productId}`, body),
-  orders: (params: { status?: string; page?: number }, signal?: AbortSignal) =>
+  orders: (params: { status?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api.get<{ total: number; page: number; pageSize: number; rows: CatalogOrderRow[] }>('/digital-catalog/orders', { params, signal }),
   updateOrder: (id: string, body: { status?: string; reason?: string; markPaid?: boolean }) => api.patch(`/digital-catalog/orders/${id}`, body),
   verifyPayment: (id: string) => api.post<{ paymentStatus: string }>(`/digital-catalog/orders/${id}/verify-payment`, {}),

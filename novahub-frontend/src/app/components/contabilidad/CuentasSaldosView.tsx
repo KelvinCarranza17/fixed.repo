@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, FileText, RefreshCw, Search, UserRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { contabilidadService, type AccountingBalanceDetails, type AccountingBalanceDocument, type AccountingBalanceSide } from '../../services/contabilidad.service';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -13,7 +15,6 @@ import { cn } from '../ui/utils';
 import { SalesKpiCard } from '../ventas/SalesKpiCard';
 import { formatCurrencyAmount } from '../../utils/currency';
 
-const PAGE_SIZE = 25;
 const money = (amount: unknown, currency = 'NIO') => formatCurrencyAmount(amount, currency);
 const dateLabel = (value?: string | null) => value ? new Date(value).toLocaleDateString('es-NI', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const docLabel: Record<string, string> = {
@@ -32,6 +33,7 @@ export function CuentasSaldosView({ side }: { side: AccountingBalanceSide }) {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize(`accounting.balances.${side}`);
   const [selected, setSelected] = useState<AccountingBalanceDocument | null>(null);
 
   useEffect(() => {
@@ -40,8 +42,8 @@ export function CuentasSaldosView({ side }: { side: AccountingBalanceSide }) {
   }, [search]);
 
   const query = useTenantQuery(
-    ['accounting-balances', side, debouncedSearch, status, dateFrom, dateTo, page],
-    (signal) => contabilidadService.getReceivablesPayables({ side, search: debouncedSearch || undefined, status: status || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, page, pageSize: PAGE_SIZE, includeSummary: true }, signal),
+    ['accounting-balances', side, debouncedSearch, status, dateFrom, dateTo, page, pageSize],
+    (signal) => contabilidadService.getReceivablesPayables({ side, search: debouncedSearch || undefined, status: status || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, page, pageSize, includeSummary: true }, signal),
     { enabled: canPerform(permission, 'view') },
   );
   const response = query.data;
@@ -145,7 +147,8 @@ export function CuentasSaldosView({ side }: { side: AccountingBalanceSide }) {
                     </button>)}
                   </div>
                   <div className="flex flex-col gap-3 border-t border-border/50 px-4 py-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-                    <span>{totalRows ? `Mostrando ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, totalRows)} de ${totalRows}` : '0 documentos'}</span>
+                    <span>{totalRows ? `Mostrando ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalRows)} de ${totalRows}` : '0 documentos'}</span>
+                    <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
                     <div className="flex items-center gap-2 self-end sm:self-auto"><Button variant="outline" size="icon" className="size-9" aria-label="Página anterior" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}><ChevronLeft className="size-4" /></Button><span className="min-w-24 text-center text-xs font-semibold">Página {page} de {totalPages}</span><Button variant="outline" size="icon" className="size-9" aria-label="Página siguiente" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages}><ChevronRight className="size-4" /></Button></div>
                   </div>
                 </>}

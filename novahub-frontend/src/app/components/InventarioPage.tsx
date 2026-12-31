@@ -52,6 +52,8 @@ import { BranchScopeFilter } from './ui/BranchScopeFilter';
 import { useBranchScope } from '../hooks/useBranchScope';
 import { CurrencyValuationBanner } from './ui/CurrencyValuation';
 import type { SalesPageSize, SalesPaginationControls } from '../types';
+import { useSectionPageSize } from '../hooks/useSectionPageSize';
+import { DEFAULT_PAGE_SIZE } from '../utils/pageSize';
 import { fetchAllReportPages } from '../hooks/useTenantQuery';
 
 const INVENTORY_SECTIONS = [
@@ -76,6 +78,16 @@ interface InventarioPageProps {
   isSidebarCollapsed?: boolean;
   onSubModuleChange?: (subModule?: string) => void;
 }
+
+/** Vista cuya preferencia de «registros por página» usa cada pestaña con lista. */
+const PAGE_SIZE_VIEW_KEYS: Record<string, string> = {
+  productos: 'inventory.products',
+  servicios: 'inventory.services',
+  transferencias: 'inventory.transfers',
+  ajustes: 'inventory.adjustments',
+  auditorias: 'inventory.audits',
+  movimientos: 'inventory.movements',
+};
 
 export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCollapsed}: InventarioPageProps) {
   const { user, canPerform } = useAuth();
@@ -146,13 +158,18 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
     showAllWarehouseProducts?: boolean;
   }>>({});
   const [productScope, setProductScope] = useState<'branch' | 'linkedWarehouses'>('branch');
-  const [paginationState, setPaginationState] = useState<Record<string, { page: number; pageSize: SalesPageSize }>>({});
+  const [paginationState, setPaginationState] = useState<Record<string, { page: number }>>({});
+  const [activePageSize, setActivePageSize, pageSizeReady] = useSectionPageSize(PAGE_SIZE_VIEW_KEYS[activeTab] ?? 'inventory.products');
   const [productTarget, setProductTarget] = useState<{ id?: string; code?: string; stockFilter?: 'all' | 'available' | 'low' | 'out' | 'expiring' } | null>(null);
   const productListIsActive = ['productos', 'servicios'].includes(activeTab);
 
-  const pageFor = (section: string) => paginationState[section] || { page: 1, pageSize: 50 as SalesPageSize };
-  const updatePage = (section: string, page: number) => setPaginationState((current) => ({ ...current, [section]: { ...pageFor(section), page: Math.max(1, page) } }));
-  const updatePageSize = (section: string, pageSize: SalesPageSize) => setPaginationState((current) => ({ ...current, [section]: { page: 1, pageSize } }));
+  const pageFor = (section: string) => ({
+    page: paginationState[section]?.page || 1,
+    pageSize: section === activeTab ? activePageSize : DEFAULT_PAGE_SIZE,
+  });
+  const updatePage = (section: string, page: number) => setPaginationState((current) => ({ ...current, [section]: { page: Math.max(1, page) } }));
+  // Solo la pestaña visible pinta su selector, así que la preferencia activa es la suya.
+  const updatePageSize = (section: string, pageSize: SalesPageSize) => { setActivePageSize(pageSize); updatePage(section, 1); };
   const updateSearch = (section: string, value: string) => { setSearchState((current) => ({ ...current, [section]: value })); updatePage(section, 1); };
   const updateStatus = (section: string, value: string) => { setStatusState((current) => ({ ...current, [section]: value })); updatePage(section, 1); };
   const updateMovementFilter = (field: 'type' | 'warehouseId', value: string) => {
@@ -200,7 +217,7 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
     });
     setPaginationState((current) => ({
       ...current,
-      [section]: { ...(current[section] || { page: 1, pageSize: 50 as SalesPageSize }), page: 1 },
+      [section]: { page: 1 },
     }));
   }, []);
   const onProductSummaryFiltersChange = useCallback((filters: Parameters<typeof updateProductSummaryLocalFilters>[1]) => {
@@ -276,8 +293,8 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
   const handleBranchChange = useCallback((branchId: string) => {
     setSelectedBranchId(branchId);
     setPaginationState((current) => {
-      const next: Record<string, { page: number; pageSize: SalesPageSize }> = {};
-      for (const [section, value] of Object.entries(current)) next[section] = { ...value, page: 1 };
+      const next: Record<string, { page: number }> = {};
+      for (const section of Object.keys(current)) next[section] = { page: 1 };
       return next;
     });
     setProductFilters((current) => {
@@ -357,7 +374,7 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
     // Espera a que el alcance de sucursal y sus bodegas vinculadas estén
     // resueltos. Así evita pintar una página sin alcance y volver a pedirla
     // cuando llegan /sucursales o /warehouse-supply-requests/options.
-    enabled: Boolean(user) && !branchScopeLoading && !linkedWarehousesQuery.isPending && canViewInventorySection(activeTab) && productListIsActive,
+    enabled: Boolean(user) && !branchScopeLoading && !linkedWarehousesQuery.isPending && canViewInventorySection(activeTab) && productListIsActive && pageSizeReady,
   });
   const productCatalogPurpose = activeTab === 'ajustes' ? 'INVENTORY_ADJUSTMENT' : undefined;
   const productCatalogQuery = useQuery({
@@ -419,19 +436,19 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
     ...commonQueryOptions,
     queryKey: ['inventory', 'transfers', tenantKey, pageFor('transferencias').page, pageFor('transferencias').pageSize, searchFor('transferencias'), statusFor('transferencias'), selectedBranchId],
     queryFn: ({ signal }) => inventoryService.getTransfers({ page: pageFor('transferencias').page, pageSize: pageFor('transferencias').pageSize, search: searchFor('transferencias'), status: statusFor('transferencias'), warehouseId: scopeWarehouseParam, branchId: selectedBranchId || undefined }, signal),
-    enabled: Boolean(user) && canViewInventorySection('transferencias') && activeTab === 'transferencias',
+    enabled: Boolean(user) && canViewInventorySection('transferencias') && activeTab === 'transferencias' && pageSizeReady,
   });
   const adjustmentsQuery = useQuery({
     ...commonQueryOptions,
     queryKey: ['inventory', 'adjustments', tenantKey, pageFor('ajustes').page, pageFor('ajustes').pageSize, searchFor('ajustes'), statusFor('ajustes'), selectedBranchId],
     queryFn: ({ signal }) => inventoryService.getAdjustments({ page: pageFor('ajustes').page, pageSize: pageFor('ajustes').pageSize, search: searchFor('ajustes'), status: statusFor('ajustes'), warehouseId: scopeWarehouseParam }, signal),
-    enabled: Boolean(user) && canViewInventorySection('ajustes') && activeTab === 'ajustes',
+    enabled: Boolean(user) && canViewInventorySection('ajustes') && activeTab === 'ajustes' && pageSizeReady,
   });
   const auditsQuery = useQuery({
     ...commonQueryOptions,
     queryKey: ['inventory', 'audits', tenantKey, pageFor('auditorias').page, pageFor('auditorias').pageSize, searchFor('auditorias'), selectedBranchId],
     queryFn: ({ signal }) => inventoryService.getAudits({ page: pageFor('auditorias').page, pageSize: pageFor('auditorias').pageSize, search: searchFor('auditorias'), warehouseId: scopeWarehouseParam }, signal),
-    enabled: Boolean(user) && canViewInventorySection('auditorias') && activeTab === 'auditorias',
+    enabled: Boolean(user) && canViewInventorySection('auditorias') && activeTab === 'auditorias' && pageSizeReady,
   });
   const pendingAuditsForAdjustmentsQuery = useQuery({
     ...commonQueryOptions,
@@ -461,7 +478,7 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
       source: movementKpi === 'PURCHASE' || movementKpi === 'SALE' ? movementKpi : undefined,
       costPending: movementKpi === 'PENDING' ? 'true' : undefined,
     }, signal),
-    enabled: Boolean(user) && canViewInventorySection('movimientos') && activeTab === 'movimientos' && movementsView === 'list',
+    enabled: Boolean(user) && canViewInventorySection('movimientos') && activeTab === 'movimientos' && movementsView === 'list' && pageSizeReady,
   });
   const movementKpisQuery = useQuery({
     ...commonQueryOptions,
@@ -555,7 +572,7 @@ export function InventarioPage({ activeSubModule, onSubModuleChange, isSidebarCo
     return amount === 'all' ? rows : rows.slice(0, amount);
   }, [debouncedSearchState, movementFilters, scopeWarehouseParam]);
   const loadingQueries = productListIsActive ? [productsQuery] : activeQueries;
-  const loading = loadingQueries.some((query) => query.isPending && !query.data);
+  const loading = !pageSizeReady || loadingQueries.some((query) => query.isPending && !query.data);
   const refreshing = activeQueries.some((query) => query.isFetching) && !loading;
   const firstError = activeQueries.find((query) => query.error)?.error;
   const loadError = firstError ? (firstError as Error).message : '';

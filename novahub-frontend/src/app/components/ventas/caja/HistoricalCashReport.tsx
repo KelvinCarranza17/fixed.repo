@@ -1,7 +1,9 @@
+import { useSectionPageSize } from '../../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../../ui/PageSizeSelect';
 import { Table } from "@/app/components/ui/table";
 import { formatDateOnly } from '../../../utils/dateFormat';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BarChart3, Download, FileText, Loader2, RefreshCw, WalletCards, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Download, FileText, ListChecks, Loader2, RefreshCw, WalletCards, X } from 'lucide-react';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
@@ -15,6 +17,7 @@ import { generateHistoricalCashReportPDF } from '../../../utils/pdfGenerator';
 import { PdfDownloadButton } from '../../ui/PdfDownloadButton';
 import type { PdfDownloadFormat } from '../../../utils/pdfDownloadFormats';
 import { formatCurrencyAmount, formatQuantityNumber } from '../../../utils/currency';
+import { CashMovementsReportDialog } from './CashMovementsReportDialog';
 
 const today = new Date();
 const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -45,8 +48,8 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
     paymentMethod: '',
     status: '',
     page: 1,
-    pageSize: 25,
   });
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('sales.cash-history');
   const [report, setReport] = useState<HistoricalCashReportData>(emptyReport);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -55,20 +58,22 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailExporting, setDetailExporting] = useState(false);
   const [error, setError] = useState('');
+  const [movementReportOpen, setMovementReportOpen] = useState(false);
 
   const loadReport = useCallback(async (nextFilters = filters) => {
     setLoading(true);
     setError('');
     try {
-      setReport(await cajaService.getHistoricalCashReport(nextFilters));
+      setReport(await cajaService.getHistoricalCashReport({ ...nextFilters, pageSize }));
     } catch (err) {
       setError(getApiErrorMessage(err, 'No se pudo cargar el reporte histórico de caja.'));
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, pageSize]);
 
-  useEffect(() => { void loadReport(); }, []);
+  // Carga al entrar y al cambiar el tamaño de página; los filtros esperan a «Aplicar filtros».
+  useEffect(() => { if (pageSizeReady) void loadReport(); }, [pageSize, pageSizeReady]);
 
   const updateFilter = (key: string, value: string) => {
     setFilters((current) => ({ ...current, [key]: value, page: 1 }));
@@ -135,6 +140,14 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
 
   return (
     <div className="space-y-5 min-w-0">
+      {movementReportOpen && <CashMovementsReportDialog
+        initialDateFrom={filters.dateFrom}
+        initialDateTo={filters.dateTo}
+        initialRegisterId={filters.registerId}
+        branchId={filters.branchId}
+        registers={report.options.registers}
+        onClose={() => setMovementReportOpen(false)}
+      />}
       <Card className="border-border/50 shadow-sm">
         <CardHeader className="gap-3 pb-4">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
@@ -148,6 +161,11 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
               <Button variant="outline" className="gap-2" onClick={() => void loadReport()} disabled={loading}>
                 <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} /> Actualizar
               </Button>
+              {canExport && (
+                <Button type="button" variant="outline" className="gap-2" onClick={() => setMovementReportOpen(true)}>
+                  <ListChecks className="size-4" /> Reporte de movimientos
+                </Button>
+              )}
               {canExport && (
                 <PdfDownloadButton
                   onDownload={(format) => void exportPdf(format)}
@@ -221,7 +239,7 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
         <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3"><CardTitle className="text-base font-black">Sesiones consolidadas</CardTitle><Badge variant="secondary">{formatQuantityNumber(report.total)} registros</Badge></CardHeader>
         <CardContent className="p-0">
           {loading ? <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="mr-2 size-5 animate-spin" /> Cargando reporte…</div> : report.items.length === 0 ? <div className="py-16 text-center text-sm text-muted-foreground">No hay sesiones para los filtros seleccionados.</div> : <div className="overflow-x-auto"><Table bare responsiveCards={false} copyableCells={false} className="w-full min-w-[1180px] text-left text-sm"><thead className="border-y border-border/50 bg-muted/30 text-[10px] uppercase tracking-widest text-muted-foreground"><tr><th style={{ width: '8%' }} className="px-3 py-3">Fecha</th><th style={{ width: '13%' }} className="px-3 py-3">Sucursal / caja</th><th style={{ width: '10%' }} className="px-3 py-3">Cajero</th><th style={{ width: '7%' }} className="px-3 py-3">Estado</th><th style={{ width: '8%' }} className="px-3 py-3 text-right">Ventas C$</th><th style={{ width: '7%' }} className="whitespace-nowrap px-3 py-3 text-right">Ventas $</th><th style={{ width: '8%' }} className="px-3 py-3 text-right">Diferencia</th><th style={{ width: '8%' }} className="px-3 py-3 text-right">Depósito</th><th style={{ width: '28%', minWidth: 340 }} className="px-3 py-3 text-right">Detalle</th></tr></thead><tbody className="divide-y divide-border/40">{report.items.map((item: any) => <tr key={item.id} className="hover:bg-muted/20"><td className="whitespace-nowrap px-3 py-3 align-top"><p className="font-bold">{formatDateOnly(item.date)}</p><p className="text-xs text-muted-foreground">{item.closedAt ? `Cierre ${new Date(item.closedAt).toLocaleTimeString('es-NI', { hour: '2-digit', minute: '2-digit' })}` : 'Sin cierre'}</p></td><td className="px-3 py-3 align-top"><p className="font-bold">{item.branch?.name || 'Sin sucursal'}</p><p className="text-xs text-muted-foreground">{item.register ? `${item.register.code} · ${item.register.name}` : 'Sin caja'}</p></td><td className="px-3 py-3 align-top">{item.openedBy?.name || '—'}</td><td className="px-3 py-3 align-top"><Badge variant={item.status === 'CLOSED' ? 'outline' : item.status === 'COUNTING' ? 'secondary' : 'default'}>{item.status === 'CLOSED' ? 'CERRADA' : item.status === 'COUNTING' ? 'EN ARQUEO' : 'ABIERTA'}</Badge><p className="mt-1 text-xs text-muted-foreground">{item.saleCount || 0} ventas</p></td><td className="whitespace-nowrap px-3 py-3 text-right font-mono">{amount(item.salesNIO, 'NIO')}</td><td className="whitespace-nowrap px-3 py-3 text-right font-mono">{amount(item.salesUSD, 'USD')}</td><td className={`whitespace-nowrap px-3 py-3 text-right font-mono font-bold ${Number(item.differenceNIO || 0) < 0 ? 'text-destructive' : ''}`}>{signedAmount(item.differenceNIO, 'NIO')}<p className="text-xs font-normal text-muted-foreground">{signedAmount(item.differenceUSD, 'USD')}</p></td><td className="whitespace-nowrap px-3 py-3 text-right font-mono">{amount(item.depositNIO, 'NIO')}<p className="text-xs text-muted-foreground">{amount(item.depositUSD, 'USD')}</p></td><td className="px-3 py-3"><div className="flex items-center justify-end gap-2">{canExport && !sessionDetail && !detailLoading && <><Button variant="outline" size="sm" className="gap-1.5 whitespace-nowrap" onClick={() => void exportSessionDetail('letter', item.id)} disabled={detailExporting}><Download className="size-3.5" /> Facturas</Button><Button size="sm" className="gap-1.5 whitespace-nowrap" onClick={() => void exportSessionDetail('roll-80', item.id)} disabled={detailExporting}><Download className="size-3.5" /> Gerencial</Button></>}<Button variant="outline" size="sm" className="gap-1.5 whitespace-nowrap" onClick={() => void loadSessionDetail(item.id)} disabled={detailLoading && selectedSessionId === item.id}><FileText className="size-3.5" /> Ver cierre</Button></div></td></tr>)}</tbody></Table></div>}
-          {report.pages > 1 && <div className="flex items-center justify-between gap-3 border-t border-border/50 p-4"><p className="text-xs text-muted-foreground">Página {report.page} de {report.pages}</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={report.page <= 1 || loading} onClick={() => setPage(report.page - 1)}>Anterior</Button><Button variant="outline" size="sm" disabled={report.page >= report.pages || loading} onClick={() => setPage(report.page + 1)}>Siguiente</Button></div></div>}
+          {report.items.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 p-4"><p className="text-xs text-muted-foreground">Página {report.page} de {report.pages}</p><div className="flex flex-wrap items-center gap-2"><PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setFilters((current) => ({ ...current, page: 1 })); }} /><Button variant="outline" size="sm" disabled={report.page <= 1 || loading} onClick={() => setPage(report.page - 1)}>Anterior</Button><Button variant="outline" size="sm" disabled={report.page >= report.pages || loading} onClick={() => setPage(report.page + 1)}>Siguiente</Button></div></div>}
         </CardContent>
       </Card>
 

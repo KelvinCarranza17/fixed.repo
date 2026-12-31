@@ -9,6 +9,8 @@ import { toast } from '@/app/services/toast';
 import { motion } from 'motion/react';
 import { cn } from '../ui/utils';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Combobox } from '../ui/Combobox';
 import { useAuth } from '../../contexts/AuthContext';
 import type { AbsenceType, VacationBalance } from '../../types';
@@ -264,9 +266,8 @@ export function AusenciasView({ leaveRequests, employees, onRefresh }: any) {
     { value: 'REJECTED', label: 'Rechazada', count: summaryRequests.filter((r: any) => r.status === 'REJECTED').length },
   ];
 
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.leave-requests');
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 15, 25, 30, 35, 40, 45, 50];
 
   const totalPages = Math.max(1, Math.ceil(colFilteredRequests.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);

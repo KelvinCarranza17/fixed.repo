@@ -11,6 +11,8 @@ import { Input } from '../ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { toast } from '@/app/services/toast';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Combobox } from '../ui/Combobox';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import jsPDF from 'jspdf';
@@ -290,9 +292,8 @@ export function NominasView({ payrolls, employees, onRefresh, scopeControl }: an
   };
   const payrollDisplay = (p: any, field: string, baseField: string) => formatCurrentAmount(payrollBase(p, field, baseField), displayCurrency);
 
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.payrolls');
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 15, 25, 30, 35, 40, 45, 50];
 
   const [prevFilters, setPrevFilters] = useState({ filterEmployee, filterStatus, filterFrequency, filterPeriod, periodFilterMode, rangeFrom: customDateRange.from, rangeTo: customDateRange.to, pageSize });
   const [prevFilteredCount, setPrevFilteredCount] = useState(0);

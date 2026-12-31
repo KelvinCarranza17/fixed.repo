@@ -8,6 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { asList, useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { enterpriseGroupsService } from '../../services/enterprise-groups.service';
 import { getBusinessTypeLabel } from '../../constants/businessTypes';
 import { GroupBranchSupportDialog } from './GroupBranchSupportDialog';
@@ -72,6 +75,7 @@ export function EnterpriseGroupsAdminView({ embedded = false, initialTab, onTabC
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [groupsPage, setGroupsPage] = useState(1);
+  const [groupsPageSize, setGroupsPageSize] = useStoredPageSize('admin.enterprise-groups');
   const resolvedInitialTab: EnterpriseGroupTab = quoteOnly
     ? 'quotes'
     : (ENTERPRISE_GROUP_TABS.find((tab) => tab === initialTab
@@ -89,8 +93,8 @@ export function EnterpriseGroupsAdminView({ embedded = false, initialTab, onTabC
   }, [searchTerm]);
   const includeGroupOptions = activeTab === 'quotes';
   const query = useTenantQuery(
-    ['platform-enterprise-groups', debouncedSearchTerm, groupsPage, includeGroupOptions],
-    (signal) => enterpriseGroupsService.getPlatformGroups({ search: debouncedSearchTerm || undefined, page: groupsPage, pageSize: 12, includeOptions: includeGroupOptions, includeMetrics: false }, signal),
+    ['platform-enterprise-groups', debouncedSearchTerm, groupsPage, groupsPageSize, includeGroupOptions],
+    (signal) => enterpriseGroupsService.getPlatformGroups({ search: debouncedSearchTerm || undefined, page: groupsPage, pageSize: groupsPageSize, includeOptions: includeGroupOptions, includeMetrics: false }, signal),
     { placeholderData: keepPreviousData, enabled: !quoteOnly },
   );
   const legacyQuery = useTenantQuery(['platform-enterprise-groups-legacy-users'], (signal) => enterpriseGroupsService.getPlatformLegacyUsers(signal), { enabled: activeTab === 'legacy' });
@@ -200,10 +204,11 @@ export function EnterpriseGroupsAdminView({ embedded = false, initialTab, onTabC
             ))}
             {!filteredGroups.length && <div className="rounded-3xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground xl:col-span-2">No se encontraron grupos con ese criterio.</div>}
           </div>
-          {(data?.pagination?.totalPages || 1) > 1 && (
+          {((data?.pagination?.totalPages || 1) > 1 || (data?.pagination?.total || 0) > DEFAULT_PAGE_SIZE) && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-card/60 p-3 text-xs text-muted-foreground">
               <span>Página {data?.pagination?.page || groupsPage} de {data?.pagination?.totalPages || 1} · {formatQuantityNumber(data?.pagination?.total || 0)} grupos</span>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <PageSizeSelect value={groupsPageSize} onChange={(size) => { setGroupsPageSize(size); setGroupsPage(1); }} />
                 <Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={groupsPage <= 1 || query.isFetching} onClick={() => setGroupsPage((current) => Math.max(1, current - 1))}>
                   <ChevronLeft className="mr-1 size-4" /> Anterior
                 </Button>

@@ -273,6 +273,41 @@ export function ConfiguracionesGeneralesVentasView() {
             </NativeSelect>
           </div>
         )}
+        {settingsQuery.data && (
+          <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <label htmlFor="sales-voice-dictation" className="cursor-pointer text-sm font-semibold">Dictado por voz</label>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Muestra un icono de micrófono en la factura y en la caja para dictar productos y cantidades. Lo dictado se revisa antes de
+                agregarlo. Si está apagado, el micrófono no aparece. Aplica a toda la empresa.
+              </p>
+            </div>
+            <Switch id="sales-voice-dictation" className="shrink-0" checked={settingsQuery.data.voiceDictationEnabled === true} disabled={saving || settingsQuery.isLoading} onCheckedChange={(value) => void save({ voiceDictationEnabled: value })} aria-label="Habilitar dictado por voz" />
+          </div>
+        )}
+        {settingsQuery.data && (
+          <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <label htmlFor="sales-form-design" className="cursor-pointer text-sm font-semibold">Diseño de los formularios de venta</label>
+              <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">
+                Aplica a caja, facturas, órdenes de venta y cotizaciones. «Selector unificado» agrega productos y servicios desde una sola ventana con
+                selección múltiple y existencias; en ese diseño el IVA y el descuento empiezan desmarcados y cada usuario conserva lo que marque.
+                «Clásico» deja los formularios como siempre.
+              </p>
+            </div>
+            <NativeSelect
+              id="sales-form-design"
+              className="h-9 w-full shrink-0 sm:w-56"
+              value={settingsQuery.data.salesFormDesign || 'CLASSIC'}
+              disabled={saving || settingsQuery.isLoading}
+              onChange={(event) => void save({ salesFormDesign: event.target.value as 'CLASSIC' | 'UNIFIED' })}
+              aria-label="Diseño de los formularios de venta"
+            >
+              <option value="CLASSIC">Clásico</option>
+              <option value="UNIFIED">Selector unificado</option>
+            </NativeSelect>
+          </div>
+        )}
         {settingsQuery.data && hasPrintForms && (
           <>
             <div className="flex min-w-0 flex-col gap-4 border-t border-border/50 py-2 pt-5 sm:flex-row sm:items-start sm:justify-between">

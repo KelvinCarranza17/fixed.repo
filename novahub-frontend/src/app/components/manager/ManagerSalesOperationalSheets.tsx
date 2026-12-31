@@ -44,7 +44,7 @@ function SheetActions({ onDownload, onGoToBranch, branchId, onWhatsApp, hasWhats
 }
 
 function SheetCloseFooter({ onClose }: { onClose: (open: boolean) => void }) {
-  return <div className="flex shrink-0 justify-end border-t border-border/60 bg-background/95 px-5 py-3 backdrop-blur-md sm:px-7">
+  return <div className="flex shrink-0 justify-end border-t border-border/60 bg-background/95 px-5 py-3 sm:px-7">
     <Button type="button" variant="outline" className="min-w-24 rounded-xl" onClick={() => onClose(false)}>Cerrar</Button>
   </div>;
 }

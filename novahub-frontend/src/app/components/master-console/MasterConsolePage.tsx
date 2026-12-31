@@ -14,6 +14,8 @@ import { masterConsoleService, type MasterConsoleClientDetail, type MasterConsol
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -28,7 +30,6 @@ type TenantSummary = MasterConsoleOverview['tenantsSummary'][number];
 type TenantStatusFilter = 'all' | 'active' | 'mora' | 'suspended' | 'pending';
 type TenantStatus = Exclude<TenantStatusFilter, 'all'>;
 
-const PAGE_SIZE_OPTIONS = [50, 100, 150, 200] as const;
 
 const statusLabels: Record<TenantStatus, string> = {
   active: 'Activa',
@@ -89,7 +90,7 @@ export function MasterConsolePage() {
   const [statusFilter, setStatusFilter] = useState<TenantStatusFilter>('all');
   const [planFilter, setPlanFilter] = useState('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(50);
+  const [pageSize, setPageSize] = useStoredPageSize('master-console.tenants');
   const { formatAmount } = useCurrency();
   const [showRubros, setShowRubros] = useState(false);
   const rubrosQuery = useRubros();
@@ -476,7 +477,7 @@ export function MasterConsolePage() {
                     <Select
                       value={String(pageSize)}
                       onValueChange={(value) => {
-                        setPageSize(Number(value) as (typeof PAGE_SIZE_OPTIONS)[number]);
+                        setPageSize(Number(value));
                         setPage(1);
                       }}
                     >

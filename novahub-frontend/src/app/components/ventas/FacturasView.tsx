@@ -3,6 +3,7 @@ import { useDocumentNumberAvailability } from '../../hooks/useDocumentNumberAvai
 import { api } from '../../services/api';
 import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { isPartiallyPaidInvoice } from '../../utils/invoicePartialStatus';
 import { DinicoFormButton } from './dinico/DinicoFormButton';
 import { receiptFormData } from './dinico/formData';
@@ -18,6 +19,7 @@ import { Copy,
   Bluetooth, ChevronDown, FileText, Plus, Printer, TrendingUp, CheckCircle2, AlertCircle, CreditCard, Eye, Trash2, Ban, ChevronLeft, Send, Inbox, Link2, Smartphone, Upload, Save, FileSpreadsheet, Download
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
+import { useDirectCancellation } from './useDirectCancellation';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
@@ -84,7 +86,9 @@ import { PoketPayLinkDialog } from './PoketPayLinkDialog';
 import { PoketAppToAppDialog } from './PoketAppToAppDialog';
 import { getAvailableSalesStock, getSingleSalesVariant } from '../../utils/sales-stock';
 import { SalesVariantSelect } from './SalesVariantSelect';
-import { SalesProductPicker, type SalesCatalogItem } from './SalesProductPicker';
+import { SalesProductPicker, type SalesCatalogItem, type SalesCatalogVariant } from './SalesProductPicker';
+import { UnifiedItemPicker, type UnifiedPickSelection } from './UnifiedItemPicker';
+import { useSalesPricingDefaults, useUnifiedSalesForm } from '../../hooks/useUnifiedSalesForm';
 import { SalesCustomerActionButton } from './SalesCustomerActionButton';
 import { getCustomerDebtAmount, getCustomerFavorAmount, getMaximumCustomerFavorToApply } from '../../utils/customerBalance';
 import { printThermalPaymentTicket } from '../../utils/thermalPaymentTicket';
@@ -206,6 +210,25 @@ type InvoicePaymentLine = {
 
 type InvoiceSaveAction = 'SAVE' | 'DRAFT' | 'PENDING' | 'PAYMENT' | 'CREDIT' | 'CASH_QUEUE';
 
+/** Campos de una línea del editor que usa el alta de productos y servicios. */
+type EditorLine = {
+  id?: string;
+  productId?: string | null;
+  productCode?: string | null;
+  itemType?: string;
+  variantId?: string | null;
+  priceListId?: string | null;
+  warehouseId?: string;
+  description?: string;
+  commercialNoteSnapshot?: string | null;
+  quantity?: number | string;
+  unitPrice?: number | string;
+  total?: number | string;
+  taxRate?: number | string;
+  [key: string]: unknown;
+};
+type EditorProduct = SalesCatalogItem & { taxRate?: number | string | null };
+
 export function FacturasView({ data, summaryData, summaryLoading, summaryError, loading, onRefresh, customers = [], products = [], productsLoading = false, productsError = false, series = [], warehouses = [], employees = [], invoiceDraft, onClearInvoiceDraft, targetInvoiceId, onClearTargetInvoiceId, targetInvoiceDetailId, onClearTargetInvoiceDetailId, pagination, onSearchChange, dateFrom = '', dateTo = '', onDateRangeChange, selectedBranchId = '', salesAlert, isSidebarCollapsed = false }: FacturasViewProps) {
   const destinationPricingEnabled = useEnabledTenantFeatures().has('SALES_LOCK_CUSTOMER_PRICE_LIST');
   const invoiceListStartedAt = useRef<number | null>(typeof performance === 'undefined' ? null : performance.now());
@@ -263,7 +286,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const allowCreditWithoutCustomerLimit = salesGeneralSettingsQuery.data?.allowCreditWithoutCustomerLimit === true;
   const salesAccountingRequired = salesIntegrationQuery.data?.accountingRequired ?? true;
   const salesFinanceEnabled = salesIntegrationQuery.data?.financeEnabled ?? true;
-  const quickVoiceEnabled = Boolean(user?.isPlatformAdmin || user?.enabledModules?.includes('SALES_VOICE_QUICK'));
+  const voiceDictationEnabled = salesGeneralSettingsQuery.data?.voiceDictationEnabled === true;
   const { themeConfig } = useTheme();
   const salesDraftStorageKey = getSalesEditorDraftKey('invoice', user?.tenantId, user?.id);
   const [searchTerm, setSearchTerm] = useState(() => {
@@ -285,6 +308,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const [cancelReleaseNumber, setCancelReleaseNumber] = useState(false);
   const [bulkReleaseNumber, setBulkReleaseNumber] = useState(false);
   const [cancelRelatedPayments, setCancelRelatedPayments] = useState(true);
+  const directCancellation = useDirectCancellation();
   const [pendingBulkInvoiceActions, setPendingBulkInvoiceActions] = useState<{ draftIds: string[]; invoiceIds: string[] } | null>(null);
   const [bulkInvoiceActionReason, setBulkInvoiceActionReason] = useState('');
   const [bulkInvoiceActionReasonAttempted, setBulkInvoiceActionReasonAttempted] = useState(false);
@@ -345,6 +369,13 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const [localRates, setLocalRates] = useState({ dRate: 0, tRate: 15 });
   const [pricingMode, setPricingMode] = useState<'global' | 'individual'>('global');
   const [isCreating, setIsCreating] = useState(false);
+  // Diseño unificado (Configuración de Ventas): selector de productos y servicios, con IVA y descuento recordados.
+  const unifiedDesign = useUnifiedSalesForm();
+  const pricingDefaults = useSalesPricingDefaults();
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
+  // Muestra el % de descuento global aunque todavía esté en cero.
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const pendingPricingDefaultsRef = useRef(false);
   const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null);
   const [paymentInvoiceInitialStatus, setPaymentInvoiceInitialStatus] = useState<string | null>(null);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
@@ -780,6 +811,8 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
       extraCharges: normalizeExtraCharges(draftSnapshot),
     });
     setPricingMode(inferPricingMode(draftSnapshot));
+    setDiscountOpen(false);
+    pendingPricingDefaultsRef.current = false;
 
     const sub = Number(invoiceDraft.subtotal || 0);
     if (sub > 0) {
@@ -811,6 +844,8 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
           const invoiceSnapshot = JSON.parse(JSON.stringify(inv));
           commitLocalDoc({ ...invoiceSnapshot, extraCharges: normalizeExtraCharges(invoiceSnapshot) });
           setPricingMode(inferPricingMode(invoiceSnapshot));
+          setDiscountOpen(false);
+          pendingPricingDefaultsRef.current = false;
           const sub = Number(inv.subtotal || 0);
           if (sub > 0) {
             const dRate = (Number(inv.discountAmount || 0) / sub) * 100;
@@ -1685,6 +1720,16 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     }
   };
 
+  /** Solo para documentos nuevos: arranca con el modo y las marcas que el usuario dejó guardadas. */
+  const applyPricingDefaults = () => {
+    const { applyTax, applyDiscount, discountPercent, pricingMode: mode } = pricingDefaults;
+    setPricingMode(mode);
+    setLocalRates(mode === 'global'
+      ? { dRate: applyDiscount ? discountPercent : 0, tRate: applyTax ? 15 : 0 }
+      : { dRate: 0, tRate: 0 });
+    setDiscountOpen(applyDiscount);
+  };
+
   const startNewInvoice = () => {
     clearSalesEditorDraft(salesDraftStorageKey);
     localDocRef.current = null;
@@ -1718,7 +1763,19 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     };
     commitLocalDoc(newInvoiceDraft);
     setLocalRates({ dRate: 0, tRate: 15 });
+    setDiscountOpen(false);
+    pendingPricingDefaultsRef.current = false;
+    if (unifiedDesign && !pricingDefaults.isLoading) applyPricingDefaults();
+    else pendingPricingDefaultsRef.current = true;
   };
+
+  // Si las preferencias aún cargaban al abrir la factura, se aplican al llegar (mientras siga sin líneas).
+  useEffect(() => {
+    if (!pendingPricingDefaultsRef.current || !unifiedDesign || pricingDefaults.isLoading) return;
+    pendingPricingDefaultsRef.current = false;
+    if (isCreating && !localDocRef.current?.items?.length) applyPricingDefaults();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unifiedDesign, pricingDefaults.isLoading]);
 
   /** Refacturar: copia una factura anulada como borrador nuevo SIN número. El número lo asigna la configuración al imprimir/cobrar,
    * y el de la anulada nunca se reutiliza. La orden y su remisión ya quedaron libres al anularla. */
@@ -1762,6 +1819,8 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
       commissionAmount: Number(source.commissionAmount || 0),
     } as any);
     setPricingMode(inferPricingMode(source));
+    setDiscountOpen(false);
+    pendingPricingDefaultsRef.current = false;
     const base = Number(source.subtotal || 0);
     setLocalRates({
       dRate: base > 0 ? roundDecimal((Number(source.discountAmount || 0) / base) * 100, 2) : 0,
@@ -2265,16 +2324,25 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   };
 
   const changePricingMode = (mode: 'global' | 'individual') => {
-    const nextRates = mode === 'global' ? { dRate: 0, tRate: 15 } : { dRate: 0, tRate: 0 };
+    if (unifiedDesign && mode === pricingMode) return;
+    const applyTax = !unifiedDesign || pricingDefaults.applyTax;
+    const applyDiscount = unifiedDesign && pricingDefaults.applyDiscount;
+    const nextRates = mode === 'global'
+      ? { dRate: applyDiscount ? pricingDefaults.discountPercent : 0, tRate: applyTax ? 15 : 0 }
+      : { dRate: 0, tRate: 0 };
     setPricingMode(mode);
     setLocalRates(nextRates);
+    if (unifiedDesign) {
+      setDiscountOpen(applyDiscount);
+      pricingDefaults.update({ pricingMode: mode });
+    }
     if (!localDoc) return;
 
     const sourceItems = localDoc.items || [];
     const itemsForMode = mode === 'individual'
       ? sourceItems.map((item: any) => ({
         ...item,
-        taxRate: normalizeCatalogTaxRatePercent(findProductForItem(item)?.taxRate),
+        taxRate: applyTax ? normalizeCatalogTaxRatePercent(findProductForItem(item)?.taxRate) : 0,
       }))
       : sourceItems.map((item: any) => ({ ...item, taxRate: 0, discount: 0 }));
     const calc = recalcTotals(itemsForMode, nextRates.dRate, nextRates.tRate, mode);
@@ -2337,7 +2405,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
         unitPrice,
         priceListId: priceListId || null,
         discount: 0,
-        taxRate: normalizeCatalogTaxRatePercent((product as any).taxRate),
+        taxRate: unifiedDesign && pricingMode === 'individual' && !pricingDefaults.applyTax ? 0 : normalizeCatalogTaxRatePercent((product as any).taxRate),
         total: quantity * unitPrice,
       };
     });
@@ -2361,6 +2429,85 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
     if (metadata.total !== null && Math.abs(Number(calc.total || 0) - metadata.total) > 0.01) {
       toast.warning(`El total dictado (${formatInvoiceAmount(metadata.total, localDoc.currency, localDoc.exchangeRate)}) no coincide con el cálculo (${formatInvoiceAmount(Number(calc.total || 0), localDoc.currency, localDoc.exchangeRate)}). Revisá impuestos, descuentos o cargos.`);
     }
+  };
+
+  /**
+   * Pone el producto o servicio elegido en la línea `idx` de `items` (lo usan el selector de cada línea
+   * y el selector unificado). Devuelve `false` si la combinación producto + lista ya existe.
+   */
+  const applyProductToLine = (items: EditorLine[], idx: number, productId: string, selectedProd: EditorProduct | undefined, pickedVariant?: SalesCatalogVariant, isNewLine = false) => {
+    const current = items[idx];
+    const selectedItemType = selectedProd ? getCatalogItemType(selectedProd) : resolveItemType(current);
+    const selectedVariant = selectedItemType === 'SERVICE' ? null : pickedVariant || getSingleSalesVariant(selectedProd);
+    const effectivePriceListId = current.priceListId || localDoc.priceListId || getCustomerPriceListId(localDoc.customerId);
+    if (selectedItemType !== 'SERVICE' && productId && !destinationPricingEnabled && hasSalesProductPriceListConflict(items, productId, effectivePriceListId, idx, localDoc.priceListId || getCustomerPriceListId(localDoc.customerId))) {
+      toast.error('Este producto ya está agregado con la misma lista de precios.');
+      return false;
+    }
+    const withoutTax = unifiedDesign && !pricingDefaults.applyTax && (isNewLine || isCreating);
+    items[idx] = {
+      ...current,
+      productId,
+      destinationPriceId: null,
+      destinationSnapshot: null,
+      variantId: selectedVariant?.id || null,
+      variantSku: (selectedVariant as SalesCatalogVariant & { sku?: string | null } | null)?.sku || null,
+      variantName: selectedVariant?.name || null,
+      variantAttributes: selectedVariant?.attributes || null,
+      productCode: selectedProd?.code || current.productCode,
+      itemType: selectedItemType,
+      priceListId: effectivePriceListId,
+      warehouseId: selectedItemType === 'SERVICE' ? undefined : current.warehouseId || localDoc?.warehouseId || getDefaultWarehouseId(),
+      taxRate: withoutTax ? 0 : selectedProd
+        ? normalizeCatalogTaxRatePercent(selectedProd.taxRate)
+        : Number(current.taxRate || 0),
+      serialNumbers: [],
+    };
+    if (selectedProd) {
+      items[idx].description = selectedProd.name || '';
+      items[idx].commercialNoteSnapshot = selectedProd.commercialNote || null;
+      items[idx].unitPrice = getCatalogUnitPrice(selectedProd, localDoc?.currency, Number(localDoc?.exchangeRate || globalRate || 1));
+      items[idx].total = Number(items[idx].quantity) * Number(items[idx].unitPrice);
+    }
+    return true;
+  };
+
+  const commitProductLines = (items: EditorLine[]) => {
+    const calc = recalcTotals(items, localRates.dRate, localRates.tRate);
+    setLocalDoc({ ...localDoc, items, ...calc });
+    if (!isCreating && !hasSalesProductPriceListConflicts(items, localDoc.priceListId)) {
+      handleUpdate(localDoc!.id, { items, ...calc } as unknown as Partial<Invoice>);
+    }
+  };
+
+  /** Selector unificado: todas las selecciones entran en un solo cambio del documento. */
+  const addPickedItems = (selections: UnifiedPickSelection[]) => {
+    if (!localDoc) return;
+    const items: EditorLine[] = [...(localDoc.items || [])];
+    let changed = false;
+    selections.forEach(({ product, variant, quantity }, order) => {
+      const isService = getCatalogItemType(product) === 'SERVICE';
+      const variantId = isService ? null : (variant || getSingleSalesVariant(product))?.id || null;
+      const existingIndex = items.findIndex((line) => String(line.productId || '') === String(product.id)
+        && String(line.variantId || '') === String(variantId || ''));
+      if (existingIndex >= 0) {
+        const line = items[existingIndex];
+        const nextQuantity = Number(line.quantity || 0) + quantity;
+        const available = isService ? null : getItemStock(line, product);
+        if (available !== null && nextQuantity > available) {
+          toastInsufficientStock(`Stock insuficiente para ${line.description || product.name} en la bodega seleccionada. Disponible: ${available}`, { id: `stock-warn-${existingIndex}` });
+          return;
+        }
+        items[existingIndex] = { ...line, quantity: nextQuantity, total: nextQuantity * Number(line.unitPrice || 0) };
+        changed = true;
+        return;
+      }
+      const itemType = isService ? 'SERVICE' : 'PRODUCT';
+      items.push({ id: `${Date.now()}-${order}-${Math.random().toString(36).slice(2, 8)}`, itemType, description: '', quantity, unitPrice: 0, total: 0, productId: null, warehouseId: isService ? undefined : localDoc.warehouseId || getDefaultWarehouseId(), taxRate: 0, priceListId: localDoc.priceListId || undefined, serialNumbers: [] });
+      if (applyProductToLine(items, items.length - 1, product.id, product as EditorProduct, variant, true)) changed = true;
+      else items.pop();
+    });
+    if (changed) commitProductLines(items);
   };
 
   function getInvoiceBalance(invoice: Partial<Invoice>) {
@@ -3399,12 +3546,30 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
           </div></SalesActionTooltips>
         </div>
 
+        {unifiedDesign && itemPickerOpen && (
+          <UnifiedItemPicker
+            open
+            onOpenChange={setItemPickerOpen}
+            title="Agregar productos y servicios"
+            products={products as unknown as SalesCatalogItem[]}
+            warehouseId={localDoc.warehouseId || getDefaultWarehouseId()}
+            warehouseName={warehouses.find((warehouse) => warehouse.id === (localDoc.warehouseId || getDefaultWarehouseId()))?.name}
+            loading={productsLoading}
+            otherLocationsPermissionModule="SALES_INVOICES"
+            allowQuickService
+            getQuantityInDocument={(productId, variantId) => (localDoc.items || [])
+              .filter((item: EditorLine) => String(item.productId || '') === productId && (!variantId || item.variantId === variantId))
+              .reduce((sum: number, item: EditorLine) => sum + Number(item.quantity || 0), 0)}
+            onConfirm={addPickedItems}
+          />
+        )}
+
          <VoiceSaleComposer
            products={products}
            disabled={isInvoiceLocked || productsLoading}
-           featureEnabled={quickVoiceEnabled}
+           featureEnabled={voiceDictationEnabled}
+           compact
            title="Agregar productos por voz"
-           description="Dictá varias líneas y revisá el borrador. La factura nunca se guarda automáticamente."
            onApply={applyVoiceLinesToInvoice}
          />
 
@@ -3574,9 +3739,18 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   <div className="order-2">
                     <p className="text-[10px] text-muted-foreground mb-1">Moneda de la transacción</p>
                      <Select disabled={isInvoiceLocked} value={localDoc?.currency || 'NIO'} onValueChange={(currency) => {
+                      if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                       const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                      setLocalDoc({ ...localDoc, currency, exchangeRate } as any);
-                      void handleUpdate(localDoc!.id, { currency, exchangeRate } as any);
+                      const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
+                      const nextDoc = { ...localDoc, ...converted, currency, exchangeRate };
+                      const calc = recalcTotals(converted.items, localRates.dRate, localRates.tRate);
+                      // recalcTotals suma los cargos del documento anterior: se cambian por los ya convertidos.
+                      const total = calc.total - additionalChargesTotal(localDoc) + additionalChargesTotal(nextDoc);
+                      setLocalDoc({ ...nextDoc, ...calc, total } as any);
+                      // Una factura sin guardar todavía no tiene id: se guarda completa al crearla.
+                      if (!isCreating && localDoc.id) {
+                        void handleUpdate(localDoc.id, { ...calc, total, currency, exchangeRate, extraCharges: getExtraChargesPayload(nextDoc), extraCostDescription: converted.extraCostDescription, extraCostAmount: converted.extraCostAmount, deliveryAmount: converted.deliveryAmount } as any);
+                      }
                     }}>
                       <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>
                       <SelectContent><SelectItem value="NIO">Córdobas (C$)</SelectItem><SelectItem value="USD">Dólares ($)</SelectItem></SelectContent>
@@ -3617,11 +3791,25 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   <div className="flex min-w-[9rem] items-center justify-end gap-2"><span className="w-8 shrink-0 text-right text-xs font-black">{localDoc?.currency === 'USD' ? '$' : 'C$'}</span><Input type="text" value={formatSalesAmount(localDoc?.subtotal)} readOnly className="h-8 w-24 max-w-full text-right font-bold tabular-nums bg-muted/20" /></div></div>
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted-foreground">Descuento</span>
                   <div className="flex min-w-[9rem] flex-wrap items-center justify-end gap-2 text-rose-500">
-                    <div className="flex items-center mr-2">{pricingMode === 'global' ? <Input type="number" min="0" max="100" step="any" value={localRates.dRate ? Math.round(localRates.dRate * 10000) / 10000 : ''} placeholder="0" onChange={(e) => {
+                    {unifiedDesign && pricingMode === 'global' && <label className="flex h-8 items-center gap-1.5 rounded-md bg-muted/30 px-2 text-xs font-black text-foreground">
+                      <input type="checkbox" aria-label="Aplicar descuento" checked={discountOpen || localRates.dRate > 0} onChange={(e) => {
+                        const checked = e.target.checked;
+                        const newRate = checked ? pricingDefaults.discountPercent : 0;
+                        setDiscountOpen(checked);
+                        pricingDefaults.update({ applyDiscount: checked });
+                        setLocalRates(p => ({ ...p, dRate: newRate }));
+                        setLocalDoc({ ...localDoc, ...recalcTotals(localDoc?.items || [], newRate, localRates.tRate) });
+                      }} disabled={isInvoiceLocked} /> Aplicar descuento
+                    </label>}
+                    <div className="flex items-center mr-2">{pricingMode === 'global' && (!unifiedDesign || discountOpen || localRates.dRate > 0) ? <Input aria-label="Porcentaje de descuento" type="number" min="0" max="100" step="any" value={localRates.dRate ? Math.round(localRates.dRate * 10000) / 10000 : ''} placeholder="0" onChange={(e) => {
                       const newRate = Number(e.target.value); setLocalRates(p => ({ ...p, dRate: newRate }));
+                      if (unifiedDesign) {
+                        setDiscountOpen(true);
+                        pricingDefaults.update({ applyDiscount: true, discountPercent: Math.min(100, Math.max(0, newRate || 0)) });
+                      }
                       const calc = recalcTotals(localDoc?.items || [], newRate, localRates.tRate);
                       setLocalDoc({ ...localDoc, ...calc });
-                     }} className="w-16 h-8 text-right font-bold text-rose-500 bg-transparent" disabled={isInvoiceLocked} /> : null} {pricingMode === 'global' && <span className="ml-1 text-xs font-black">%</span>}</div>
+                     }} className="w-16 h-8 text-right font-bold text-rose-500 bg-transparent" disabled={isInvoiceLocked} /> : null} {pricingMode === 'global' && (!unifiedDesign || discountOpen || localRates.dRate > 0) && <span className="ml-1 text-xs font-black">%</span>}</div>
                     <span className="min-w-[7.5rem] text-right tabular-nums">-{localDoc?.currency === 'USD' ? '$' : 'C$'} {formatSalesAmount(localDoc?.discountAmount)}</span>
                   </div></div>
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm"><span className="text-muted-foreground">IVA global</span>
@@ -3629,6 +3817,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                     {pricingMode === 'global' && <label className="flex h-8 items-center gap-1.5 rounded-md bg-muted/30 px-2 text-xs font-black">
                       <input type="checkbox" checked={Number(localRates.tRate || 0) > 0} onChange={(e) => {
                         const newRate = e.target.checked ? 15 : 0;
+                        if (unifiedDesign) pricingDefaults.update({ applyTax: e.target.checked });
                         const calc = recalcTotals(localDoc?.items || [], localRates.dRate, newRate);
                         setLocalRates(p => ({ ...p, tRate: newRate }));
                         setLocalDoc({ ...localDoc, ...calc });
@@ -3666,7 +3855,11 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
             <div className="flex min-w-0 flex-col items-stretch justify-between gap-3 mb-4 sm:flex-row sm:items-center">
                <p className="text-xs font-black uppercase tracking-widest text-muted-foreground">Productos / Servicios</p>
                <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                 {(['PRODUCT', 'SERVICE'] as const).map((itemType) => <SalesCustomerActionButton key={itemType} type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} disabled={isInvoiceLocked} onClick={() => {
+                 {unifiedDesign ? (
+                   <SalesCustomerActionButton type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} disabled={isInvoiceLocked} onClick={() => setItemPickerOpen(true)} className="h-8 w-full rounded-xl text-[10px] font-black uppercase tracking-widest sm:w-auto">
+                     <Plus className="size-3 mr-2" /> Agregar productos y servicios
+                   </SalesCustomerActionButton>
+                 ) : (['PRODUCT', 'SERVICE'] as const).map((itemType) => <SalesCustomerActionButton key={itemType} type="button" variant="outline" size="sm" customerSelected={Boolean(localDoc?.customerId)} disabled={isInvoiceLocked} onClick={() => {
                     const itemId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
                     const newItems = [...(localDoc.items || []), { id: itemId, itemType, description: '', quantity: 1, unitPrice: 0, total: 0, productId: null, warehouseId: itemType === 'SERVICE' ? undefined : localDoc?.warehouseId || getDefaultWarehouseId(), taxRate: 0, priceListId: localDoc?.priceListId || undefined, serialNumbers: [] }];
                     setLocalDoc({ ...localDoc, items: newItems });
@@ -3719,42 +3912,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                           onChange={(val, pickedVariant, createdItem) => {
                         const newItems = [...(localDoc.items || [])];
                         const selectedProd = (resolveItemType(item) === 'SERVICE' ? serviceCatalog : productCatalog).find(p => String(p.id) === String(val)) ?? createdItem;
-                        const selectedItemType = selectedProd ? getCatalogItemType(selectedProd) : resolveItemType(item);
-                        const selectedVariant = selectedItemType === 'SERVICE' ? null : pickedVariant || getSingleSalesVariant(selectedProd);
-                        const effectivePriceListId = newItems[idx].priceListId || localDoc.priceListId || getCustomerPriceListId(localDoc.customerId);
-                        if (selectedItemType !== 'SERVICE' && val && !destinationPricingEnabled && hasSalesProductPriceListConflict(newItems, val, effectivePriceListId, idx, localDoc.priceListId || getCustomerPriceListId(localDoc.customerId))) {
-                          toast.error('Este producto ya está agregado con la misma lista de precios.');
-                          return;
-                        }
-                        newItems[idx] = {
-                          ...newItems[idx],
-                          productId: val,
-                          destinationPriceId: null,
-                          destinationSnapshot: null,
-                          variantId: selectedVariant?.id || null,
-                          variantSku: selectedVariant?.sku || null,
-                          variantName: selectedVariant?.name || null,
-                          variantAttributes: selectedVariant?.attributes || null,
-                          productCode: selectedProd?.code || newItems[idx].productCode,
-                          itemType: selectedItemType,
-                          priceListId: newItems[idx].priceListId || localDoc.priceListId || getCustomerPriceListId(localDoc.customerId),
-                          warehouseId: selectedItemType === 'SERVICE' ? undefined : newItems[idx].warehouseId || localDoc?.warehouseId || getDefaultWarehouseId(),
-                          taxRate: selectedProd
-                            ? normalizeCatalogTaxRatePercent((selectedProd as any).taxRate)
-                            : Number(newItems[idx].taxRate || 0),
-                          serialNumbers: [],
-                        };
-                        if (selectedProd) {
-                          newItems[idx].description = selectedProd.name;
-                          newItems[idx].commercialNoteSnapshot = selectedProd.commercialNote || null;
-                          newItems[idx].unitPrice = getCatalogUnitPrice(selectedProd, localDoc?.currency, Number(localDoc?.exchangeRate || globalRate || 1));
-                          newItems[idx].total = Number(newItems[idx].quantity) * Number(newItems[idx].unitPrice);
-                        }
-                        const calc = recalcTotals(newItems, localRates.dRate, localRates.tRate);
-                        setLocalDoc({ ...localDoc, items: newItems, ...calc });
-                        if (!isCreating && !hasSalesProductPriceListConflicts(newItems, localDoc.priceListId)) {
-                          handleUpdate(localDoc!.id, { items: newItems, ...calc });
-                        }
+                        if (applyProductToLine(newItems, idx, val, selectedProd as EditorProduct | undefined, pickedVariant)) commitProductLines(newItems);
                           }}
                           placeholder={resolveItemType(item) === 'SERVICE' ? 'Seleccionar servicio...' : 'Seleccionar producto...'}
                         />
@@ -3806,22 +3964,31 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                         exchangeRate={Number(localDoc?.exchangeRate || globalRate || 1)}
                         disabled={isInvoiceLocked}
                         onChange={(priceListId, result, source) => {
-                          const nextItems = [...(localDoc.items || [])] as any[];
-                          const matchedProduct = findProductForItem(nextItems[idx]);
-                          nextItems[idx] = {
-                            ...nextItems[idx],
-                            productId: matchedProduct?.id || nextItems[idx].productId,
-                            productCode: matchedProduct?.code || nextItems[idx].productCode || nextItems[idx].code,
-                            priceListId,
-                            destinationPriceId: result.destinationPriceId ?? null,
-                            destinationSnapshot: result.destinationSnapshot ?? null,
-                            unitPrice: result.unitPrice ?? 0,
-                            total: Number(nextItems[idx].quantity || 1) * Number(result.unitPrice ?? 0),
-                            priceMissing: result.priceMissing,
+                          const applyPrice = (doc: typeof localDoc) => {
+                            const nextItems = [...(doc.items || [])];
+                            const matchedProduct = findProductForItem(nextItems[idx]);
+                            nextItems[idx] = {
+                              ...nextItems[idx],
+                              productId: matchedProduct?.id || nextItems[idx].productId,
+                              productCode: matchedProduct?.code || nextItems[idx].productCode || nextItems[idx].code,
+                              priceListId,
+                              destinationPriceId: result.destinationPriceId ?? null,
+                              destinationSnapshot: result.destinationSnapshot ?? null,
+                              unitPrice: result.unitPrice ?? 0,
+                              total: Number(nextItems[idx].quantity || 1) * Number(result.unitPrice ?? 0),
+                              priceMissing: result.priceMissing,
+                            };
+                            const calc = recalcTotals(nextItems, localRates.dRate, localRates.tRate);
+                            return { calc, doc: { ...doc, ...calc, priceListId, items: calc.items } };
                           };
-                          const calc = recalcTotals(nextItems, localRates.dRate, localRates.tRate);
-                          setLocalDoc({ ...localDoc, ...calc, priceListId, items: calc.items } as any);
-                          if (!isCreating && source !== 'initial') void handleUpdate(localDoc!.id, { ...calc, priceListId, items: calc.items } as any);
+                          // Varias líneas nuevas resuelven su precio a la vez: cada una parte del último documento.
+                          if (unifiedDesign && source === 'initial') {
+                            setLocalDoc((current: typeof localDoc) => (current?.items?.[idx] ? applyPrice(current).doc : current));
+                            return;
+                          }
+                          const next = applyPrice(localDoc);
+                          setLocalDoc(next.doc);
+                          if (!isCreating && source !== 'initial') void handleUpdate(localDoc!.id, { ...next.calc, priceListId, items: next.calc.items } as Partial<Invoice>);
                         }}
                       />}
                     </div>
@@ -4009,7 +4176,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
               ))}
               {(!localDoc.items || localDoc.items.length === 0) && (
                 <div className="text-center py-6 text-xs text-muted-foreground/50 italic border border-dashed border-border/50 rounded-xl bg-muted/10">
-                  No hay productos asignados. Haz clic en "Agregar Producto".
+                  No hay productos asignados. Haz clic en "{unifiedDesign ? 'Agregar productos y servicios' : 'Agregar Producto'}".
                 </div>
               )}
             </div>
@@ -4173,8 +4340,8 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
             const invoiceCount = selectedRows.filter((invoice) => !isDraftInvoice(invoice) && isInvoiceCancellableFromList(invoice)).length;
             if (draftCount > 0 && invoiceCount > 0) {
               return {
-                title: '¿Cancelar borradores y solicitar anulaciones?',
-                description: `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se enviarán ${invoiceCount} solicitud${invoiceCount === 1 ? '' : 'es'} para anular facturas emitidas.`,
+                title: directCancellation ? '¿Cancelar borradores y anular facturas?' : '¿Cancelar borradores y solicitar anulaciones?',
+                description: directCancellation ? `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se anularán ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}.` : `Se cancelarán ${draftCount} borrador${draftCount === 1 ? '' : 'es'} y se enviarán ${invoiceCount} solicitud${invoiceCount === 1 ? '' : 'es'} para anular facturas emitidas.`,
                 confirmLabel: 'Continuar',
               };
             }
@@ -4186,9 +4353,9 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
               };
             }
             return {
-              title: `¿Solicitar la anulación de ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}?`,
-              description: 'Las facturas emitidas no se anularán ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.',
-              confirmLabel: invoiceCount === 1 ? 'Enviar solicitud' : 'Enviar solicitudes',
+              title: `¿${directCancellation ? 'Anular' : 'Solicitar la anulación de'} ${invoiceCount} factura${invoiceCount === 1 ? '' : 's'}?`,
+              description: directCancellation ? 'Se anularán ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'Las facturas emitidas no se anularán ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.',
+              confirmLabel: directCancellation ? 'Anular' : invoiceCount === 1 ? 'Enviar solicitud' : 'Enviar solicitudes',
             };
           }}
           isLoading={loading}
@@ -4367,20 +4534,20 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
           }
         }}
         title={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
-          ? '¿Cancelar borradores y solicitar anulaciones?'
+          ? (directCancellation ? '¿Cancelar borradores y anular facturas?' : '¿Cancelar borradores y solicitar anulaciones?')
           : pendingBulkInvoiceActions?.draftIds.length
             ? `¿Cancelar ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'}?`
-            : `¿Solicitar la anulación de ${pendingBulkInvoiceActions?.invoiceIds.length ?? 0} factura${pendingBulkInvoiceActions?.invoiceIds.length === 1 ? '' : 's'}?`}
+            : `¿${directCancellation ? 'Anular' : 'Solicitar la anulación de'} ${pendingBulkInvoiceActions?.invoiceIds.length ?? 0} factura${pendingBulkInvoiceActions?.invoiceIds.length === 1 ? '' : 's'}?`}
         description={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
-          ? `Se cancelarán ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'} directamente y se enviarán ${pendingBulkInvoiceActions.invoiceIds.length} solicitud${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 'es'} de anulación a Contabilidad.`
+          ? `Se cancelarán ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'} directamente y ${directCancellation ? `se anularán ${pendingBulkInvoiceActions.invoiceIds.length} factura${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 's'}` : `se enviarán ${pendingBulkInvoiceActions.invoiceIds.length} solicitud${pendingBulkInvoiceActions.invoiceIds.length === 1 ? '' : 'es'} de anulación a Contabilidad`}.`
           : pendingBulkInvoiceActions?.draftIds.length
             ? 'Los borradores se cancelarán directamente y su registro se conservará.'
-            : 'Las facturas emitidas no se anularán ahora. Se enviarán solicitudes a Contabilidad para revisión y aprobación.'}
+            : directCancellation ? 'Se anularán ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'Las facturas emitidas no se anularán ahora. Se enviarán solicitudes a Contabilidad para revisión y aprobación.'}
         confirmLabel={pendingBulkInvoiceActions?.draftIds.length && pendingBulkInvoiceActions.invoiceIds.length
           ? 'Confirmar acciones'
           : pendingBulkInvoiceActions?.draftIds.length
             ? `Sí, cancelar ${pendingBulkInvoiceActions.draftIds.length} borrador${pendingBulkInvoiceActions.draftIds.length === 1 ? '' : 'es'}`
-            : pendingBulkInvoiceActions?.invoiceIds.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
+            : directCancellation ? 'Anular' : pendingBulkInvoiceActions?.invoiceIds.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
         variant="destructive"
         loading={bulkInvoiceActionLoading}
         onConfirm={async () => {
@@ -4396,7 +4563,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
             ]);
             const resultMessages = [
               draftIds.length ? `${draftIds.length} borrador${draftIds.length === 1 ? '' : 'es'} cancelado${draftIds.length === 1 ? '' : 's'}` : '',
-              invoiceIds.length ? `${invoiceIds.length} solicitud${invoiceIds.length === 1 ? '' : 'es'} de anulación enviada${invoiceIds.length === 1 ? '' : 's'} a Contabilidad` : '',
+              invoiceIds.length ? (directCancellation ? `${invoiceIds.length} factura${invoiceIds.length === 1 ? '' : 's'} anulada${invoiceIds.length === 1 ? '' : 's'}` : `${invoiceIds.length} solicitud${invoiceIds.length === 1 ? '' : 'es'} de anulación enviada${invoiceIds.length === 1 ? '' : 's'} a Contabilidad`) : '',
             ].filter(Boolean);
             toast.success(resultMessages.join(' · '), { id: toastId });
             setPendingBulkInvoiceActions(null);
@@ -4427,19 +4594,19 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
         open={pendingCancelIds !== null}
         onOpenChange={(open) => { if (!open && !cancelLoading) { setPendingCancelIds(null); setCancelReason(''); setCancelReasonAttempted(false); setCancelRelatedPayments(true); } }}
         title={pendingCancelIds?.length === 1 ? '¿Solicitar anulación?' : `¿Solicitar anulación de ${pendingCancelIds?.length ?? ''} facturas?`}
-        description="La factura no se anulará ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación."
-        confirmLabel={pendingCancelIds?.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
+        description={directCancellation ? 'Se anulará ahora: la mercadería vuelve al inventario y los cobros salen de la caja.' : 'La factura no se anulará ahora. Se enviará una solicitud a Contabilidad para revisión y aprobación.'}
+        confirmLabel={directCancellation ? 'Anular' : pendingCancelIds?.length === 1 ? 'Enviar solicitud' : 'Enviar solicitudes'}
         variant="destructive"
         loading={cancelLoading}
         onConfirm={async () => {
           if (!canPerform('SALES_INVOICES', 'cancel') || !pendingCancelIds?.length) return false;
           if (!cancelReason.trim()) { setCancelReasonAttempted(true); return false; }
           const ids = pendingCancelIds;
-          const cancelToastId = toast.loading(ids.length === 1 ? 'Enviando solicitud a Contabilidad...' : `Enviando ${ids.length} solicitudes a Contabilidad...`);
+          const cancelToastId = toast.loading(directCancellation ? 'Anulando...' : ids.length === 1 ? 'Enviando solicitud a Contabilidad...' : `Enviando ${ids.length} solicitudes a Contabilidad...`);
           try {
             setCancelLoading(true);
             await Promise.all(ids.map((id) => invoicesService.requestCancellation(id, cancelReason.trim(), undefined, cancelReleaseNumber, cancelRelatedPayments)));
-            toast.success(ids.length === 1 ? 'Solicitud enviada a Contabilidad' : 'Solicitudes enviadas a Contabilidad', { id: cancelToastId });
+            toast.success(directCancellation ? (ids.length === 1 ? 'Factura anulada' : 'Facturas anuladas') : ids.length === 1 ? 'Solicitud enviada a Contabilidad' : 'Solicitudes enviadas a Contabilidad', { id: cancelToastId });
             setEditingId(null);
             setIsCreating(false);
             onRefresh();

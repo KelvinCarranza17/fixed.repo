@@ -4,6 +4,8 @@ import { Clock, LogIn, LogOut, Calendar, ChevronLeft, ChevronRight, ChevronsLeft
 import { Button } from '../ui/button';
 import { toast } from '@/app/services/toast';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Combobox } from '../ui/Combobox';
 import { useAuth } from '../../contexts/AuthContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '../ui/dialog';
@@ -264,9 +266,8 @@ export function AsistenciaView({ attendance, employees, onRefresh }: any) {
     return true;
   });
 
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.attendance');
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 15, 25, 30, 35, 40, 45, 50];
 
   const colFilters = useColumnFilters();
   const employeeName = (r: any) => `${r.employee?.firstName || ''} ${r.employee?.lastName || ''}`.trim() || 'Sin empleado';
