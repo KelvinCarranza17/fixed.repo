@@ -1311,12 +1311,14 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
       if (!posDraftHydratedRef.current) {
         if (draft) {
           cartSessions.current = new Map(
-            Object.entries(draft.sessions).filter(([, session]) => Boolean(session && Array.isArray(session.cart))),
+            Object.entries(draft.sessions)
+              .filter(([, session]) => Boolean(session && Array.isArray(session.cart)))
+              // La fecha no se recupera del borrador: una venta nueva es de hoy.
+              .map(([registerId, session]) => [registerId, { ...session, emitDate: getTodayInputDate() }]),
           );
           setCart(draft.cart);
           setSelectedCustomerId(draft.selectedCustomerId);
           setSelectedPriceListId(draft.selectedPriceListId);
-          setEmitDate(draft.emitDate);
           setDiscountPercent(draft.discountPercent);
           setExtraCharges(draft.extraCharges);
           setDeliveryDescription(draft.deliveryDescription);
@@ -2309,6 +2311,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
 
       // Limpiar datos en memoria de esta caja
       setCart([]);
+      setEmitDate(getTodayInputDate());
       setDiscountPercent(0);
       setExtraCharges([]);
       setDeliveryDescription('');
@@ -2344,6 +2347,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
 
   const clearCart = () => {
     setCart([]);
+    setEmitDate(getTodayInputDate());
     setDiscountPercent(0);
     setExtraCharges([]);
     setDeliveryDescription('');
@@ -2565,7 +2569,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
               <CardContent className="min-w-0 p-4 sm:p-5">
                 <h3 className="mb-5 flex items-center gap-2 text-sm font-black uppercase tracking-tight">
                   <SalesAccountingLegend flow="pos" paymentMethod={payments[0]?.method} presentation="tooltip" />
-                  <Receipt className="size-4 text-primary" /> Configuración de Emisión
+                  <Receipt className="size-4 text-primary" /> Datos de la factura
                   <span className="ml-auto flex items-center gap-2">
                   {onNavigateToControlCaja && canPerform('RETAIL_CASH_CONTROL', 'view') && (
         <Button type="button" variant="outline" className="h-10 shrink-0 gap-2 rounded-xl border-primary/30 text-xs font-bold normal-case tracking-normal text-primary" onClick={() => onNavigateToControlCaja(selectedRegisterId || undefined)} title="Ir a Control de Caja para hacer el arqueo">
@@ -2653,7 +2657,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
                   </div>
                   <div className="min-w-0 space-y-3" data-tour="pos-date">
                     <Label className="block text-[10px] font-black uppercase leading-4 tracking-widest text-muted-foreground">Fecha de Emisión</Label>
-                    <Input type="date" value={emitDate} onChange={(e) => setEmitDate(e.target.value)} disabled={isRegisterDisabled} className="!h-11 !w-full !py-0 rounded-xl" />
+                    <Input type="date" clearable={false} value={emitDate} onChange={(e) => setEmitDate(e.target.value || getTodayInputDate())} disabled={isRegisterDisabled} className="!h-11 !w-full !py-0 rounded-xl" />
                   </div>
                 </div>
               </CardContent>

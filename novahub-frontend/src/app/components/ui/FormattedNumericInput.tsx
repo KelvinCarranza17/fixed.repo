@@ -243,7 +243,10 @@ export const FormattedNumericInput = React.forwardRef<HTMLInputElement, Formatte
     const stepAmount = Number.isFinite(stepNumber) && stepNumber > 0 ? stepNumber : 1;
     const currentStepValue = spinValue ?? (Number.isFinite(minimum) ? minimum : 0);
     const disabled = Boolean(props.disabled || props.readOnly);
-    const decreaseDisabled = disabled || (Number.isFinite(minimum) && currentStepValue <= minimum!);
+    // Un mínimo casi nulo (cantidades decimales) solo admite escribirlo: el botón
+    // «−» no baja de cero ni deja residuos como 0.000001.
+    const stepsBelowZero = (value: number) => Number.isFinite(minimum) && minimum! > 0 && minimum! <= 0.000001 && value - stepAmount <= 0;
+    const decreaseDisabled = disabled || (Number.isFinite(minimum) && currentStepValue <= minimum!) || stepsBelowZero(currentStepValue);
     const increaseDisabled = disabled || (Number.isFinite(maximum) && currentStepValue >= maximum!);
 
     const adjustValue = (direction: -1 | 1) => {
@@ -253,6 +256,7 @@ export const FormattedNumericInput = React.forwardRef<HTMLInputElement, Formatte
       const current = rawValue && Number.isFinite(Number(rawValue))
         ? Number(rawValue)
         : kind === 'integer' && Number.isFinite(minimum) ? minimum! : 0;
+      if (direction === -1 && stepsBelowZero(current)) return;
       const next = current + direction * stepAmount;
       const bounded = Math.max(Number.isFinite(minimum) ? minimum! : -Infinity, Math.min(Number.isFinite(maximum) ? maximum! : Infinity, next));
       const normalized = kind === 'integer' ? String(Math.trunc(bounded)) : String(Number(bounded.toPrecision(12)));
