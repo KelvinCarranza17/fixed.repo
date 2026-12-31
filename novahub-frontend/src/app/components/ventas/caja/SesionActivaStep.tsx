@@ -6,7 +6,7 @@ import { Badge } from '../../ui/badge';
 import { Input } from '../../ui/input';
 import { Switch } from '../../ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select';
-import { Calculator, ArrowDownToLine, Plus, Printer, Lock, Vault, BarChart3, Landmark, Loader2 } from 'lucide-react';
+import { Calculator, ArrowDownToLine, Plus, Printer, Lock, Vault, BarChart3, Landmark, Loader2, ListChecks } from 'lucide-react';
 import { CashRegisterSession, SessionLog, CashRegisterCount, CashClosureMode, cajaService } from '../../../services/caja.service';
 import { MovimientoManualModal } from './MovimientoManualModal';
 import { DenominationCounter, NIO_BILLS, NIO_COINS, USD_BILLS, USD_COINS, DenominationState } from './DenominationCounter';
@@ -29,6 +29,7 @@ import {
 } from "../../ui/dialog";
 
 import { splitVoidedSales } from './voidedSales';
+import { CashMovementsReportDialog } from './CashMovementsReportDialog';
 
 interface SesionActivaStepProps {
   session: CashRegisterSession;
@@ -64,6 +65,7 @@ export function SesionActivaStep({
   canExport = true,
 }: SesionActivaStepProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [movementReportOpen, setMovementReportOpen] = useState(false);
   const [isCloseAlertOpen, setIsCloseAlertOpen] = useState(false);
   const [isRecounting, setIsRecounting] = useState(false);
   const [depositToBank, setDepositToBank] = useState(true);
@@ -461,6 +463,7 @@ export function SesionActivaStep({
           onOpenChange={setModalOpen} 
           onAddMovement={onAddMovement} 
         />
+        {movementReportOpen && <CashMovementsReportDialog sessionId={session.id} onClose={() => setMovementReportOpen(false)} />}
 
       {/* Seccion Izquierda: Transacciones */}
       <Card className="lg:col-span-7 border-border/50 shadow-sm bg-card/50">
@@ -531,6 +534,7 @@ export function SesionActivaStep({
                     {log.type === 'SALE' && log.description?.includes('Factura') 
                       ? 'Cobro de Venta (POS)' 
                       : log.description}
+                    {log.movementCategory && <span className="block truncate text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{log.movementCategory}{log.movementOption ? ` · ${log.movementOption}` : ''}</span>}
                   </div>
                   <div className="text-left text-xs text-muted-foreground whitespace-nowrap xl:text-center">
                     {new Date(log.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
@@ -549,6 +553,11 @@ export function SesionActivaStep({
           </ScrollArea>
           <div className="p-4 border-t border-border/40 flex flex-wrap gap-3 justify-between items-center bg-muted/10 rounded-b-xl text-xs text-muted-foreground">
             <span className="min-w-0">Tip: Revisa los gastos detalladamente antes del cierre.</span>
+            {canExport && showSystemAmounts && (
+              <Button type="button" variant="outline" size="sm" className="h-7 text-[11px] font-bold" onClick={() => setMovementReportOpen(true)}>
+                <ListChecks className="size-3 mr-2" /> Reporte de movimientos
+              </Button>
+            )}
             {canExport && (
               <PdfDownloadButton
                 onDownload={(format) => void handlePrintSummary(format)}

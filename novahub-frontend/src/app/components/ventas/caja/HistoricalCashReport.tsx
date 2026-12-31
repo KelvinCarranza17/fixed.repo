@@ -3,7 +3,7 @@ import { PageSizeSelect } from '../../ui/PageSizeSelect';
 import { Table } from "@/app/components/ui/table";
 import { formatDateOnly } from '../../../utils/dateFormat';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BarChart3, Download, FileText, Loader2, RefreshCw, WalletCards, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Download, FileText, ListChecks, Loader2, RefreshCw, WalletCards, X } from 'lucide-react';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
@@ -17,6 +17,7 @@ import { generateHistoricalCashReportPDF } from '../../../utils/pdfGenerator';
 import { PdfDownloadButton } from '../../ui/PdfDownloadButton';
 import type { PdfDownloadFormat } from '../../../utils/pdfDownloadFormats';
 import { formatCurrencyAmount, formatQuantityNumber } from '../../../utils/currency';
+import { CashMovementsReportDialog } from './CashMovementsReportDialog';
 
 const today = new Date();
 const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -57,6 +58,7 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailExporting, setDetailExporting] = useState(false);
   const [error, setError] = useState('');
+  const [movementReportOpen, setMovementReportOpen] = useState(false);
 
   const loadReport = useCallback(async (nextFilters = filters) => {
     setLoading(true);
@@ -138,6 +140,14 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
 
   return (
     <div className="space-y-5 min-w-0">
+      {movementReportOpen && <CashMovementsReportDialog
+        initialDateFrom={filters.dateFrom}
+        initialDateTo={filters.dateTo}
+        initialRegisterId={filters.registerId}
+        branchId={filters.branchId}
+        registers={report.options.registers}
+        onClose={() => setMovementReportOpen(false)}
+      />}
       <Card className="border-border/50 shadow-sm">
         <CardHeader className="gap-3 pb-4">
           <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
@@ -151,6 +161,11 @@ export function HistoricalCashReport({ initialRegisterId, canExport = true }: { 
               <Button variant="outline" className="gap-2" onClick={() => void loadReport()} disabled={loading}>
                 <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} /> Actualizar
               </Button>
+              {canExport && (
+                <Button type="button" variant="outline" className="gap-2" onClick={() => setMovementReportOpen(true)}>
+                  <ListChecks className="size-4" /> Reporte de movimientos
+                </Button>
+              )}
               {canExport && (
                 <PdfDownloadButton
                   onDownload={(format) => void exportPdf(format)}
