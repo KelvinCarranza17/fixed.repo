@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { usePharmacyFlowEnabled } from '../../hooks/usePharmacyFlowEnabled';
 import { useQuery } from '@tanstack/react-query';
 import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 import { supplierPriceListsService } from '../../services/supplier-price-lists.service';
@@ -1071,6 +1072,7 @@ const buildPendingPurchaseCatalogFromRow = (row: PurchaseImportRow, priceCurrenc
 });
 
 export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, supplierCatalog = [], warehouseCatalog = [], selectedBranchId = '', productCatalog = [], productCategories = [], isSidebarCollapsed = true, pagination, onSearchChange, onStatusChange, purchaseAlert, targetId, onClearTargetId, initialStatus, prefillDoc, onPrefillHandled, onApprovedToReceipt }: Props) {
+  const pharmacyFlow = usePharmacyFlowEnabled();
   const guard = useSingleFlight();
   const { canPerform, user } = useAuth();
   const { units: measureUnits } = useProductCatalogOptions();
@@ -2592,7 +2594,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
   const handleSaveDoc = guard('handleSaveDoc', async (newStatus: 'DRAFT' | 'IN_PROCESS' = 'DRAFT') => {
     if (editingId === 'NEW' ? !canPerform('PURCHASES_ORDERS', 'create') : !canPerform('PURCHASES_ORDERS', 'edit')) return;
     if (!localDoc?.supplierId) return toast.error('Debe seleccionar un proveedor');
-    if (!fuelTrace && !String(localDoc.address || '').trim()) return toast.error('Debe ingresar la dirección');
+    if (!pharmacyFlow && !fuelTrace && !String(localDoc.address || '').trim()) return toast.error('Debe ingresar la dirección');
     if ((localDoc.items || []).length === 0) return toast.error('Debe agregar al menos un ítem');
     if ((localDoc.items || []).some((it: any) => !String(it.code || '').trim() || !String(it.name || '').trim())) {
       return toast.error('Cada ítem requiere código y nombre');
@@ -3033,6 +3035,51 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
     const isItemMasterFieldDisabled = (item: any) => Boolean(item.productId) || !canEditOrderItems;
     const financialTotals = calculateTotals((localDoc.items || []) as any[]);
     
+    const summaryCard = (
+          <Card className="rounded-2xl border-border/50" data-tour="purchases-form-summary">
+            <CardContent className="p-6 flex flex-col justify-center h-full space-y-4">
+              <p className="text-xs font-black uppercase tracking-widest text-foreground">Resumen Financiero</p>
+              {pricesLocked(editingId) ? <PriceUnlockForm onUnlock={() => setUnlockedOrderId(String(editingId))} /> : <div className="space-y-3">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Subtotal costo</span>
+                   <span className="text-right font-bold tabular-nums">
+                     {formatFinancialAmount(financialTotals.subtotal)}
+                     {renderEquivalent(financialTotals.subtotal)}
+                   </span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">IVA</span>
+                   <span className="text-right font-bold tabular-nums text-rose-500">
+                     {formatFinancialAmount(financialTotals.taxAmount)}
+                     {renderEquivalent(financialTotals.taxAmount)}
+                   </span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Retenciones</span>
+                   <span className="text-right font-bold tabular-nums text-amber-500">
+                     -{formatFinancialAmount(financialTotals.withholdingTotal)}
+                     {renderEquivalent(financialTotals.withholdingTotal, true)}
+                   </span>
+                </div>
+                <div className="border-t pt-3 border-border/50">
+                  <p className="text-[10px] text-foreground mb-2 font-bold uppercase tracking-widest">Impuestos por línea</p>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <p>IVA calculado por producto según tipo fiscal (Gravado/Exento/No Gravado)</p>
+                    <p>Retenciones calculadas por producto según tipo de retención</p>
+                  </div>
+                </div>
+                <div className="flex justify-between items-center text-base border-t pt-3 border-border/50">
+                  <span className="font-black uppercase text-xs tracking-widest">Total</span>
+                  <span className="font-black text-xl text-primary tabular-nums text-right">
+                      {formatFinancialAmount(financialTotals.total)}
+                      <span className="mt-1 block text-[10px] font-bold text-muted-foreground">{renderEquivalent(financialTotals.total)}</span>
+                  </span>
+                </div>
+              </div>}
+            </CardContent>
+          </Card>
+    );
+
     return (
       <div className="min-w-0 max-w-full space-y-6 animate-in slide-in-from-right duration-300" data-tour="purchases-form-title">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between flex-wrap gap-4">
@@ -3082,11 +3129,11 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-4">
+        <div className={pharmacyFlow ? 'grid gap-4' : 'grid md:grid-cols-2 gap-4'}>
           <Card className="rounded-2xl border-border/50" data-tour="purchases-form-data">
-            <CardContent className="p-6 space-y-3">
+            <CardContent className={pharmacyFlow ? 'p-4 space-y-3' : 'p-6 space-y-3'}>
               <p className="text-xs font-black uppercase tracking-widest text-foreground">Información General</p>
-              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+              <div className={cn('grid grid-cols-1 gap-3 text-sm sm:grid-cols-2', pharmacyFlow && 'items-start md:grid-cols-4')}>
                 {!isNew && (
                   <div>
                     <p className="text-[10px] text-foreground mb-1">Número</p>
@@ -3202,8 +3249,8 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                       </SelectContent>
                     </Select>
                   </div>
-                {!fuelTrace && <div className="order-2 col-span-2">
-                  <p className="text-[10px] text-foreground mb-1">Dirección</p>
+                {!fuelTrace && <div className={cn('order-2 col-span-2', pharmacyFlow && 'md:col-span-1')}>
+                  <p className="text-[10px] text-foreground mb-1">Dirección{pharmacyFlow ? ' (opcional)' : ''}</p>
                   <Input
                     disabled={isNew ? !canPerform('PURCHASES_ORDERS', 'create') : !canPerform('PURCHASES_ORDERS', 'edit')}
                     value={localDoc.address || ''}
@@ -3255,48 +3302,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border-border/50" data-tour="purchases-form-summary">
-            <CardContent className="p-6 flex flex-col justify-center h-full space-y-4">
-              <p className="text-xs font-black uppercase tracking-widest text-foreground">Resumen Financiero</p>
-              {pricesLocked(editingId) ? <PriceUnlockForm onUnlock={() => setUnlockedOrderId(String(editingId))} /> : <div className="space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Subtotal costo</span>
-                   <span className="text-right font-bold tabular-nums">
-                     {formatFinancialAmount(financialTotals.subtotal)}
-                     {renderEquivalent(financialTotals.subtotal)}
-                   </span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">IVA</span>
-                   <span className="text-right font-bold tabular-nums text-rose-500">
-                     {formatFinancialAmount(financialTotals.taxAmount)}
-                     {renderEquivalent(financialTotals.taxAmount)}
-                   </span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Retenciones</span>
-                   <span className="text-right font-bold tabular-nums text-amber-500">
-                     -{formatFinancialAmount(financialTotals.withholdingTotal)}
-                     {renderEquivalent(financialTotals.withholdingTotal, true)}
-                   </span>
-                </div>
-                <div className="border-t pt-3 border-border/50">
-                  <p className="text-[10px] text-foreground mb-2 font-bold uppercase tracking-widest">Impuestos por línea</p>
-                  <div className="text-xs text-muted-foreground space-y-1">
-                    <p>IVA calculado por producto según tipo fiscal (Gravado/Exento/No Gravado)</p>
-                    <p>Retenciones calculadas por producto según tipo de retención</p>
-                  </div>
-                </div>
-                <div className="flex justify-between items-center text-base border-t pt-3 border-border/50">
-                  <span className="font-black uppercase text-xs tracking-widest">Total</span>
-                  <span className="font-black text-xl text-primary tabular-nums text-right">
-                      {formatFinancialAmount(financialTotals.total)}
-                      <span className="mt-1 block text-[10px] font-bold text-muted-foreground">{renderEquivalent(financialTotals.total)}</span>
-                  </span>
-                </div>
-              </div>}
-            </CardContent>
-          </Card>
+          {!pharmacyFlow && summaryCard}
         </div>
 
         {fuelTrace && !isNew && <LinkedSalesList purchaseOrderId={String(localDoc.id)} version={`edit-${savedCodeVersion}`} />}
@@ -3304,7 +3310,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
         <Card className="rounded-2xl border-border/50" data-tour="purchases-form-items">
           <CardContent className="p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <p className="text-xs font-black uppercase tracking-widest text-foreground">Ítems de Orden</p>
+              <p className="text-xs font-black uppercase tracking-widest text-foreground">{pharmacyFlow ? 'Productos de orden' : 'Ítems de Orden'}</p>
               {canPerform('PURCHASES_ORDERS', 'import') && ((isNew && canPerform('PURCHASES_ORDERS', 'create')) || (!isNew && canPerform('PURCHASES_ORDERS', 'edit'))) && <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => setImportIntroOpen(true)} className="h-8 rounded-xl text-[10px] font-black uppercase tracking-widest">
                   <Upload className="mr-2 size-3" /> Importar productos
@@ -3314,7 +3320,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                   const newItems = [...(localDoc.items || []), { id: `new-${Date.now()}`, productId: '', code: '', name: '', category: '', categoryId: '', stockApplies: isServiceOrder ? false : false, stock: undefined, currentStock: 0, quantity: 1, unitPrice: 0, taxType: 'EXENTO', taxRate: 0, taxBase: 0, taxAmount: 0, withholdingType: 'NONE', withholdingRate: 0, withholdingBase: 0, accountId: '', total: 0 }];
                   setLocalDoc({ ...localDoc, items: newItems as any });
                 }} className="h-8 text-[10px] font-black uppercase tracking-widest rounded-xl">
-                  <Plus className="size-3 mr-2" /> Agregar Item
+                  <Plus className="size-3 mr-2" /> {pharmacyFlow ? 'Agregar producto' : 'Agregar Item'}
                 </Button>
               </div>}
             </div>
@@ -3323,13 +3329,13 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
               {(localDoc.items || []).map((item: any, idx: number) => (
                 <div key={item.id || idx} data-testid={`purchase-order-item-${idx}`} className="group relative min-w-0 rounded-2xl border-2 border-border/80 bg-card p-4 shadow-sm ring-1 ring-border/20 backdrop-blur-sm transition-all duration-200 hover:border-primary/50 hover:shadow-md">
                   {/* Selector acotado: queda en la cabecera y no consume una fila completa. */}
-                  <div className="flex min-w-0 flex-col gap-3 border-b border-border/30 pb-3 sm:flex-row sm:items-end sm:justify-between">
+                  <div className={cn('flex min-w-0 flex-col gap-3 border-b border-border/30 pb-3 sm:flex-row sm:justify-between', pharmacyFlow ? 'sm:items-start' : 'sm:items-end')}>
                     <div className="min-w-0 flex-1">
                       <p className="text-[9px] font-black uppercase tracking-widest text-foreground">Producto {idx + 1}</p>
                       {!item.productId && <p className="mt-1 text-[10px] font-medium text-foreground/70">Sin vincular · se creará como producto nuevo al recepcionar.</p>}
                     </div>
                     <div className="flex min-w-0 w-full items-end gap-2 sm:w-auto sm:max-w-[34rem] sm:flex-1">
-                      <div className="min-w-0 flex-1 sm:w-[28rem] sm:flex-none">
+                      <div className={cn('min-w-0 flex-1', !pharmacyFlow && 'sm:w-[28rem] sm:flex-none')}>
                         <div data-testid={`purchase-order-product-${idx}`}>
                         <Combobox
                           disabled={!canEditOrderItems}
@@ -3432,7 +3438,7 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                     <div className="col-span-1 min-w-0 xl:col-span-1">
                       <p className="text-[9px] font-black uppercase tracking-widest text-foreground mb-1">Stock actual</p>
                       <div className="h-8 flex items-center">
-                        {item.currentStock !== undefined ? (
+                        {item.currentStock !== undefined && (item.productId || !pharmacyFlow) ? (
                           <span className="flex h-8 items-center rounded-md border border-[var(--input-border)] bg-background px-3 text-xs font-black text-primary tabular-nums">{Number(item.currentStock).toLocaleString()}</span>
                         ) : (
                           <span className="text-xs text-muted-foreground/40">—</span>
@@ -3525,12 +3531,14 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
               ))}
               {(!localDoc.items || localDoc.items.length === 0) && (
                 <div className="text-center py-6 text-xs text-muted-foreground/50 italic border border-dashed border-border/50 rounded-xl bg-muted/10">
-                  No hay ítems registrados.
+                  {pharmacyFlow ? 'No hay productos registrados.' : 'No hay ítems registrados.'}
                 </div>
               )}
             </div>
           </CardContent>
         </Card>
+
+        {pharmacyFlow && summaryCard}
 
         <Dialog open={importIntroOpen} onOpenChange={setImportIntroOpen}>
           <DialogContent className="max-w-2xl rounded-2xl">
