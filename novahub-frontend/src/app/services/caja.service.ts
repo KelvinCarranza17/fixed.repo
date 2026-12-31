@@ -841,6 +841,17 @@ export const cajaService = {
     return res?.data !== undefined ? res.data : res;
   },
 
+  getPosOptions: async (): Promise<{ posCashMovement: boolean }> => {
+    const res = await api.get<any>('/caja/settings/pos-options');
+    const data = res?.data !== undefined ? res.data : res;
+    return { posCashMovement: data?.posCashMovement === true };
+  },
+
+  updatePosOptions: async (options: { posCashMovement: boolean }): Promise<{ posCashMovement: boolean }> => {
+    const res = await api.put<any>('/caja/settings/pos-options', options);
+    return res?.data !== undefined ? res.data : res;
+  },
+
   getMovementCategories: async (): Promise<CashMovementCategory[]> => {
     const res = await api.get<any>('/caja/settings/movement-categories');
     const data = res?.data !== undefined ? res.data : res;

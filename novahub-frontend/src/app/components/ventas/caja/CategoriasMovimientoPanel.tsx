@@ -4,6 +4,7 @@ import { CheckCircle2, Loader2, Plus, Tags, Trash2, X } from 'lucide-react';
 import { toast } from '@/app/services/toast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { cashMovementCategoriesKey, useCashMovementCategories } from '../../../hooks/useCashMovementCategories';
+import { posCashOptionsKey, usePosCashOptions } from '../../../hooks/usePosCashOptions';
 import { getApiErrorMessage } from '../../../services/api';
 import { cajaService, type CashMovementCategory } from '../../../services/caja.service';
 import { Button } from '../../ui/button';
@@ -21,6 +22,21 @@ export function CategoriasMovimientoPanel({ canConfigure }: { canConfigure: bool
   const [newOption, setNewOption] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const categories = drafts ?? query.data ?? [];
+  const posOptions = usePosCashOptions();
+  const [savingPos, setSavingPos] = useState(false);
+
+  const togglePosMovement = async (value: boolean) => {
+    setSavingPos(true);
+    try {
+      const saved = await cajaService.updatePosOptions({ posCashMovement: value });
+      queryClient.setQueryData(posCashOptionsKey(user?.clientTenantId || user?.tenantId), saved);
+      toast.success(value ? 'El botón de movimiento se muestra en Facturación por Caja' : 'Botón de movimiento oculto en Facturación por Caja');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Error al guardar el ajuste'));
+    } finally {
+      setSavingPos(false);
+    }
+  };
 
   const change = (next: CashMovementCategory[]) => setDrafts(next);
   const patch = (id: string, value: Partial<CashMovementCategory>) =>
@@ -61,6 +77,14 @@ export function CategoriasMovimientoPanel({ canConfigure }: { canConfigure: bool
       <p className="mt-1 text-[11px] text-muted-foreground">
         Clasifican las entradas y salidas del turno. Ejemplo: «Movimientos bancarios» con las opciones BAC, Lafise y Banpro.
       </p>
+
+      <div className="mt-3 flex min-w-0 items-start justify-between gap-3 rounded-xl border border-border/50 bg-background/40 px-3 py-2.5">
+        <label htmlFor="pos-cash-movement" className="min-w-0 cursor-pointer">
+          <span className="block text-xs font-bold text-foreground">Movimiento de caja en Facturación por Caja</span>
+          <span className="block text-[11px] text-muted-foreground">Muestra el botón «Movimiento» junto a «Arqueo», para registrar entradas y salidas sin ir a Control de Caja.</span>
+        </label>
+        <Switch id="pos-cash-movement" className="shrink-0" checked={posOptions.data?.posCashMovement === true} disabled={!canConfigure || savingPos || !posOptions.isSuccess} onCheckedChange={(value) => void togglePosMovement(value)} />
+      </div>
 
       <div className="mt-3 space-y-2.5">
         {query.isPending && <div className="flex justify-center py-4"><Loader2 className="size-5 animate-spin text-primary" /></div>}
