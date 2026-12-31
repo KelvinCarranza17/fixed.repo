@@ -80,7 +80,10 @@ import { BankAccountSelect } from '../ui/BankAccountSelect';
 import { CurrencySelector } from '../ui/CurrencySelector';
 import { SalesWarehouseStockHint } from './SalesWarehouseStockHint';
 import { SalesOtherLocationsDialog } from './SalesOtherLocationsDialog';
+import { UnifiedItemPicker, type UnifiedPickSelection } from './UnifiedItemPicker';
+import { useSalesPricingDefaults, useUnifiedSalesForm } from '../../hooks/useUnifiedSalesForm';
 import { getAvailableSalesStock, getSalesStockOptionLabel } from '../../utils/sales-stock';
+import type { SalesCatalogItem } from './SalesProductPicker';
 import { getCustomerFavorAmount, getMaximumCustomerFavorToApply } from '../../utils/customerBalance';
 import { allocatePaymentLinesToBalance, cashCoversPaymentChange, getPaymentChangeBase, getPaymentLinesDocumentAmount, getPaymentTotalBaseForSettlement, roundPaymentAmount } from '../../utils/paymentSettlement';
 import { splitFavorSurplus } from '../../utils/customerFavor';
@@ -581,11 +584,11 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
   const [priceListItems, setPriceListItems] = useState<Array<{ priceListId: string; productId: string; variantId?: string | null; price: number; currency: string; exchangeRate: number; basePrice: number }>>([]);
   const [selectedPriceListId, setSelectedPriceListId] = useState('');
   const [emitDate, setEmitDate] = useState(getTodayInputDate());
-  const [discountPercent, setDiscountPercent] = useState(0);
+  const [classicDiscountPercent, setDiscountPercent] = useState(0);
   const [extraCharges, setExtraCharges] = useState<SalesExtraChargeLine[]>([]);
   const [deliveryDescription, setDeliveryDescription] = useState('');
   const [deliveryAmount, setDeliveryAmount] = useState(0);
-  const [pricingMode, setPricingMode] = useState<PricingMode>('global');
+  const [classicPricingMode, setPricingMode] = useState<PricingMode>('global');
   const [irTaxId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
   const skipInitialProductSearchRef = useRef(false);
@@ -597,7 +600,14 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
   const [cartSessionRevision, setCartSessionRevision] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
-  const [includeTax, setIncludeTax] = useState(true);
+  const [classicIncludeTax, setIncludeTax] = useState(true);
+  // Diseño unificado: IVA y descuento salen de la preferencia del usuario (desmarcados por defecto).
+  const unifiedDesign = useUnifiedSalesForm();
+  const pricingDefaults = useSalesPricingDefaults();
+  const includeTax = unifiedDesign ? pricingDefaults.applyTax : classicIncludeTax;
+  const pricingMode: PricingMode = unifiedDesign ? pricingDefaults.pricingMode : classicPricingMode;
+  const discountPercent = unifiedDesign ? (pricingDefaults.applyDiscount ? pricingDefaults.discountPercent : 0) : classicDiscountPercent;
+  const [itemPickerOpen, setItemPickerOpen] = useState(false);
   const [catalogView, setCatalogView] = useState<CatalogViewMode>(getInitialCatalogView);
   const [showAvailabilityAction, setShowAvailabilityAction] = useState<boolean>(getInitialShowAvailability);
   const [showPayment, setShowPayment] = useState(false);
@@ -1678,7 +1688,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
           priceListId: selectedPriceListId || undefined,
           priceMissing,
           discount: 0,
-          taxRate: isService ? normalizeCatalogTaxRatePercent(product.taxRate) : NICARAGUA_IVA_RATE,
+          taxRate: unifiedDesign && pricingMode === 'individual' && !includeTax ? 0 : isService ? normalizeCatalogTaxRatePercent(product.taxRate) : NICARAGUA_IVA_RATE,
           lineTotal: calculateLineTotal(quantity, effectivePrice),
         },
       ];
@@ -1747,10 +1757,17 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
           priceMissing,
           discount: 0,
           // En modo global este valor solo indica si el servicio está gravado.
-          taxRate: isService ? normalizeCatalogTaxRatePercent(product.taxRate) : NICARAGUA_IVA_RATE,
+          taxRate: unifiedDesign && pricingMode === 'individual' && !includeTax ? 0 : isService ? normalizeCatalogTaxRatePercent(product.taxRate) : NICARAGUA_IVA_RATE,
           lineTotal: calculateLineTotal(quantity, effectivePrice),
         },
       ];
+    });
+  };
+
+  const addPickedItems = (selections: UnifiedPickSelection[]) => {
+    selections.forEach(({ product, variant, quantity }) => {
+      if (variant) handleVariantSelected(product as PosProduct, variant as PosProductVariant, quantity);
+      else addItem(product as PosProduct, quantity);
     });
   };
 
@@ -1984,6 +2001,16 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
 
   const changePricingMode = (mode: PricingMode) => {
     if (mode === pricingMode) return;
+    if (unifiedDesign) {
+      // No toca las marcas guardadas: solo ajusta las líneas al modo elegido.
+      setCart((current) => current.map((item) => {
+        const catalogRate = normalizeCatalogTaxRatePercent(productsById.get(item.productId)?.taxRate);
+        const taxRate = item.itemType === 'SERVICE' ? catalogRate : NICARAGUA_IVA_RATE;
+        return { ...item, discount: 0, taxRate: mode === 'individual' && !includeTax ? 0 : taxRate };
+      }));
+      pricingDefaults.update({ pricingMode: mode });
+      return;
+    }
     if (mode === 'individual') {
       setDiscountPercent(0);
       setCart((current) => current.map((item) => ({
@@ -2673,6 +2700,15 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
               }}
             />
 
+            {unifiedDesign ? (
+              <Card className="border-border/50 shadow-sm" data-tour="pos-catalog">
+                <CardContent className="p-4">
+                  <Button type="button" className="h-12 w-full gap-2 rounded-xl font-black" disabled={isRegisterDisabled} onClick={() => setItemPickerOpen(true)}>
+                    <Plus className="size-4" /> Agregar productos y servicios
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : (
             <Card className="border-border/50 shadow-sm" data-tour="pos-catalog">
               <CardContent className="p-5">
                 <div className="mb-4 space-y-3">
@@ -3014,6 +3050,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
                 )}
               </CardContent>
             </Card>
+            )}
 
             <Card className="border-border/50 shadow-sm" data-tour="pos-cart">
               <CardContent className="p-5">
@@ -3282,7 +3319,21 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
                   <Button type="button" size="sm" variant={pricingMode === 'global' ? 'default' : 'outline'} className="h-7 rounded-lg px-2 text-[10px]" onClick={() => changePricingMode('global')} disabled={isRegisterDisabled}>Global</Button>
                   <Button type="button" size="sm" variant={pricingMode === 'individual' ? 'default' : 'outline'} className="h-7 rounded-lg px-2 text-[10px]" onClick={() => changePricingMode('individual')} disabled={isRegisterDisabled}>Por producto</Button>
                 </div>
-                {pricingMode === 'global' ? (
+                {pricingMode === 'global' && unifiedDesign ? (
+                  <>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
+                      <input type="checkbox" className="size-4 accent-primary" checked={pricingDefaults.applyTax} disabled={isRegisterDisabled} onChange={(event) => pricingDefaults.update({ applyTax: event.target.checked })} />
+                      Aplicar IVA
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-bold">
+                      <input type="checkbox" className="size-4 accent-primary" checked={pricingDefaults.applyDiscount} disabled={isRegisterDisabled} onChange={(event) => pricingDefaults.update({ applyDiscount: event.target.checked })} />
+                      Aplicar descuento
+                    </label>
+                    {pricingDefaults.applyDiscount && (
+                      <Input type="number" min={0} max={100} value={pricingDefaults.discountPercent || ''} placeholder="0" aria-label="Porcentaje de descuento" className="h-10 rounded-xl" disabled={isRegisterDisabled} onChange={(event) => pricingDefaults.update({ discountPercent: normalizeDiscountPercent(event.target.value) })} />
+                    )}
+                  </>
+                ) : pricingMode === 'global' ? (
                   <>
                     <div className="space-y-1.5">
                       <Label className="text-[10px] uppercase font-black tracking-widest text-muted-foreground">Aplicar Descuento (%)</Label>
@@ -3345,7 +3396,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
               </CardContent>
             </Card>
 
-            <Card className="border-border/50 shadow-sm" data-tour="pos-history">
+            {!unifiedDesign && <Card className="border-border/50 shadow-sm" data-tour="pos-history">
               <CardContent className="p-5">
                 <h3 className="text-sm font-black uppercase tracking-tight flex items-center gap-2 mb-3">
                   <Clock className="size-4 text-primary" /> Historial Reciente por Caja
@@ -3393,7 +3444,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
 </div>
           </div>
         )}
@@ -3870,7 +3921,26 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
         </div>
         );
       })()}
-      {showTutorial && <GuidedTour steps={POS_TOUR_STEPS} onClose={() => setShowTutorial(false)} title="Facturación por Caja" />}
+      {itemPickerOpen && (
+        <UnifiedItemPicker
+          open={itemPickerOpen}
+          onOpenChange={setItemPickerOpen}
+          title="Agregar a la venta"
+          products={products as unknown as SalesCatalogItem[]}
+          warehouseId={selectedWarehouseId}
+          warehouseName={warehouseOptions.find((warehouse) => warehouse.id === selectedWarehouseId)?.name}
+          getPriceLabel={(product, variant) => {
+            const isService = (product as PosProduct).itemType === 'SERVICE';
+            const price = getConfiguredPrice(selectedPriceListId, product.id, isService ? null : variant?.id, isService);
+            return price === undefined ? 'Sin precio' : formatCurrency(price);
+          }}
+          getQuantityInDocument={(productId, variantId) => cart.filter((item) => item.productId === productId && (!variantId || item.variantId === variantId)).reduce((sum, item) => sum + Number(item.quantity || 0), 0)}
+          otherLocationsPermissionModule="RETAIL_POS"
+          onOutOfStock={canViewPosOtherLocations ? (product) => handleAddOrCheck(product as PosProduct) : undefined}
+          onConfirm={addPickedItems}
+        />
+      )}
+      {showTutorial && <GuidedTour steps={unifiedDesign ? POS_TOUR_STEPS.filter((step) => !step.target.includes('pos-history')) : POS_TOUR_STEPS} onClose={() => setShowTutorial(false)} title="Facturación por Caja" />}
       <ConfirmDialog
         open={duplicateMatches.length > 0}
         onOpenChange={(open) => {

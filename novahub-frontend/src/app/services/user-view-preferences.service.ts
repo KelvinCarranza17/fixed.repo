@@ -9,6 +9,11 @@ export interface UserViewPreferenceValues {
   visibleKpiKeys?: string[];
   /** Registros por página elegidos en la vista. */
   pageSize?: number;
+  /** Marcas de IVA y descuento de los formularios de Ventas. */
+  applyTax?: boolean;
+  applyDiscount?: boolean;
+  discountPercent?: number;
+  pricingMode?: 'global' | 'individual';
   columnOrders?: Record<string, string[]>;
   accountOrders?: Record<string, string[]>;
   itemPositions?: Record<string, string>;
