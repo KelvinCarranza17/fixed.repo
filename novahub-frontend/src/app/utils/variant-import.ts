@@ -65,6 +65,9 @@ export type VariantImportStock = {
   unitCost?: number;
   currency?: string;
   exchangeRate?: number;
+  lotNumber?: string;
+  /** Fecha AAAA-MM-DD. Si el texto no se pudo interpretar se conserva tal cual para rechazar la fila. */
+  expirationDate?: string;
 };
 
 export type VariantImportAttributeRow = {
@@ -148,6 +151,8 @@ const aliases: Record<string, string[]> = {
   unitCost: ['costo entrada', 'costo ingreso', 'unit cost', 'entry cost'],
   costCurrency: ['moneda costo', 'currency'],
   costExchangeRate: ['tasa costo', 'exchange rate'],
+  lotNumber: ['lote', 'numero de lote', 'lot'],
+  expirationDate: ['fecha de vencimiento', 'vencimiento', 'fecha vencimiento', 'expiration date'],
   attributeName: ['atributo', 'nombre atributo', 'attribute'],
   attributeValue: ['valor', 'valor atributo', 'opcion', 'opción', 'value'],
 };
@@ -182,6 +187,33 @@ const numberValue = (row: Record<string, any>, key: string) => {
   if (value === undefined || value === null || String(value).trim() === '') return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
+};
+
+/**
+ * Acepta la celda de fecha de Excel, AAAA-MM-DD o DD/MM/AAAA. Devuelve el texto
+ * original cuando no es una fecha real, para que la validación lo rechace.
+ */
+const dateValue = (row: Record<string, any>, key: string) => {
+  const value = findValue(row, key);
+  if (value instanceof Date) {
+    // SheetJS puede entregar la medianoche con unos segundos de desfase.
+    return Number.isNaN(value.getTime()) ? undefined : new Date(value.getTime() + 12 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  if (typeof value === 'number') {
+    // Número de serie de Excel (días desde 1899-12-30).
+    const parsed = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
+    return value > 20000 && value < 80000 ? parsed.toISOString().slice(0, 10) : String(value);
+  }
+  const text = String(value ?? '').trim();
+  if (!text) return undefined;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/.exec(text);
+  const local = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
+  const parts = iso ? [iso[1], iso[2], iso[3]] : local ? [local[3], local[2], local[1]] : null;
+  if (!parts) return text;
+  const [year, month, day] = parts.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return text;
+  return date.toISOString().slice(0, 10);
 };
 
 const yesValue = (value: unknown, defaultValue = true) => {
@@ -388,6 +420,8 @@ export function parseVariantImportWorkbook(
     unitCost: numberValue(row, 'unitPrice') ?? numberValue(row, 'unitCost'),
     currency: textValue(row, 'costCurrency').toUpperCase() || undefined,
     exchangeRate: numberValue(row, 'costExchangeRate'),
+    lotNumber: textValue(row, 'lotNumber') || undefined,
+    expirationDate: dateValue(row, 'expirationDate'),
   })).filter((row) => row.variantSku || row.productCode || row.warehouse);
 
   if (options.purchaseOrder && stock.some((row) => String(row.warehouse || '').trim())) {
@@ -440,11 +474,9 @@ export function buildVariantImportPreviewRows(catalog: VariantImportCatalog) {
       : stockRows.filter((row) => row.variantSku.toLowerCase() === product.code.toLowerCase());
     const simpleStock = simpleStockRows.reduce((total, row) => total + Number(row.quantity || 0), 0);
     const simpleMinStock = simpleStockRows.reduce((maximum, row) => Math.max(maximum, Number(row.minStock || 0)), 0);
-    const simpleWarehouse = simpleStockRows.length === 1
-      ? simpleStockRows[0].warehouse
-      : simpleStockRows.length > 1
-        ? 'Varias bodegas'
-        : '';
+    // Varias filas de una misma bodega (un lote por fila) siguen siendo una bodega.
+    const simpleWarehouses = [...new Set(simpleStockRows.map((row) => String(row.warehouse || '').trim()).filter(Boolean))];
+    const simpleWarehouse = simpleWarehouses.length > 1 ? 'Varias bodegas' : simpleWarehouses[0] || '';
     const variantWarehouses = [...new Set(stockRows.map((row) => String(row.warehouse || '').trim()).filter(Boolean))];
     const variantWarehouse = variantWarehouses.length === 1
       ? variantWarehouses[0]

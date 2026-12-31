@@ -1017,7 +1017,7 @@ function ImportPreviewPage({
                 const selectValue = warehouseExists ? warehouse : '__invalid__';
                 return <div key={`${stockRow.productCode || ''}-${stockRow.variantSku}-${stockIndex}`} className="grid min-w-[720px] grid-cols-[minmax(130px,1fr)_minmax(170px,1.2fr)_80px_minmax(220px,1fr)_100px] items-center gap-2 border-b border-border/30 px-3 py-2 last:border-b-0">
                   <span className="truncate font-mono text-xs">{stockRow.productCode || '—'}</span>
-                  <span className="truncate font-mono text-xs font-semibold">{stockRow.variantSku || '—'}</span>
+                  <span className="min-w-0 font-mono text-xs font-semibold"><span className="block truncate">{stockRow.variantSku || '—'}</span>{(stockRow.lotNumber || stockRow.expirationDate) && <span className="block truncate text-[10px] font-normal text-muted-foreground" title={`Lote ${stockRow.lotNumber || '—'}`}>Lote {stockRow.lotNumber || '—'}</span>}{stockRow.expirationDate && <span className="block text-[10px] font-normal text-muted-foreground">Vence {stockRow.expirationDate}</span>}</span>
                   <span className="text-right text-xs tabular-nums">{formatInventoryQuantity(stockRow.quantity || 0)}</span>
                   <Select value={selectValue} onValueChange={(value) => onStockWarehouseUpdate(stockIndex, value)} disabled={importing}>
                     <SelectTrigger className={`h-8 min-w-0 text-xs ${warehouseExists ? '' : 'border-warning/60 text-warning'}`}><SelectValue placeholder="Seleccionar bodega" /></SelectTrigger>
@@ -3263,6 +3263,8 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
         ...importPriceLists.map((list) => getProductPrice(product, list)),
         ...(canViewInventoryCost ? [convertBaseAmount(product.costPrice)] : []),
         product.trackSeries ?? product.details?.trackSeries ?? false ? 'SI' : 'NO',
+        // Se exporta en porcentaje para que la reimportación conserve el IVA.
+        product.taxRate === undefined || product.taxRate === null ? '' : Number((Number(product.taxRate) > 1 ? Number(product.taxRate) : Number(product.taxRate) * 100).toFixed(2)),
       ]);
       const variantHeaders = ['Código producto', 'SKU variante', 'Nombre variante', ...(canViewInventoryCost ? ['Costo variante'] : [])];
       const variantRows = customVariants.map(({ product, variant }) => [
@@ -3440,6 +3442,13 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
       const advancedStockError = advancedStockIssue
         ? `Inventario ${String(advancedStockIssue.variantSku || advancedStockIssue.productCode || '').trim() || 'sin SKU'}: ${!String(advancedStockIssue.warehouse || '').trim() ? 'bodega requerida' : !warehouseNames.has(String(advancedStockIssue.warehouse || '').trim().toLowerCase()) ? 'bodega no encontrada' : !Number.isFinite(Number(advancedStockIssue.quantity ?? 0)) || Number(advancedStockIssue.quantity ?? 0) < 0 ? 'stock inicial inválido' : 'fila inválida'}`
         : '';
+      // El lote y su vencimiento solo cuentan en filas con existencia.
+      const advancedLotIssue = advancedStockRows.find((stockRow: any) => Number(stockRow?.quantity ?? 0) > 0
+        && ((stockRow?.expirationDate && !/^\d{4}-\d{2}-\d{2}$/.test(stockRow.expirationDate))
+          || (stockRow?.expirationDate && !String(stockRow?.lotNumber || '').trim())));
+      const advancedLotError = advancedLotIssue
+        ? `Inventario ${String(advancedLotIssue.variantSku || advancedLotIssue.productCode || '').trim()}: ${!/^\d{4}-\d{2}-\d{2}$/.test(advancedLotIssue.expirationDate) ? 'fecha de vencimiento inválida (usa DD/MM/AAAA)' : 'indica el lote de la fecha de vencimiento'}`
+        : '';
       const advancedStockSummaryOnly = !isServiceView && Boolean(row._advanced) && Array.isArray(row._stockRows);
       const stock = Number(row.initialStock || 0);
       const advancedStockCostIssue = advancedStockRows.find((stockRow: any) => {
@@ -3485,6 +3494,7 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
          invalidPrice ? `Precio ${invalidPrice[0]} inválido` : !hasAtLeastOnePrice ? 'Debe incluir al menos un precio de venta' : '',
          !isServiceView && (!Number.isFinite(stock) || stock < 0 ? 'Stock inicial inválido' : !warehouseExists ? 'Bodega no encontrada' : !warehouseOk ? 'Selecciona una bodega para el stock inicial' : ''),
          advancedStockError,
+         advancedLotError,
        ].filter(Boolean);
        const imageStatus = archiveName ? (code && entries.has(productImageKey(code)) ? 'matched' : 'missing') : 'none';
       const warningParts = [
