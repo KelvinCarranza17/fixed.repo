@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronDown, ChevronRight, PackagePlus, PackageX, Search, Sparkles, TrendingDown, Wallet } from 'lucide-react';
@@ -37,7 +39,6 @@ const URGENCY_FILTERS: Array<{ id: ReplenishmentUrgency | 'ALL'; label: string }
   { id: 'OVERSTOCK', label: 'Sobrestock' },
   { id: 'NO_MOVEMENT', label: 'Sin movimiento' },
 ];
-const PAGE_SIZES = [50, 100, 200] as const;
 const number = (value: number, digits = 0) => value.toLocaleString('es-NI', { maximumFractionDigits: digits });
 
 /**
@@ -57,7 +58,7 @@ export function ReposicionView({ warehouses }: Props) {
   const [onlyActionable, setOnlyActionable] = useState(true);
   const [warehouseId, setWarehouseId] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(50);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('inventory.replenishment');
   const [coverDays, setCoverDays] = useState('30');
   const [serviceLevel, setServiceLevel] = useState('95');
   const [leadTime, setLeadTime] = useState('7');
@@ -82,7 +83,7 @@ export function ReposicionView({ warehouses }: Props) {
       page, pageSize,
       coverDays: applied.coverDays, serviceLevel: applied.serviceLevel, leadTimeDays: applied.leadTime,
     }, signal),
-    { placeholderData: keepPreviousData, staleTime: 30_000 },
+    { placeholderData: keepPreviousData, staleTime: 30_000, enabled: pageSizeReady },
   );
   const rows = useMemo(() => query.data?.data ?? [], [query.data]);
   const summary = query.data?.summary;
@@ -344,8 +345,8 @@ export function ReposicionView({ warehouses }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-xs">
               <span>{number(meta.total)} artículo(s) · página {meta.page} de {meta.totalPages}</span>
               <div className="flex items-center gap-2">
-                <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number]); setPage(1); }} className="h-8 rounded-md border border-input bg-background px-2" aria-label="Filas por página">
-                  {PAGE_SIZES.map((size) => <option key={size} value={size}>{size} por página</option>)}
+                <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-8 rounded-md border border-input bg-background px-2" aria-label="Filas por página">
+                  {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size} por página</option>)}
                 </select>
                 <Button type="button" size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Anterior</Button>
                 <Button type="button" size="sm" variant="outline" disabled={page >= meta.totalPages} onClick={() => setPage((current) => current + 1)}>Siguiente</Button>

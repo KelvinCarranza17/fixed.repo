@@ -61,6 +61,20 @@ import { ControlDashboardCajaView } from './ventas/ControlDashboardCajaView';
 import { PriceListsView } from './ventas/PriceListsView';
 import { ConfiguracionVentasView } from './ventas/ConfiguracionVentasView';
 import { VendedoresView } from './ventas/VendedoresView';
+import { useSectionPageSize } from '../hooks/useSectionPageSize';
+import { DEFAULT_PAGE_SIZE } from '../utils/pageSize';
+
+/** Vista cuya preferencia de «registros por página» usa cada sección con lista. */
+const PAGE_SIZE_VIEW_KEYS: Record<string, string> = {
+  clientes: 'sales.customers',
+  estimaciones: 'sales.estimates',
+  'ordenes-venta': 'sales.orders',
+  facturas: 'sales.invoices',
+  'pagos-recibidos': 'sales.received-payments',
+  'facturas-recurrentes': 'sales.recurring-invoices',
+  'devoluciones-venta': 'sales.returns',
+  'notas-credito': 'sales.credit-notes',
+};
 
 const SALES_SECTIONS = [
   { id: 'clientes', label: 'Clientes', icon: Users, description: 'Directorio y datos comerciales', requiredModules: ['SALES_CLIENTS'] },
@@ -171,17 +185,22 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   
   const tenantKey = user?.tenantId || 'anonymous';
   const toArray = (response: any) => Array.isArray(response) ? response : (response?.data || []);
-  const [paginationState, setPaginationState] = useState<Record<string, { page: number; pageSize: SalesPageSize }>>({});
+  const [paginationState, setPaginationState] = useState<Record<string, { page: number }>>({});
+  const [activePageSize, setActivePageSize, pageSizeReady] = useSectionPageSize(PAGE_SIZE_VIEW_KEYS[activeSection] ?? 'sales.customers');
   const [ordersStatusFilter, setOrdersStatusFilter] = useState<OrderStatusFilter>('ALL');
-  const pageFor = (section: string) => paginationState[section] || { page: 1, pageSize: 200 as SalesPageSize };
+  const pageFor = (section: string) => ({
+    page: paginationState[section]?.page || 1,
+    pageSize: section === activeSection ? activePageSize : DEFAULT_PAGE_SIZE,
+  });
   const updatePage = (section: string, page: number) => setPaginationState((current) => ({
     ...current,
-    [section]: { ...pageFor(section), page: Math.max(1, page) },
+    [section]: { page: Math.max(1, page) },
   }));
-  const updatePageSize = (section: string, pageSize: SalesPageSize) => setPaginationState((current) => ({
-    ...current,
-    [section]: { page: 1, pageSize },
-  }));
+  // Solo la sección visible pinta su selector, así que la preferencia activa es la suya.
+  const updatePageSize = (section: string, pageSize: SalesPageSize) => {
+    setActivePageSize(pageSize);
+    updatePage(section, 1);
+  };
   const updateSearch = (section: string, value: string) => {
     setSearchState((current) => ({ ...current, [section]: value }));
     updatePage(section, 1);
@@ -249,7 +268,10 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const returnsPage = pageFor('devoluciones-venta');
   const creditNotesPage = pageFor('notas-credito');
   const isReturnInvoiceCatalog = activeSection === 'devoluciones-venta';
-  const invoiceQueryPage = isReturnInvoiceCatalog ? { page: 1, pageSize: 200 } : invoicesPage;
+  // Órdenes de venta reutiliza esta consulta como apoyo y necesita el lote amplio.
+  const invoiceQueryPage = isReturnInvoiceCatalog ? { page: 1, pageSize: 200 }
+    : activeSection === 'facturas' ? invoicesPage
+    : { ...invoicesPage, pageSize: 200 };
   const customersDates = dateFor('clientes');
   const estimatesDates = dateFor('estimaciones');
   const ordersDates = dateFor('ordenes-venta');
@@ -265,7 +287,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const customersListQuery = useQuery({
     queryKey: ['sales', 'customers', tenantKey, customersPage.page, customersPage.pageSize, searchFor('clientes'), customersDates.dateFrom, customersDates.dateTo],
     queryFn: ({ signal }) => customersService.getAll({ page: customersPage.page, pageSize: customersPage.pageSize, search: searchFor('clientes'), ...customersDates }, signal),
-    enabled: canViewSalesSection('clientes') && activeSection === 'clientes',
+    enabled: canViewSalesSection('clientes') && activeSection === 'clientes' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const customersSummaryQuery = useQuery({
@@ -295,7 +317,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const estimatesQuery = useQuery({
     queryKey: ['sales', 'estimates', tenantKey, estimatesPage.page, estimatesPage.pageSize, searchFor('estimaciones'), estimatesDates.dateFrom, estimatesDates.dateTo, selectedBranchId],
     queryFn: ({ signal }) => estimatesService.getAll({ page: estimatesPage.page, pageSize: estimatesPage.pageSize, search: searchFor('estimaciones'), ...estimatesDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('estimaciones') && activeSection === 'estimaciones',
+    enabled: canViewSalesSection('estimaciones') && activeSection === 'estimaciones' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const estimatesSummaryQuery = useQuery({
@@ -307,7 +329,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const ordersQuery = useQuery({
     queryKey: ['sales', 'orders', tenantKey, ordersPage.page, ordersPage.pageSize, searchFor('ordenes-venta'), ordersDates.dateFrom, ordersDates.dateTo, selectedBranchId, ordersStatusParam],
     queryFn: ({ signal }) => salesOrdersService.getAll({ page: ordersPage.page, pageSize: ordersPage.pageSize, search: searchFor('ordenes-venta'), status: ordersStatusParam, ...ordersDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('ordenes-venta') && activeSection === 'ordenes-venta',
+    enabled: canViewSalesSection('ordenes-venta') && activeSection === 'ordenes-venta' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const ordersSummaryQuery = useQuery({
@@ -323,7 +345,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
     queryFn: ({ signal }) => isReturnInvoiceCatalog
         ? invoicesService.getAll({ page: 1, pageSize: 200, excludeReturned: true, ...branchFilter }, signal)
       : invoicesService.getAll({ page: invoiceQueryPage.page, pageSize: invoiceQueryPage.pageSize, search: searchFor('facturas'), ...invoicesDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('facturas') && needsInvoices,
+    enabled: canViewSalesSection('facturas') && needsInvoices && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const invoicesSummaryQuery = useQuery({
@@ -335,7 +357,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const paymentsQuery = useQuery({
     queryKey: ['sales', 'payments', tenantKey, paymentsPage.page, paymentsPage.pageSize, searchFor('pagos-recibidos'), paymentsDates.dateFrom, paymentsDates.dateTo, selectedBranchId, activePaymentSource],
     queryFn: ({ signal }) => paymentsService.getAll({ page: paymentsPage.page, pageSize: paymentsPage.pageSize, search: searchFor('pagos-recibidos'), ...paymentsDates, ...branchFilter, paymentSource: activePaymentSource, excludeReconciliations: true }, signal),
-    enabled: canViewSalesSection('pagos-recibidos') && activeSection === 'pagos-recibidos',
+    enabled: canViewSalesSection('pagos-recibidos') && activeSection === 'pagos-recibidos' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const paymentsSummaryQuery = useQuery({
@@ -347,7 +369,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const recurringQuery = useQuery({
     queryKey: ['sales', 'recurring-invoices', tenantKey, recurringPage.page, recurringPage.pageSize, searchFor('facturas-recurrentes'), recurringDates.dateFrom, recurringDates.dateTo, selectedBranchId],
     queryFn: ({ signal }) => recurringInvoicesService.getAll({ page: recurringPage.page, pageSize: recurringPage.pageSize, search: searchFor('facturas-recurrentes'), ...recurringDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('facturas-recurrentes') && activeSection === 'facturas-recurrentes',
+    enabled: canViewSalesSection('facturas-recurrentes') && activeSection === 'facturas-recurrentes' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const recurringUpcomingDateKey = (() => {
@@ -376,7 +398,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const returnsQuery = useQuery({
     queryKey: ['sales', 'returns', tenantKey, returnsPage.page, returnsPage.pageSize, searchFor('devoluciones-venta'), returnsDates.dateFrom, returnsDates.dateTo, selectedBranchId],
     queryFn: ({ signal }) => salesReturnsService.getAll({ page: returnsPage.page, pageSize: returnsPage.pageSize, search: searchFor('devoluciones-venta'), ...returnsDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('devoluciones-venta') && activeSection === 'devoluciones-venta',
+    enabled: canViewSalesSection('devoluciones-venta') && activeSection === 'devoluciones-venta' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const returnsSummaryQuery = useQuery({
@@ -394,7 +416,7 @@ export function VentasPage({ activeSubModule, onSubModuleChange, isSidebarCollap
   const creditDocumentsQuery = useQuery({
     queryKey: ['sales', 'credit-documents', tenantKey, creditNotesPage.page, creditNotesPage.pageSize, searchFor('notas-credito'), creditNotesDates.dateFrom, creditNotesDates.dateTo, selectedBranchId],
     queryFn: ({ signal }) => creditDocumentsService.getAll({ page: creditNotesPage.page, pageSize: creditNotesPage.pageSize, search: searchFor('notas-credito'), ...creditNotesDates, ...branchFilter }, signal),
-    enabled: canViewSalesSection('notas-credito') && activeSection === 'notas-credito',
+    enabled: canViewSalesSection('notas-credito') && activeSection === 'notas-credito' && pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const creditNotesSummaryQuery = useQuery({

@@ -12,6 +12,9 @@ import { Badge } from './ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { useTenantQuery } from '../hooks/useTenantQuery';
+import { useStoredPageSize } from '../hooks/useStoredPageSize';
+import { PageSizeSelect } from './ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../utils/pageSize';
 import { useImpersonation } from '../contexts/ImpersonationContext';
 import { useAuth } from '../contexts/AuthContext';
 import { safeGetItem, safeSetItem } from '../services/safe-storage';
@@ -208,6 +211,7 @@ export function ManagerPage() {
   const [usersActivitySearch, setUsersActivitySearch] = useState('');
   const [usersActivityModule, setUsersActivityModule] = useState('');
   const [usersActivityPage, setUsersActivityPage] = useState(1);
+  const [usersActivityPageSize, setUsersActivityPageSize] = useStoredPageSize('manager.users-activity');
   const [catalogSourceBranchId, setCatalogSourceBranchId] = useState('');
   const [catalogProductIds, setCatalogProductIds] = useState<string[]>([]);
   const [catalogTargetBranchIds, setCatalogTargetBranchIds] = useState<string[]>([]);
@@ -448,12 +452,12 @@ export function ManagerPage() {
     { enabled: Boolean(groupId) && ((section === 'users' && usersTab === 'users' && canViewManagerUsers) || (section === 'settings' && settingsView === 'audit' && canViewManagerUsers)) },
   );
   const usersActivityQuery = useTenantQuery(
-    ['manager-users-activity', groupId, selectedBusinessUnitId || 'all', effectiveSelectedBranchId || 'all', usersActivityPage, usersActivitySearch, usersActivityModule],
+    ['manager-users-activity', groupId, selectedBusinessUnitId || 'all', effectiveSelectedBranchId || 'all', usersActivityPage, usersActivityPageSize, usersActivitySearch, usersActivityModule],
     (signal) => enterpriseGroupsService.getUserActivity(groupId, {
       branchId: effectiveSelectedBranchId || undefined,
       businessUnitId: selectedBusinessUnitId || undefined,
       page: usersActivityPage,
-      pageSize: 25,
+      pageSize: usersActivityPageSize,
       search: usersActivitySearch || undefined,
       module: usersActivityModule || undefined,
     }, signal),
@@ -665,7 +669,7 @@ export function ManagerPage() {
           {usersTab === 'managers' && (canViewManagerAssignments || canConfigureManagers) && <ManagersContent {...managersContentProps} showForm={false} showList />}
           {usersTab === 'access' && canConfigureManagers && <ManagersContent {...managersContentProps} showForm showList={false} />}
         </div>}
-        {section === 'settings' && settingsView === 'audit' && canViewManagerAudit && <UsersContent showActivity auditOnly data={usersQuery.data || []} loading={usersQuery.isLoading} error={usersQuery.error} activity={usersActivityQuery.data} activityLoading={usersActivityQuery.isLoading} activityError={usersActivityQuery.error} activitySearch={usersActivitySearch} activityModule={usersActivityModule} activityPage={usersActivityPage} setActivitySearch={(value) => { setUsersActivitySearch(value); setUsersActivityPage(1); }} setActivityModule={(value) => { setUsersActivityModule(value); setUsersActivityPage(1); }} activityBusinessUnitId={selectedBusinessUnitId} activityBranchId={effectiveSelectedBranchId} activityBusinessUnits={businessUnits} activityBranches={branchOptions} setActivityBusinessUnitId={(value) => { setSelectedBusinessUnitId(value); setSelectedBranchId(''); setUsersActivityPage(1); }} setActivityBranchId={(value) => { setSelectedBranchId(value); setUsersActivityPage(1); }} onActivityPageChange={setUsersActivityPage} canEditUsers={canEditBranchUsers} canManageManagers={canManageManagersFromUsers} onEditUser={setEditingBranchUser} onToggleUser={() => undefined} togglingUserId="" onCreateManager={() => undefined} />}
+        {section === 'settings' && settingsView === 'audit' && canViewManagerAudit && <UsersContent showActivity auditOnly data={usersQuery.data || []} loading={usersQuery.isLoading} error={usersQuery.error} activity={usersActivityQuery.data} activityLoading={usersActivityQuery.isLoading} activityError={usersActivityQuery.error} activitySearch={usersActivitySearch} activityModule={usersActivityModule} activityPage={usersActivityPage} setActivitySearch={(value) => { setUsersActivitySearch(value); setUsersActivityPage(1); }} setActivityModule={(value) => { setUsersActivityModule(value); setUsersActivityPage(1); }} activityBusinessUnitId={selectedBusinessUnitId} activityBranchId={effectiveSelectedBranchId} activityBusinessUnits={businessUnits} activityBranches={branchOptions} setActivityBusinessUnitId={(value) => { setSelectedBusinessUnitId(value); setSelectedBranchId(''); setUsersActivityPage(1); }} setActivityBranchId={(value) => { setSelectedBranchId(value); setUsersActivityPage(1); }} onActivityPageChange={setUsersActivityPage} activityPageSize={usersActivityPageSize} onActivityPageSizeChange={(size) => { setUsersActivityPageSize(size); setUsersActivityPage(1); }} canEditUsers={canEditBranchUsers} canManageManagers={canManageManagersFromUsers} onEditUser={setEditingBranchUser} onToggleUser={() => undefined} togglingUserId="" onCreateManager={() => undefined} />}
         {section === 'settings' && settingsView === 'pdf' && canViewManagerPdf && groupId && managerPdfDesignService && <PdfDocumentCustomizer managerScope tenantId={groupId} branchName={group?.name || 'Grupo empresarial'} companyName={group?.name || 'Grupo empresarial'} logo={group?.logo || null} canEdit={canEditManagerPdf} canCreate={canCreateManagerPdf} canDelete={canDeleteManagerPdf} canImport={canImportManagerPdf} designService={managerPdfDesignService} />}
         {section === 'catalog' && <CatalogContent data={sharedCatalogQuery.data || []} loading={sharedCatalogQuery.isLoading} branchOptions={branchOptions} sourceBranchId={catalogSourceBranchId} setSourceBranchId={setCatalogSourceBranchId} search={catalogSearch} setSearch={setCatalogSearch} products={catalogProducts} productsLoading={branchProductsQuery.isLoading} selectedProductIds={catalogProductIds} setSelectedProductIds={setCatalogProductIds} targetBranchIds={catalogTargetBranchIds} setTargetBranchIds={setCatalogTargetBranchIds} canShare={canCreateSharedCatalog} canEditCatalog={canEditSharedCatalog} onShare={() => shareCatalogMutation.mutate()} sharing={shareCatalogMutation.isPending} onUnshare={unshareMutation.mutate} unsharing={unshareMutation.isPending} onSync={syncMutation.mutate} syncing={syncMutation.isPending} />}
         {section === 'transfers' && <TransfersContent data={transfersQuery.data || []} loading={transfersQuery.isLoading} canApprove={canApproveManagerTransfers} approvingId={approveTransferMutation.isPending ? String(approveTransferMutation.variables || '') : ''} onApprove={setTransferToApprove} />}
@@ -949,7 +953,7 @@ function auditTone(action: unknown) {
   return 'border-primary/20 bg-primary/10 text-primary';
 }
 
-function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loading, error, activity, activityLoading, activityError, activitySearch, activityModule, activityPage, setActivitySearch, setActivityModule, activityBusinessUnitId, activityBranchId, activityBusinessUnits, activityBranches, setActivityBusinessUnitId, setActivityBranchId, onActivityPageChange, canEditUsers, canManageManagers, onEditUser, onToggleUser, togglingUserId, onCreateManager }: {
+function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loading, error, activity, activityLoading, activityError, activitySearch, activityModule, activityPage, setActivitySearch, setActivityModule, activityBusinessUnitId, activityBranchId, activityBusinessUnits, activityBranches, setActivityBusinessUnitId, setActivityBranchId, onActivityPageChange, activityPageSize = DEFAULT_PAGE_SIZE, onActivityPageSizeChange, canEditUsers, canManageManagers, onEditUser, onToggleUser, togglingUserId, onCreateManager }: {
   auditOnly?: boolean;
   showActivity?: boolean;
   data: any[];
@@ -970,6 +974,8 @@ function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loadi
   setActivityBusinessUnitId: (value: string) => void;
   setActivityBranchId: (value: string) => void;
   onActivityPageChange: (value: number) => void;
+  activityPageSize?: number;
+  onActivityPageSizeChange?: (value: number) => void;
   canEditUsers: boolean;
   canManageManagers: boolean;
   onEditUser: (user: any) => void;
@@ -980,7 +986,7 @@ function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loadi
   const activityItems = activity?.items || [];
   const activityModules = useMemo(() => [...new Set(activityItems.map((item) => item.module).filter(Boolean))].sort(), [activityItems]);
   const totalActivity = Number(activity?.total || 0);
-  const activityStart = totalActivity ? ((activity?.page || activityPage) - 1) * (activity?.pageSize || 25) + 1 : 0;
+  const activityStart = totalActivity ? ((activity?.page || activityPage) - 1) * (activity?.pageSize || activityPageSize) + 1 : 0;
   const activityEnd = totalActivity ? Math.min(activityStart + (activity?.items.length || 0) - 1, totalActivity) : 0;
   const formatActivityDate = (value: string) => new Intl.DateTimeFormat('es-NI', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
   const clearActivityFilters = () => {
@@ -1044,7 +1050,7 @@ function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loadi
 
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="rounded-md px-3 py-1">{formatNumber(totalActivity)} eventos</Badge>
-          <Badge variant="outline" className="rounded-md px-3 py-1">{activity?.pageSize || 25} por página</Badge>
+          <Badge variant="outline" className="rounded-md px-3 py-1">{activity?.pageSize || activityPageSize} por página</Badge>
           {totalActivity > 0 && <span className="ml-auto text-xs font-semibold text-muted-foreground">Mostrando {activityStart}–{activityEnd}</span>}
         </div>
 
@@ -1062,7 +1068,7 @@ function UsersContent({ auditOnly = false, showActivity = auditOnly, data, loadi
 
         {totalActivity > 0 && <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-4">
           <p className="text-xs text-muted-foreground">Página {activity?.page || activityPage} de {activity?.totalPages || 1}</p>
-          <div className="flex items-center gap-2"><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={activityPage <= 1 || activityLoading} onClick={() => onActivityPageChange(Math.max(1, activityPage - 1))}><ChevronLeft className="size-4" /><span className="hidden sm:inline">Anterior</span></Button><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={activityPage >= (activity?.totalPages || 1) || activityLoading} onClick={() => onActivityPageChange(activityPage + 1)}><span className="hidden sm:inline">Siguiente</span><ChevronRight className="size-4" /></Button></div>
+          <div className="flex flex-wrap items-center gap-2">{onActivityPageSizeChange && <PageSizeSelect value={activityPageSize} onChange={onActivityPageSizeChange} />}<Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={activityPage <= 1 || activityLoading} onClick={() => onActivityPageChange(Math.max(1, activityPage - 1))}><ChevronLeft className="size-4" /><span className="hidden sm:inline">Anterior</span></Button><Button type="button" variant="outline" size="sm" className="rounded-xl" disabled={activityPage >= (activity?.totalPages || 1) || activityLoading} onClick={() => onActivityPageChange(activityPage + 1)}><span className="hidden sm:inline">Siguiente</span><ChevronRight className="size-4" /></Button></div>
         </div>}
       </CardContent>
     </Card>}

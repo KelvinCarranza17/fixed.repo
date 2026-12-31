@@ -8,6 +8,8 @@ import { MultiSelect } from '../ui/MultiSelect';
 import { toast } from '@/app/services/toast';
 import { priceListsService } from '../../services/price-lists.service';
 import { formatSalesAmount } from '../../utils/salesPriceList';
+import { ListPager } from '../ui/ListPager';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
 
 type RowList = { id: string; name: string };
 type RowProduct = { id: string; code: string; name: string; variants?: unknown[] };
@@ -32,13 +34,17 @@ interface Props<L extends RowList> {
   onSavePrice?: (listId: string, productId: string, price: number | null) => Promise<unknown>;
   /** Aviso corto bajo el nombre de la lista. */
   listNote?: (list: L) => string | null;
+  /** Vista donde se recuerdan los productos por página. */
+  preferenceKey?: string;
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const symbol = (currency: string) => (currency === 'USD' ? '$' : 'C$');
 
 /** Una fila por lista (cliente) y una columna por producto. El precio se edita tocando la celda. */
-export function PriceListRowsTable<L extends RowList>({ lists, products, items, canEdit, baseCurrency, onSaved, onHistory, tariffProducts = [], onVariants, onEdit, editTitle = 'Editar nombre y clientes', variantsForAll, onSavePrice, listNote }: Props<L>) {
+export function PriceListRowsTable<L extends RowList>({ lists, products, items, canEdit, baseCurrency, onSaved, onHistory, tariffProducts = [], onVariants, onEdit, editTitle = 'Editar nombre y clientes', variantsForAll, onSavePrice, listNote, preferenceKey = 'sales.price-lists' }: Props<L>) {
+  const [pageSize, setPageSize] = useStoredPageSize(preferenceKey);
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ listId: string; productId: string; value: string } | null>(null);
   const [saving, setSaving] = useState('');
@@ -52,7 +58,9 @@ export function PriceListRowsTable<L extends RowList>({ lists, products, items, 
   const term = plain(search.trim());
   // Con productos elegidos se muestran sus columnas y las listas que les tienen precio.
   const chosen = sorted.filter((product) => productIds.includes(product.id));
-  const columns = chosen.length ? chosen : sorted;
+  const matching = chosen.length ? chosen : sorted;
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(matching.length / pageSize)));
+  const columns = matching.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const rows = lists.filter((list) => (!term || plain(list.name).includes(term))
     && (!chosen.length || chosen.some((product) => prices.has(list.id + ':' + product.id) || variantPrices.has(list.id + ':' + product.id))));
 
@@ -147,5 +155,6 @@ export function PriceListRowsTable<L extends RowList>({ lists, products, items, 
         </tbody>
       </Table>
     </HorizontalTableScroller>
+    <ListPager page={currentPage} pageSize={pageSize} shown={columns.length} total={matching.length} itemLabel="productos" onPageChange={setPage} onPageSizeChange={setPageSize} />
   </div>;
 }

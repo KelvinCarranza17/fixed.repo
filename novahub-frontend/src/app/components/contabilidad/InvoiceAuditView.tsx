@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -74,6 +76,8 @@ export function InvoiceAuditView() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('accounting.invoice-audit');
+  const [histPageSize, setHistPageSize] = useStoredPageSize('accounting.invoice-audit-history');
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const [auditModal, setAuditModal] = useState<{ invoiceIds: string[]; observations: string; results: AuditResult[] | null; saving: boolean } | null>(null);
@@ -84,12 +88,12 @@ export function InvoiceAuditView() {
   const [reissueTarget, setReissueTarget] = useState<{ invoiceId: string; number: string; kind: AuditKind; replacementSearch: string; newInvoiceId: string; observations: string; saving: boolean } | null>(null);
 
   const listQuery = useQuery({
-    queryKey: ['invoice-audit', kind, search, auditStatus, dateFrom, dateTo, page],
+    queryKey: ['invoice-audit', kind, search, auditStatus, dateFrom, dateTo, page, pageSize],
     queryFn: ({ signal }) => contabilidadService.getInvoiceAuditList({
       kind, search: search || undefined,
       auditStatus: auditStatus === 'ALL' ? undefined : auditStatus,
       dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
-      page, pageSize: 20,
+      page, pageSize,
     }, signal),
     staleTime: 30_000, gcTime: 5 * 60_000, retry: 1,
     enabled: canViewInvoiceAudit,
@@ -98,9 +102,9 @@ export function InvoiceAuditView() {
   const [histAction, setHistAction] = useState('ALL');
   const [histPage, setHistPage] = useState(1);
   const historyQuery = useQuery({
-    queryKey: ['invoice-audit-history', kind, histAction, histPage],
+    queryKey: ['invoice-audit-history', kind, histAction, histPage, histPageSize],
     queryFn: ({ signal }) => contabilidadService.getInvoiceAuditHistory({
-      kind, action: histAction === 'ALL' ? undefined : histAction, page: histPage, pageSize: 20,
+      kind, action: histAction === 'ALL' ? undefined : histAction, page: histPage, pageSize: histPageSize,
     }, signal),
     staleTime: 30_000, gcTime: 5 * 60_000, retry: 1,
     enabled: canViewInvoiceAudit,
@@ -559,7 +563,8 @@ export function InvoiceAuditView() {
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               <span>Página {page} de {totalPages}</span><span>·</span><span>{total} factura(s)</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
               <Button variant="outline" size="sm" className="h-8" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
               <Button variant="outline" size="sm" className="h-8" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Siguiente</Button>
             </div>
@@ -639,7 +644,8 @@ export function InvoiceAuditView() {
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               <span>Página {histPage} de {histTotalPages}</span><span>·</span><span>{histTotal} evento(s)</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PageSizeSelect value={histPageSize} onChange={(size) => { setHistPageSize(size); setHistPage(1); }} />
               <Button variant="outline" size="sm" className="h-8" disabled={histPage <= 1} onClick={() => setHistPage(histPage - 1)}>Anterior</Button>
               <Button variant="outline" size="sm" className="h-8" disabled={histPage >= histTotalPages} onClick={() => setHistPage(histPage + 1)}>Siguiente</Button>
             </div>

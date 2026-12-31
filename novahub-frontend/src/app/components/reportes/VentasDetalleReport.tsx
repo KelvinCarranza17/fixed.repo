@@ -5,6 +5,8 @@ import { toast } from '@/app/services/toast';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { fetchAllReportPages, useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { creditNotesService, invoicesService, salesReturnsService } from '../../services/ventas.service';
 import { formatQuantityNumber } from '../../utils/currency';
 import { addCivilDays, formatDateOnly, todayIso } from '../../utils/dateFormat';
@@ -21,7 +23,6 @@ import { cn } from '../ui/utils';
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'range';
 const PERIODS: Array<[Period, string]> = [['today', 'Hoy'], ['yesterday', 'Ayer'], ['week', 'Últimos 7 días'], ['month', 'Últimos 30 días']];
-const PAGE_SIZE = 25;
 const PDF_NAME = 'Reporte de ventas a detalle.pdf';
 const FIELD = 'flex min-w-0 flex-col gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground';
 const CONTROL = 'h-10 w-full font-normal normal-case';
@@ -99,6 +100,7 @@ export function VentasDetalleReport() {
   const [customer, setCustomer] = useState('');
   const [product, setProduct] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('reports.sales-detail');
   const canView = canPerform('REPORTS_SALES', 'view');
   const canExport = canPerform('REPORTS_SALES', 'export');
 
@@ -161,9 +163,9 @@ export function VentasDetalleReport() {
   const marginBase = sales - withoutCost.reduce((sum, line) => sum + line.sale, 0);
   const margin = marginBase > 0 ? `${((profit / marginBase) * 100).toFixed(1)}%` : 'N/D';
 
-  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(visible.length / pageSize));
   const currentPage = Math.min(page, pages);
-  const rows = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const rows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const periodLabel = dates.from === dates.to ? dates.from : `${dates.from} a ${dates.to}`;
   const hasFilters = Boolean(customer || product);
   const filterBy = (apply: () => void) => { apply(); setPage(1); };
@@ -303,6 +305,7 @@ export function VentasDetalleReport() {
           </div>
           {!query.isLoading && !query.error && !visible.length && <p className="p-10 text-center text-sm text-muted-foreground">No hay ventas para los filtros elegidos.</p>}
           <div className="flex items-center justify-end gap-2 border-t border-border/60 p-3">
+            <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
             <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Anterior</Button>
             <span className="min-w-[80px] text-center text-xs font-semibold">{currentPage} / {pages}</span>
             <Button variant="outline" size="sm" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Siguiente</Button>

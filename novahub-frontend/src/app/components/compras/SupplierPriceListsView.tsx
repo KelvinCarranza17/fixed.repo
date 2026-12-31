@@ -166,6 +166,7 @@ export function SupplierPriceListsView() {
 
       {query.isSuccess && lists.length > 0 && (
         <PriceListRowsTable
+          preferenceKey="purchases.price-lists"
           lists={lists}
           products={visibleProducts.map((product) => ({ id: rowKey(product), code: product.code, name: product.name }))}
           items={(query.data?.items || []).map((item) => ({ priceListId: item.priceListId, productId: rowKey(item), price: item.price, currency: item.currency }))}

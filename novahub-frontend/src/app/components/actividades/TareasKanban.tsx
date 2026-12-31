@@ -11,6 +11,8 @@ import { TaskTraceLine } from './TaskTraceLine';
 import { ComplianceChips } from './ComplianceChips';
 import { isDeadlineStopped, isPausedTask } from './taskCompliance';
 import { assigneeNames, truncateText } from './taskTrace';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 
 export interface TaskKanbanColumn {
   id: string;
@@ -31,8 +33,6 @@ const KANBAN_COLUMNS: TaskKanbanColumn[] = [
 
 /** Solo aparece si hay tareas canceladas: antes caían en «Pendiente» y parecían abiertas. */
 const CANCELLED_COLUMN: TaskKanbanColumn = { id: 'col_cancelled', label: 'Cancelada', status: 'CANCELLED', color: '#94a3b8', bgBadge: 'bg-muted text-muted-foreground' };
-const DEFAULT_TASKS_PER_STATUS_PAGE = 50;
-const TASKS_PER_STATUS_OPTIONS = [25, 50, 100, 150] as const;
 
 interface TareasKanbanProps {
   data: Task[];
@@ -75,7 +75,7 @@ export const TareasKanban: React.FC<TareasKanbanProps> = ({
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverColId, setDragOverColId] = useState<string | null>(null);
   const [pageByStatus, setPageByStatus] = useState<Record<string, number>>({});
-  const [pageSizeByStatus, setPageSizeByStatus] = useState<Record<string, number | 'all'>>({});
+  const [pageSize, setPageSize] = useStoredPageSize('activities.kanban');
 
   const handleDragStart = useCallback((e: React.DragEvent, taskId: string) => {
     e.dataTransfer.setData('text/plain', taskId);
@@ -199,12 +199,10 @@ export const TareasKanban: React.FC<TareasKanbanProps> = ({
     )}>
       {columns.map((col) => {
         const tasks = columnTasks[col.status] || [];
-        const pageSize = pageSizeByStatus[col.status] ?? DEFAULT_TASKS_PER_STATUS_PAGE;
-        const effectivePageSize = pageSize === 'all' ? Math.max(tasks.length, 1) : pageSize;
-        const totalPages = Math.max(1, Math.ceil(tasks.length / effectivePageSize));
+        const totalPages = Math.max(1, Math.ceil(tasks.length / pageSize));
         const currentPage = Math.min(pageByStatus[col.status] || 1, totalPages);
-        const pageStart = (currentPage - 1) * effectivePageSize;
-        const visibleTasks = tasks.slice(pageStart, pageStart + effectivePageSize);
+        const pageStart = (currentPage - 1) * pageSize;
+        const visibleTasks = tasks.slice(pageStart, pageStart + pageSize);
         const isDragOver = dragOverColId === col.id;
 
         return (
@@ -418,24 +416,22 @@ export const TareasKanban: React.FC<TareasKanbanProps> = ({
             <div className="mt-2 flex shrink-0 flex-col gap-1.5 border-t border-border/40 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-[10px] text-muted-foreground" aria-live="polite">
-                  {tasks.length === 0 ? '0 de 0' : `${pageStart + 1}–${Math.min(pageStart + effectivePageSize, tasks.length)} de ${tasks.length}`}
+                  {tasks.length === 0 ? '0 de 0' : `${pageStart + 1}–${Math.min(pageStart + pageSize, tasks.length)} de ${tasks.length}`}
                 </span>
                 <Select
                   value={String(pageSize)}
                   onValueChange={(value) => {
-                    const nextPageSize = value === 'all' ? 'all' : Number(value);
-                    setPageSizeByStatus((current) => ({ ...current, [col.status]: nextPageSize }));
-                    setPageByStatus((current) => ({ ...current, [col.status]: 1 }));
+                    setPageSize(Number(value));
+                    setPageByStatus({});
                   }}
                 >
                   <SelectTrigger className="h-8 w-[76px] shrink-0 rounded-lg px-2 text-[10px] tabular-nums" aria-label={`Tareas por página en ${col.label}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {TASKS_PER_STATUS_OPTIONS.map((option) => (
+                    {PAGE_SIZE_OPTIONS.map((option) => (
                       <SelectItem key={option} value={String(option)} className="min-h-8 text-xs tabular-nums">{option}</SelectItem>
                     ))}
-                    <SelectItem value="all" className="min-h-8 text-xs">Todas</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

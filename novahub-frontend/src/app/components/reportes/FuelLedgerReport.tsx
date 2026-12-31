@@ -11,6 +11,9 @@ import { ErrorState, NativeSelect } from '../organizacion/OrgBits';
 import { errorMessage } from '../organizacion/organizacion.utils';
 import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures';
 import { useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { api } from '../../services/api';
 import { formatDateOnly } from '../../utils/dateFormat';
 import { normalizeSearchText } from '../../utils/searchText';
@@ -19,7 +22,6 @@ import { useCurrency } from '../../contexts/CurrencyContext';
 
 export const FUEL_LEDGER_FEATURE = 'INVENTORY_FUEL_LEDGER';
 const KIND_LABELS: Record<string, string> = { SALDO_INICIAL: 'Saldo inicial', COMPRA: 'Compra', COSTO_DE_VENTA: 'Venta', AUTOCONSUMO: 'Autoconsumo' };
-const PAGE_SIZE = 100;
 
 const gallons = (value: number) => formatQuantityNumber(value, true);
 
@@ -45,6 +47,7 @@ export function FuelLedgerReport() {
   const [kind, setKind] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('reports.fuel-ledger');
   const query = useTenantQuery(
     ['inventory', 'fuel-ledger', product, from, to],
     (signal) => api.get<LedgerResponse>('/inventory/fuel-ledger', { params: { product: product || undefined, from: from || undefined, to: to || undefined }, signal }),
@@ -56,9 +59,9 @@ export function FuelLedgerReport() {
     return (data?.rows || []).filter((row) => (!kind || row.kind === kind) && (!text || normalizeSearchText(`${row.documentNumber || ''} ${row.counterparty || ''}`).includes(text)));
   }, [data?.rows, kind, search]);
   if (!enabled) return null;
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const visible = filtered.slice((current - 1) * pageSize, current * pageSize);
 
   const exportExcel = () => {
     if (!data) return;
@@ -143,7 +146,7 @@ export function FuelLedgerReport() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="text-muted-foreground">{filtered.length.toLocaleString('es-NI')} movimientos. El resumen cubre todo el rango de fechas.</span>
-            {pages > 1 && <div className="flex items-center gap-2"><Button type="button" size="sm" variant="outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>Anterior</Button><span>Página {current} de {pages}</span><Button type="button" size="sm" variant="outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>Siguiente</Button></div>}
+            {filtered.length > DEFAULT_PAGE_SIZE && <div className="flex flex-wrap items-center gap-2"><PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} /><Button type="button" size="sm" variant="outline" disabled={current <= 1} onClick={() => setPage(current - 1)}>Anterior</Button><span>Página {current} de {pages}</span><Button type="button" size="sm" variant="outline" disabled={current >= pages} onClick={() => setPage(current + 1)}>Siguiente</Button></div>}
           </div>
         </>
       )}

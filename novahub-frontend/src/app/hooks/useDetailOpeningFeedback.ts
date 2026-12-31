@@ -1,22 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
-/** Gives list/card detail panels an immediate, short-lived opening state. */
+/**
+ * Marca «abriendo» solo cuando abrir tarda (la acción devuelve una promesa). Si el panel abre al
+ * instante no se toca el estado: cada cambio redibuja la vista entera.
+ */
 export function useDetailOpeningFeedback() {
   const [openingId, setOpeningId] = useState<string | number | null>(null);
-  const timerRef = useRef<number | null>(null);
 
-  const startOpening = useCallback((id: string | number, action: () => void) => {
+  const startOpening = useCallback((id: string | number, action: () => unknown) => {
+    const result = action();
+    if (!(result instanceof Promise)) return;
     setOpeningId(id);
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    action();
-    timerRef.current = window.setTimeout(() => {
-      setOpeningId((current) => String(current) === String(id) ? null : current);
-      timerRef.current = null;
-    }, 900);
-  }, []);
-
-  useEffect(() => () => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    void result.finally(() => setOpeningId((current) => String(current) === String(id) ? null : current));
   }, []);
 
   return { openingId, startOpening };

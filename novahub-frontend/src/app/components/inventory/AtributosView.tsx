@@ -1,3 +1,5 @@
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Tag, Plus, Trash2, X, Edit2, Loader2, Tags, Layers, FolderOpen, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight } from 'lucide-react';
 import { Card } from '../ui/card';
@@ -108,7 +110,7 @@ function AtributosTab({ active }: { active: boolean }) {
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useStoredPageSize('inventory.attributes');
 
   const loadAttributes = useCallback(async (silent = false) => {
     setLoading(true);
@@ -465,7 +467,7 @@ function CategoriasTab({ active }: { active: boolean }) {
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useStoredPageSize('inventory.categories');
 
   const loadCategories = useCallback(async (silent = false) => {
     setLoading(true);
@@ -761,7 +763,7 @@ function TablePagination({ page, pageSize, total, totalPages, onPageChange, onPa
           className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none"
           aria-label="Registros por página"
         >
-          {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+          {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
         </select>
         <span>por página</span>
         <span className="ml-2 rounded-lg border border-border/40 px-2 py-1">

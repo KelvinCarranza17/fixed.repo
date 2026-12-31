@@ -1,3 +1,4 @@
+import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '../../utils/pageSize';
 import { useMemo, useState } from 'react';
 import { Scale, Plus, Check, X, CheckCircle, Receipt, Trash2, CircleHelp, ClipboardCheck, AlertTriangle, Loader2 } from 'lucide-react';
 import { Card } from '../ui/card';
@@ -976,8 +977,8 @@ export function ControlStockView({ adjustments, warehouses, products, series = [
         </Table>
       </div>
       {pagination && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground" data-tour="stock-pagination">
-        <select value={pagination.pageSize} onChange={(event) => pagination.onPageSizeChange(Number(event.target.value) as 50 | 100 | 200)} className="h-7 rounded border bg-background px-1 font-bold text-foreground">
-          {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+        <select value={pagination.pageSize} onChange={(event) => pagination.onPageSizeChange(Number(event.target.value) as PageSizeOption)} className="h-7 rounded border bg-background px-1 font-bold text-foreground">
+          {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
         </select>
         <button type="button" className="rounded border px-2 py-1 disabled:opacity-40" onClick={() => pagination.onPageChange(Math.max(1, pagination.page - 1))} disabled={pagination.page <= 1}>‹</button>
         <span>Pág. {pagination.page}/{pagination.totalPages}</span>

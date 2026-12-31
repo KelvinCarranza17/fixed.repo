@@ -178,7 +178,7 @@ export function EmployeeDetailDrawer({ employeeId, employeeSnapshot, onOpenChang
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="erp-detail-panel min-w-0 w-full max-w-full gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as DetailTab)} className="flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col gap-0">
-          <SheetHeader className="sticky top-0 z-10 min-w-0 space-y-3 border-b border-border/50 bg-background/95 px-4 py-4 backdrop-blur-md sm:px-6" data-tour="hr-employee-detail-title">
+          <SheetHeader className="sticky top-0 z-10 min-w-0 space-y-3 border-b border-border/50 bg-background/95 px-4 py-4 sm:px-6" data-tour="hr-employee-detail-title">
             <div className="flex min-w-0 items-start gap-3 pr-8">
               <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-lg font-black text-primary shadow-inner">{initials.toUpperCase()}</div>
               <div className="min-w-0 flex-1">

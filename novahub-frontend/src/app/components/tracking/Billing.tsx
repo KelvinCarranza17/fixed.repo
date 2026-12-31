@@ -18,6 +18,8 @@ import {
 import { getApiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import type { NotificationDomainRefreshDetail } from '../../services/notification-domain-refresh';
 import { beginNotificationAction, completeNotificationAction } from '../../services/notification-action-coordinator';
 import { publicLinkUrl } from '../../services/public-access.service';
@@ -71,7 +73,7 @@ export function Billing() {
   const canSendInvoice = canPerform('TRACKING_BILLING', 'send');
   const [sub, setSub] = useState<SubView>('available');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useStoredPageSize('tracking.billing');
   const [search, setSearch] = useState('');
   const [data, setData] = useState<BillingAvailableResult | null>(null);
   const [alerts, setAlerts] = useState<BillingAlertsResult | null>(null);
@@ -510,7 +512,7 @@ export function Billing() {
                 <Input placeholder="Buscar por cliente, tracking, bodega…" value={search} onChange={(e) => { clearPreparedPreview(); setSelected(new Set()); setSearch(e.target.value); setPage(1); }} className="rounded-xl pl-9" />
               </div>
               <select value={pageSize} onChange={(e) => { clearPreparedPreview(); setSelected(new Set()); setPageSize(Number(e.target.value)); setPage(1); }} className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-semibold">
-                {[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} por página</option>)}
+                {PAGE_SIZE_OPTIONS.map((n) =><option key={n} value={n}>{n} por página</option>)}
               </select>
               <Badge variant="outline" className="rounded-lg text-[11px]">
                 {summary ? `${summary.packages} paquetes · ${summary.billableWeight.toFixed(2)} lb` : ''}

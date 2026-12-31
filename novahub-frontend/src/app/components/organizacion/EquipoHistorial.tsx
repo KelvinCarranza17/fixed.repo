@@ -10,12 +10,14 @@ import { Input } from '../ui/input';
 import { Skeleton } from '../ui/skeleton';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { organizacionService, type TeamMember, type TeamTask } from '../../services/organizacion.service';
 import { EmptyState, ErrorState, NativeSelect } from './OrgBits';
 import { PunctualityBadge, RatingStars, TaskRatingPanel } from './TaskRating';
 import { RATING_LABEL, errorMessage, formatMinutes } from './organizacion.utils';
 
-const PAGE_SIZE = 20;
 const STATUS_LABEL: Record<string, string> = { PENDING: 'Pendiente', IN_PROGRESS: 'En progreso', WAITING_APPROVAL: 'En aprobación', COMPLETED: 'Completada', CANCELLED: 'Cancelada' };
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-NI', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const duration = (minutes: number) => (minutes <= 0 ? '—' : formatMinutes(minutes));
@@ -32,11 +34,12 @@ export function EquipoHistorial({ members, initialUser }: { members: TeamMember[
   const [to, setTo] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const params = { userId: userId || undefined, status, from: from ? `${from}T00:00:00` : undefined, to: to ? `${to}T23:59:59` : undefined, q: q.trim() || undefined, page, pageSize: PAGE_SIZE };
+  const [pageSize, setPageSize] = useStoredPageSize('organization.team-history');
+  const params = { userId: userId || undefined, status, from: from ? `${from}T00:00:00` : undefined, to: to ? `${to}T23:59:59` : undefined, q: q.trim() || undefined, page, pageSize };
   const query = useTenantQuery(['organizacion', 'team-tasks', JSON.stringify(params)], (signal) => organizacionService.getTeamTasks(params, signal), { staleTime: 20_000, placeholderData: (prev) => prev });
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
   const total = query.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   // Quien hizo la tarea no puede calificarla: se oculta el botón (el servidor lo vuelve a comprobar).
   const canRateTask = (t: TeamTask) => canApprove && t.status === 'COMPLETED' && !t.assignees.some((a) => a.id === user?.id);
   const refreshAll = () => { void client.invalidateQueries({ queryKey: ['tenant-module'] }); };
@@ -117,10 +120,11 @@ export function EquipoHistorial({ members, initialUser }: { members: TeamMember[
         </DialogContent>
       </Dialog>
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-          <span>Mostrando {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} de {total}</span>
-          <div className="flex items-center gap-1">
+      {total > DEFAULT_PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
+          <span>Mostrando {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} de {total}</span>
+          <div className="flex flex-wrap items-center gap-1">
+            <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
             <Button type="button" size="icon" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} aria-label="Página anterior"><ChevronLeft className="size-4" /></Button>
             <span className="px-2">{page} / {pages}</span>
             <Button type="button" size="icon" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)} aria-label="Página siguiente"><ChevronRight className="size-4" /></Button>

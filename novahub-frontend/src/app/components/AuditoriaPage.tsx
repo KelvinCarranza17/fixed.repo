@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronRight, Eye, History, RefreshCw, Search, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenantQuery } from '../hooks/useTenantQuery';
+import { useStoredPageSize } from '../hooks/useStoredPageSize';
+import { PageSizeSelect } from './ui/PageSizeSelect';
 import { auditService, type AuditFilterOptions, type AuditLog, type AuditLogQuery } from '../services/audit.service';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -240,6 +242,7 @@ export function AuditoriaPage() {
   const canView = Boolean(user);
   const canExport = Boolean(user?.isPlatformAdmin || user?.isTenantAdmin || user?.managerMode || user?.permissions?.some((permission) => permission.module.toUpperCase() === 'AUDIT_LOGS' && permission.canExport));
   const [filters, setFilters] = useState<AuditLogQuery>(EMPTY_FILTERS);
+  const [pageSize, setPageSize] = useStoredPageSize('audit.logs');
   const [searchDraft, setSearchDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('all');
@@ -253,7 +256,7 @@ export function AuditoriaPage() {
     return () => window.clearTimeout(timer);
   }, [searchDraft]);
 
-  const logsQuery = useTenantQuery(['audit-logs', platformScope, filters], (signal) => auditService.list(filters, signal), { enabled: canView, staleTime: 15_000 });
+  const logsQuery = useTenantQuery(['audit-logs', platformScope, filters, pageSize], (signal) => auditService.list({ ...filters, pageSize }, signal),{ enabled: canView, staleTime: 15_000 });
   // Conteo de fallidos con los mismos filtros, no solo de la página visible.
   const failureFilters: AuditLogQuery = { ...filters, result: FAILURE_RESULTS, page: 1, pageSize: 1 };
   const failuresQuery = useTenantQuery(['audit-logs-failures', platformScope, failureFilters], (signal) => auditService.list(failureFilters, signal), { enabled: canView, staleTime: 15_000 });
@@ -441,7 +444,8 @@ export function AuditoriaPage() {
             {!logsQuery.isLoading && !logsQuery.error && !rows.length && <div className="p-10 text-center text-sm text-muted-foreground">No hay registros para los filtros elegidos.</div>}
             <div className="flex flex-col gap-3 border-t border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs text-muted-foreground">Los registros son de solo lectura: no se editan ni eliminan desde NovaHub.</p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setFilters((current) => ({ ...current, page: 1 })); }} />
                 <Button variant="outline" size="sm" disabled={(data?.page || 1) <= 1 || logsQuery.isFetching} onClick={() => setFilters((current) => ({ ...current, page: Math.max(1, (current.page || 1) - 1) }))}>Anterior</Button>
                 <span className="min-w-[100px] text-center text-xs font-semibold">{data ? `${data.page} / ${data.totalPages}` : '—'}</span>
                 <Button variant="outline" size="sm" disabled={!data || data.page >= data.totalPages || logsQuery.isFetching} onClick={() => setFilters((current) => ({ ...current, page: (current.page || 1) + 1 }))}>Siguiente</Button>

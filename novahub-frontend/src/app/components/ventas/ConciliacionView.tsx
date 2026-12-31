@@ -1,3 +1,4 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { ArrowLeftRight, Ban, CheckCircle2, Download, Eye, FileSpreadsheet, FileText, HandCoins, Plus, Printer, Receipt } from 'lucide-react';
@@ -50,7 +51,7 @@ export function ConciliacionView({ onChanged }: { onChanged?: () => void }) {
   const [status, setStatus] = useState('');
   const [currency, setCurrency] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<SalesPageSize>(50);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize(PREFERENCE_KEY);
   const [layoutMode, setLayoutMode] = useState<'table' | 'cards'>('table');
   const [newOpen, setNewOpen] = useState(false);
   const [newCustomerId, setNewCustomerId] = useState<string | undefined>();
@@ -72,6 +73,7 @@ export function ConciliacionView({ onChanged }: { onChanged?: () => void }) {
   const listQuery = useQuery({
     queryKey: ['sales', 'reconciliations', tenantKey, page, pageSize, filters],
     queryFn: ({ signal }) => reconciliationsService.getAll({ page, pageSize, ...filters } as any, signal),
+    enabled: pageSizeReady,
     placeholderData: keepPreviousData,
   });
   const summaryQuery = useQuery({

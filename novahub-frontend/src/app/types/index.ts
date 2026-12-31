@@ -62,7 +62,7 @@ export interface ApiFilters {
   excludeReturned?: boolean | string;
 }
 
-export type SalesPageSize = 50 | 100 | 200 | 400 | 500;
+export type SalesPageSize = 50 | 100 | 150 | 200;
 
 export interface SalesPaginationControls {
   page: number;

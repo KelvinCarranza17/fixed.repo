@@ -16,6 +16,8 @@ import { getCurrencyDecimalPlaces } from '../../utils/currency';
 import { useCardsOnlyBelowTableBreakpoint } from '../ui/ViewLayoutSelect';
 import { useUserViewLayoutMode } from '../../hooks/useUserViewLayoutMode';
 import { useUserViewPreferences } from '../../hooks/useUserViewPreferences';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 
 const LOSS_COLUMNS = [
   { key: 'number', label: 'Ajuste' },
@@ -70,6 +72,7 @@ export function FinanceLossesView({ globalDateRange }: FinanceLossesViewProps) {
   const dateFrom = globalDateRange?.start || '';
   const dateTo = globalDateRange?.end || '';
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('finance.inventory-losses');
   const viewLayout = useUserViewLayoutMode('finance.inventory-losses');
   const savedView = useUserViewPreferences('finance.inventory-losses');
   const compactViewport = useCardsOnlyBelowTableBreakpoint();
@@ -85,10 +88,10 @@ export function FinanceLossesView({ globalDateRange }: FinanceLossesViewProps) {
   };
 
   const lossesQuery = useQuery({
-    queryKey: ['inventory', 'losses', 'finanzas', tenantKey, dateFrom, dateTo, page],
+    queryKey: ['inventory', 'losses', 'finanzas', tenantKey, dateFrom, dateTo, page, pageSize],
     queryFn: ({ signal }) => inventoryService.getLosses({
       page,
-      pageSize: 50,
+      pageSize,
       ...(dateFrom ? { dateFrom } : {}),
       ...(dateTo ? { dateTo } : {}),
     }, signal),
@@ -276,7 +279,8 @@ export function FinanceLossesView({ globalDateRange }: FinanceLossesViewProps) {
           <span>·</span>
           <span>{formatQuantityNumber(meta.total)} pérdida(s) · {formatQuantityNumber(totalQty, true, getCurrencyDecimalPlaces())} unidades</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
           <Button variant="outline" size="sm" className="h-8" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
           <Button variant="outline" size="sm" className="h-8" disabled={page >= meta.totalPages} onClick={() => setPage((p) => p + 1)}>Siguiente</Button>
         </div>

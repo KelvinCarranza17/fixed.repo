@@ -10,6 +10,8 @@ import { Textarea } from '../ui/textarea';
 import { cn } from '../ui/utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantQuery } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { performanceService, type CheckinPromptRow } from '../../services/performance.service';
 import { toast } from '../../services/toast';
 import { EmptyState, ErrorState, Field, NativeSelect, controlClass } from '../organizacion/OrgBits';
@@ -18,7 +20,6 @@ import { FEEDBACK_REQUIRED_AT_OR_BELOW, RATING_LABEL, errorMessage, formatMinute
 import { CHECKIN_STATUS_LABEL, CHECKIN_STATUS_TONE } from './seguimiento.utils';
 import type { PersonOption } from './TimelineTab';
 
-const PAGE_SIZE = 20;
 const STATUS_FILTERS: Array<[string, string]> = [['all', 'Todas'], ['UNRATED', 'Por calificar'], ['ANSWERED', 'Respondidas'], ['MISSED', 'Sin respuesta'], ['PENDING', 'Pendientes']];
 const when = (iso: string) => new Intl.DateTimeFormat('es-NI', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
@@ -33,11 +34,12 @@ export function RespuestasTab({ people }: { people: PersonOption[] }) {
   const [page, setPage] = useState(1);
   const [rating, setRating] = useState<CheckinPromptRow | null>(null);
   const [asking, setAsking] = useState(false);
+  const [pageSize, setPageSize] = useStoredPageSize('tracking.checkin-responses');
 
-  const params = { userId: userId || undefined, status: status === 'all' ? undefined : status, from: from ? `${from}T00:00:00` : undefined, to: to ? `${to}T23:59:59` : undefined, page, pageSize: PAGE_SIZE };
+  const params = { userId: userId || undefined, status: status === 'all' ? undefined : status, from: from ? `${from}T00:00:00` : undefined, to: to ? `${to}T23:59:59` : undefined, page, pageSize };
   const query = useTenantQuery(['performance', 'checkins', JSON.stringify(params)], (signal) => performanceService.getCheckins(params, signal), { staleTime: 15_000, placeholderData: (previous) => previous });
   const total = query.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const reset = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1); };
   const refresh = () => void client.invalidateQueries({ queryKey: ['tenant-module'] });
 
@@ -87,7 +89,8 @@ export function RespuestasTab({ people }: { people: PersonOption[] }) {
 
       <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <span>{total} registro{total === 1 ? '' : 's'}</span>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
           <Button type="button" size="icon" variant="outline" aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft className="size-4" /></Button>
           <span aria-live="polite">Página {page} de {pages}</span>
           <Button type="button" size="icon" variant="outline" aria-label="Página siguiente" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}><ChevronRight className="size-4" /></Button>

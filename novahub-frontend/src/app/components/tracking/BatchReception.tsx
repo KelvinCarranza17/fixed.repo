@@ -17,6 +17,8 @@ import {
 import { getApiErrorMessage } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useNotificationDomainRefresh } from '../../hooks/useNotificationDomainRefresh';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import type { NotificationDomainRefreshDetail } from '../../services/notification-domain-refresh';
 import { beginNotificationAction, completeNotificationAction } from '../../services/notification-action-coordinator';
 import { suppliersService } from '../../services/compras.service';
@@ -82,7 +84,7 @@ export function BatchReception() {
     || (!hasExplicitBatchAction('confirm') && canPerform('TRACKING_RECEPTION', 'confirm'));
   const batchTableColumnCount = canDeleteBatch ? 11 : 10;
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useStoredPageSize('tracking.batches');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [data, setData] = useState<PaginatedSimple<ReceptionBatch> | null>(null);
@@ -725,7 +727,7 @@ export function BatchReception() {
             <option value="CONFIRMED">Confirmadas</option>
           </select>
           <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className="rounded-xl border border-input bg-background px-3 py-2 text-xs font-semibold">
-            {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} por página</option>)}
+            {PAGE_SIZE_OPTIONS.map((n) =><option key={n} value={n}>{n} por página</option>)}
           </select>
           <Badge variant="outline" className="rounded-lg text-[11px]">{formatQuantityNumber(data?.total ?? 0)} referencias</Badge>
           {canPerform('TRACKING_BATCHES', 'export') && <ExportMenu onPdf={(paperFormat) => void exportBatches('pdf', paperFormat)} onExcel={() => void exportBatches('xlsx')} pdfDescription="Reporte configurado de referencias" excelDescription="Todas las referencias filtradas" />}

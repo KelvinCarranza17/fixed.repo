@@ -1,3 +1,4 @@
+import { PAGE_SIZE_OPTIONS, type PageSizeOption } from '../../utils/pageSize';
 import { previewWorkbook } from '../../utils/filePreview';
 import { memo, startTransition, useEffect, useMemo, useState, useRef, useCallback, type ComponentProps } from 'react';
 import { CatalogOptionsDialog, MeasureUnitItems, useProductCatalogOptions, visibleUnitsFor } from './ProductCatalogOptions';
@@ -5126,8 +5127,8 @@ export function ProductosView({ products, summaryProducts, summaryProductsLoaded
       <div className="mt-4 flex flex-col items-stretch justify-between gap-3 border-t border-border/40 pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center" data-tour="inventory-products-pagination">
         <div className="flex items-center gap-2">
           <span>Mostrar</span>
-          <select value={pagination?.pageSize || pageSize} onChange={(event) => { const nextSize = Number(event.target.value) as 50 | 100 | 200; if (pagination) pagination.onPageSizeChange(nextSize); else { setPageSize(nextSize); setPage(1); } }} className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none" aria-label="Registros por página">
-            {[50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
+          <select value={pagination?.pageSize || pageSize} onChange={(event) => { const nextSize = Number(event.target.value) as PageSizeOption; if (pagination) pagination.onPageSizeChange(nextSize); else { setPageSize(nextSize); setPage(1); } }} className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none" aria-label="Registros por página">
+            {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
           </select>
           <span>por página</span>
           <span className="ml-2 rounded-lg border border-border/40 px-2 py-1">

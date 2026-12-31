@@ -13,6 +13,8 @@ import { generateConfiguredReportSectionsPDF } from '../../utils/pdfGenerator';
 import type { PdfPaperFormat } from '../../utils/pdfDownloadFormats';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ExportMenu } from '../ui/ExportMenu';
 import { ForceSalesNavigation } from './ForceSalesNavigation';
@@ -47,8 +49,6 @@ type ForceSalesReport = {
 };
 
 const TIME_ZONE = 'America/Managua';
-type ReportPageSize = 50 | 100 | 150 | 200;
-const REPORT_PAGE_SIZES: ReportPageSize[] = [50, 100, 150, 200];
 const emptyReport: ForceSalesReport = { generatedAt: '', timezone: TIME_ZONE, filters: { from: '', to: '', hourFrom: null, hourTo: null, assignedToId: null, routeId: null }, summary: { activities: 0, registeredProspects: 0, completedVisits: 0, routes: 0, evidence: 0, managers: 0 }, managers: [], routes: [], rows: [] };
 
 function waitForBrowserPaint() {
@@ -109,7 +109,7 @@ export function ForceSalesReportsView({ activeSubModule, onSubModuleChange, isSi
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState<ReportPageSize>(50);
+  const [pageSize, setPageSize] = useStoredPageSize('force-sales.reports');
   const canExport = canPerform('FORCE_SALES', 'export');
   const history = useForceSalesReportHistory(user?.clientTenantId, user?.id);
 
@@ -350,9 +350,9 @@ export function ForceSalesReportsView({ activeSubModule, onSubModuleChange, isSi
               {report.rows.length > 0 && <div className="flex flex-col gap-3 border-t border-border/50 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                   <span>Mostrar</span>
-                  <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value) as ReportPageSize); setCurrentPage(1); }} disabled={loading}>
+                  <Select value={String(pageSize)} onValueChange={(value) => { setPageSize(Number(value)); setCurrentPage(1); }} disabled={loading}>
                     <SelectTrigger size="sm" className="h-8 w-[4.5rem] rounded-lg border-border/50 bg-background font-bold text-foreground" aria-label="Registros por página"><SelectValue /></SelectTrigger>
-                    <SelectContent align="end">{REPORT_PAGE_SIZES.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent>
+                    <SelectContent align="end">{PAGE_SIZE_OPTIONS.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent>
                   </Select>
                   <span>por página</span>
                   <span className="rounded-lg border border-border/40 px-2 py-1" aria-live="polite">{firstVisibleRecord}–{lastVisibleRecord} de {report.rows.length}</span>

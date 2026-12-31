@@ -979,7 +979,7 @@ export function ActivityDetailSheet({ kind, item, users, accounts, linkedExpense
     <>
     <Sheet open={Boolean(item)} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="activities-detail-panel erp-detail-panel w-full gap-0 overflow-hidden border-l border-border/50 bg-background p-0 sm:max-w-xl">
-        <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 backdrop-blur-md sm:px-6">
+        <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 sm:px-6">
           <div className="flex items-start gap-3 pr-8">
             <div className={cn('flex size-12 shrink-0 items-center justify-center rounded-2xl', config.accent)}><FileText className="size-6" /></div>
             <div className="min-w-0 flex-1">

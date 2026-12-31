@@ -17,6 +17,8 @@ import {
   BarChart3, Plus, Save, RefreshCw, Check, Target, Weight, Calendar, Users, User, MessageSquare, Edit3, Search, AlertTriangle, TrendingUp
 } from 'lucide-react';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { useAuth } from '../../contexts/AuthContext';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import type { KpiDefinition, KpiResult } from '../../types';
@@ -109,9 +111,8 @@ export function KpiView({ employees = [], departments = [], onRefresh }: KpiView
 
   const [defSearch, setDefSearch] = useState('');
   const [resultSearch, setResultSearch] = useState('');
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.kpi-results');
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 15, 25, 30, 35, 40, 45, 50];
 
   const definitionsQuery = useQuery({
     queryKey: ['hr', 'kpi', 'definitions'],

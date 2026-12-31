@@ -122,7 +122,7 @@ export function PurchaseOrderPreviewDialog({
       <SheetContent side="right" className="erp-detail-panel erp-detail-panel--medium flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
         {order && (
           <>
-            <SheetHeader className="sticky top-0 z-10 min-w-0 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 backdrop-blur-md sm:px-6" data-tour="purchase-order-detail-title">
+            <SheetHeader className="sticky top-0 z-10 min-w-0 space-y-3 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 sm:px-6" data-tour="purchase-order-detail-title">
               <div className="flex items-start gap-3">
                 <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
                   <CheckCircle2 className="size-5" />

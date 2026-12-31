@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -44,6 +44,7 @@ import { supplierLoansService } from '../../services/finanzas.service';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
+import { useTenantQuery } from '../../hooks/useTenantQuery';
 import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 import { supplierPriceListsService } from '../../services/supplier-price-lists.service';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -80,6 +81,8 @@ type SupplierTransaction = {
   currency?: string;
   exchangeRate?: number;
 };
+
+const NO_TRANSACTIONS: SupplierTransaction[] = [];
 
 const unwrap = (response: any): any => response?.data?.data ?? response?.data ?? response;
 
@@ -146,13 +149,9 @@ export function SupplierDetailDrawer({
   onOpenChange,
 }: SupplierDetailDrawerProps) {
   const { baseCurrency, formatConvertedAmount, convertBetweenCurrencies, exchangeRate } = useCurrency();
-  const { user, canPerform } = useAuth();
+  const { user, canPerform, selectedBranchId } = useAuth();
   const { themeConfig } = useTheme();
   const [activeTab, setActiveTab] = useState<SupplierTab>('general');
-  const [detail, setDetail] = useState<Supplier | null>(supplierSnapshot || null);
-  const [transactions, setTransactions] = useState<SupplierTransaction[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadingTransactions, setLoadingTransactions] = useState(false);
   const [exportingHistory, setExportingHistory] = useState(false);
   const [historyExportDialogOpen, setHistoryExportDialogOpen] = useState(false);
   const [historyExportScope, setHistoryExportScope] = useState<HistoryExportScope>('ALL');
@@ -160,46 +159,35 @@ export function SupplierDetailDrawer({
   const [historyExportCurrency, setHistoryExportCurrency] = useState<HistoryExportCurrency>(baseCurrency);
   const [historyExportItems, setHistoryExportItems] = useState<SupplierHistoryItem[]>([]);
   const [historyExportLoading, setHistoryExportLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!supplierId) {
-      setDetail(null);
-      setTransactions([]);
-      setHistoryExportItems([]);
-      setHistoryExportDialogOpen(false);
-      setError(null);
-      setActiveTab('general');
-      return;
-    }
-
-    let cancelled = false;
-    const controller = new AbortController();
-    setDetail(supplierSnapshot || null);
-    setActiveTab('general');
-    setError(null);
-    setLoading(true);
-    setLoadingTransactions(true);
-
-    void Promise.allSettled([
-      suppliersService.getById(supplierId),
-      purchaseOrdersService.getAll({ supplierId, page: 1, pageSize: 50, light: true } as any, controller.signal),
-      supplierInvoicesService.getAll({ supplierId, page: 1, pageSize: 50, light: true } as any, controller.signal),
-      expensesService.getAll({ supplierId, page: 1, pageSize: 50, light: true } as any, controller.signal),
-      recurringExpensesService.getAll({ supplierId, page: 1, pageSize: 50, light: true } as any, controller.signal),
-      canPerform('FINANCIAL_SUPPLIER_LOANS', 'read')
-        ? supplierLoansService.getAll({ supplierId }, controller.signal)
-        : Promise.resolve([]),
-    ]).then(([supplierResult, ordersResult, invoicesResult, expensesResult, recurringResult, loansResult]) => {
-      if (cancelled) return;
-
-      if (supplierResult.status === 'fulfilled') {
-        const value = unwrap(supplierResult.value);
-        if (value?.id) setDetail(value);
-      } else if (!supplierSnapshot) {
-        setError('No se pudo cargar el detalle del proveedor.');
-      }
-      setLoading(false);
+  const scopeKey = selectedBranchId || 'all-branches';
+  const canReadLoans = canPerform('FINANCIAL_SUPPLIER_LOANS', 'read');
+  // Caché con revalidación: al reabrir se pinta al instante y se actualiza por detrás.
+  const detailQuery = useTenantQuery<Supplier | null>(
+    ['purchases', 'supplier-detail', supplierId || 'none', scopeKey],
+    async () => {
+      const value = unwrap(await suppliersService.getById(supplierId!));
+      return value?.id ? value : null;
+    },
+    { enabled: Boolean(supplierId), staleTime: 0, retry: false },
+  );
+  // Los KPI de General y el contador de la pestaña dependen de estas operaciones,
+  // por eso se piden al abrir (sin retener los datos del proveedor).
+  const transactionsQuery = useTenantQuery<SupplierTransaction[]>(
+    ['purchases', 'supplier-transactions', supplierId || 'none', scopeKey, canReadLoans],
+    async (signal) => {
+      const id = supplierId!;
+      const [ordersResult, invoicesResult, expensesResult, recurringResult, loansResult] = await Promise.allSettled([
+        purchaseOrdersService.getAll({ supplierId: id, page: 1, pageSize: 50, light: true } as any, signal),
+        supplierInvoicesService.getAll({ supplierId: id, page: 1, pageSize: 50, light: true } as any, signal),
+        expensesService.getAll({ supplierId: id, page: 1, pageSize: 50, light: true } as any, signal),
+        recurringExpensesService.getAll({ supplierId: id, page: 1, pageSize: 50, light: true } as any, signal),
+        canReadLoans
+          ? supplierLoansService.getAll({ supplierId: id }, signal)
+          : Promise.resolve([]),
+      ]);
+      // Una carga abortada no debe quedar guardada como historial vacío.
+      signal.throwIfAborted();
 
       const nextTransactions: SupplierTransaction[] = [];
       if (ordersResult.status === 'fulfilled') {
@@ -277,17 +265,40 @@ export function SupplierDetailDrawer({
         });
       }
       nextTransactions.sort((left, right) => new Date(right.date || 0).getTime() - new Date(left.date || 0).getTime());
-      setTransactions(nextTransactions);
-      setLoadingTransactions(false);
-    });
+      return nextTransactions;
+    },
+    { enabled: Boolean(supplierId), staleTime: 0, retry: false },
+  );
 
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+  const transactions = transactionsQuery.data ?? NO_TRANSACTIONS;
+  const loading = detailQuery.isLoading;
+  const loadingTransactions = transactionsQuery.isLoading;
+  const refreshing = detailQuery.isFetching || transactionsQuery.isFetching;
+  const error = !supplierSnapshot && detailQuery.isError ? 'No se pudo cargar el detalle del proveedor.' : null;
+
+  // Si la fila de la tabla cambia con el panel abierto, se vuelve a consultar.
+  const previousSnapshot = useRef(supplierSnapshot);
+  useEffect(() => {
+    const previous = previousSnapshot.current;
+    previousSnapshot.current = supplierSnapshot;
+    setActiveTab('general');
+    if (!supplierId) {
+      setHistoryExportItems([]);
+      setHistoryExportDialogOpen(false);
+      return;
+    }
+    if (previous?.id === supplierId && previous !== supplierSnapshot) {
+      void detailQuery.refetch();
+      void transactionsQuery.refetch();
+    }
   }, [supplierId, supplierSnapshot]);
 
-  const supplier = detail ?? supplierSnapshot ?? null;
+  // Si la fila de la tabla es más nueva que lo cacheado (p. ej. tras editar), manda la fila.
+  const cachedIsOutdated = Boolean(
+    detailQuery.isFetching && (supplierSnapshot as any)?.updatedAt && (detailQuery.data as any)?.updatedAt
+      && new Date((supplierSnapshot as any).updatedAt) > new Date((detailQuery.data as any).updatedAt),
+  );
+  const supplier = (cachedIsOutdated ? null : detailQuery.data) ?? supplierSnapshot ?? null;
   const isOpen = Boolean(supplierId);
   const currentStatus = statusInfo(supplier);
   const currentType = typeInfo(supplier?.type);
@@ -365,7 +376,7 @@ export function SupplierDetailDrawer({
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="supplier-detail-panel erp-detail-panel flex w-full flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as SupplierTab)} className="flex min-h-0 flex-1 flex-col gap-0">
-          <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-6 py-4 backdrop-blur-md" data-tour="supplier-detail-title">
+          <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-6 py-4" data-tour="supplier-detail-title">
             <div className="flex items-start gap-4 pr-8">
               <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-base font-black text-primary shadow-inner">
                 {String(supplier?.name || '?').charAt(0).toUpperCase()}
@@ -383,7 +394,7 @@ export function SupplierDetailDrawer({
                 <div className="flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
                   <span className="font-bold">{supplier?.code || supplier?.id?.slice(0, 8) || '—'}</span>
                   {supplier?.createdAt && <span className="flex items-center gap-1 font-sans text-[11px]"><Calendar className="size-3" /> Registrado {format(new Date(supplier.createdAt), 'dd MMM yyyy', { locale: es })}</span>}
-                  {(loading || loadingTransactions) && <span role="status" className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-primary"><Loader2 className="size-3 animate-spin" /> Cargando detalle…</span>}
+                  {refreshing && <span role="status" className="inline-flex items-center gap-1 font-sans text-[10px] font-bold text-primary"><Loader2 className="size-3 animate-spin" /> Cargando detalle…</span>}
                 </div>
                 {supplier?.companyName && <p className="truncate text-xs font-semibold text-muted-foreground">{supplier.companyName}</p>}
               </div>
@@ -456,7 +467,7 @@ export function SupplierDetailDrawer({
               </TabsContent>
             </div>
           </ScrollArea>
-          <SheetFooter className="border-t border-border/50 bg-background/95 px-6 py-3 backdrop-blur-md">
+          <SheetFooter className="border-t border-border/50 bg-background/95 px-6 py-3">
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)} className="ml-auto gap-1.5 rounded-xl font-bold text-xs">
               Cerrar <ChevronRight className="size-3" />
             </Button>

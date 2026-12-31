@@ -40,6 +40,8 @@ import { CHART_ACCOUNT_CSV_HEADERS, csvRowsToText, downloadXlsx, templateRows } 
 import { accountingList, useAccountingQuery } from '../../hooks/useAccountingQuery'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings'
+import { useStoredPageSize } from '../../hooks/useStoredPageSize'
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize'
 import { todayIso } from '../../utils/dateFormat'
 import { formatCurrencyAmount, formatQuantityNumber } from '../../utils/currency'
 import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures'
@@ -1924,7 +1926,7 @@ const [mappingsSearch, setMappingsSearch] = useState('')
 
   const totalAccounts = useMemo(() => allAccounts.length, [allAccounts])
   const [accountPage, setAccountPage] = useState(1)
-  const [accountPageSize, setAccountPageSize] = useState(50)
+  const [accountPageSize, setAccountPageSize] = useStoredPageSize('accounting.configuration-accounts')
   const accountTotalPages = Math.max(1, Math.ceil(totalAccounts / accountPageSize))
   const currentAccountPage = Math.min(accountPage, accountTotalPages)
   const paginatedAccounts = useMemo(() => {
@@ -2594,7 +2596,7 @@ const [mappingsSearch, setMappingsSearch] = useState('')
                 className="h-8 rounded-lg border border-border/50 bg-background px-2 font-bold text-foreground outline-none"
                 aria-label="Registros por página"
               >
-                {[50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}
+                {PAGE_SIZE_OPTIONS.map(size =><option key={size} value={size}>{size}</option>)}
               </select>
               <span>por página</span>
               <span className="ml-2 rounded-lg border border-border/40 px-2 py-1">

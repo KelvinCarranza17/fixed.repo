@@ -205,7 +205,7 @@ export function IntlContainerDetailSheet({
           className="erp-detail-panel erp-detail-panel--compact flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0 sm:max-w-2xl"
         >
           {/* Header */}
-          <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-4 py-4 pr-12 backdrop-blur-md sm:px-6 sm:py-5">
+          <SheetHeader className="sticky top-0 z-10 space-y-3 border-b border-border/50 bg-background/95 px-4 py-4 pr-12 sm:px-6 sm:py-5">
             <div className="flex min-w-0 items-start gap-3">
               <div className="flex size-10 sm:size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <Ship className="size-5" />
@@ -489,7 +489,7 @@ export function IntlContainerDetailSheet({
           </div>
 
           {/* Footer */}
-          <SheetFooter className="border-t border-border/50 bg-background/95 px-5 py-3 backdrop-blur-md sm:px-6">
+          <SheetFooter className="border-t border-border/50 bg-background/95 px-5 py-3 sm:px-6">
             <Button
               type="button"
               variant="outline"

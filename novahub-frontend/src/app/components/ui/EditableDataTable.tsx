@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from './label';
 import { Skeleton as BoneyardSkeleton } from 'boneyard-js/react';
 import type { SalesPaginationControls } from '../../types';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { TABLE_LAYOUT_BREAKPOINT, useCardsOnlyBelowTableBreakpoint } from './ViewLayoutSelect';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select';
 import { cardHeading } from '../../utils/displayText';
@@ -271,8 +272,6 @@ export function EditableDataTable<T extends { [key: string]: any }>({
   const [bulkDuplicateLoading, setBulkDuplicateLoading] = useState(false);
   const [mobileActionsRow, setMobileActionsRow] = useState<T | null>(null);
   const rowClickTimerRef = useRef<number | null>(null);
-  const openingRowTimerRef = useRef<number | null>(null);
-  const [openingRowId, setOpeningRowId] = useState<string | number | null>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const pointerInsideTable = useRef(false);
   const [focusedCell, setFocusedCell] = useState({ rowIndex: 0, colIndex: 0 });
@@ -348,20 +347,12 @@ export function EditableDataTable<T extends { [key: string]: any }>({
   useEffect(() => {
     if (preserveSelectionAcrossPages && !isSelectionControlled) setSelectedIds(new Set());
   }, [preserveSelectionAcrossPages, selectionScopeKey]);
-  const markRowOpening = useCallback((row: T) => {
-    const rowId = row[idField];
-    setOpeningRowId(rowId);
-    if (openingRowTimerRef.current !== null) window.clearTimeout(openingRowTimerRef.current);
-    openingRowTimerRef.current = window.setTimeout(() => {
-      setOpeningRowId((current) => String(current) === String(rowId) ? null : current);
-      openingRowTimerRef.current = null;
-    }, 900);
-  }, [idField]);
-
-  const openRowDetail = useCallback((row: T) => {
-    markRowOpening(row);
+  // La marca de «abriendo» va directo al DOM: con estado se redibujaba toda la tabla dos veces por clic.
+  const openRowDetail = useCallback((row: T, element: HTMLElement) => {
+    element.setAttribute('data-detail-opening', 'true');
+    window.setTimeout(() => element.removeAttribute('data-detail-opening'), 900);
     onRowClick?.(row);
-  }, [markRowOpening, onRowClick]);
+  }, [onRowClick]);
 
   const openRowEditor = (row: T) => {
     if (!canOpenRowEditor(row)) return;
@@ -415,21 +406,21 @@ export function EditableDataTable<T extends { [key: string]: any }>({
       return;
     }
 
+    const element = event.currentTarget as HTMLElement;
     if (onRowDoubleClick) {
       if (rowClickTimerRef.current !== null) window.clearTimeout(rowClickTimerRef.current);
       rowClickTimerRef.current = window.setTimeout(() => {
         rowClickTimerRef.current = null;
-        openRowDetail(row);
+        openRowDetail(row, element);
       }, 160);
       return;
     }
 
-    openRowDetail(row);
+    openRowDetail(row, element);
   }, [onRowDoubleClick, openRowDetail]);
 
   useEffect(() => () => {
     if (rowClickTimerRef.current !== null) window.clearTimeout(rowClickTimerRef.current);
-    if (openingRowTimerRef.current !== null) window.clearTimeout(openingRowTimerRef.current);
   }, []);
   const tableMinWidth = fitContent
     ? displayColumns.reduce((total, column) => total + (Number.parseInt(String(column.width || ''), 10) || 140), 0) + (showSelection ? 48 : 0) + actionColumnWidth
@@ -840,403 +831,394 @@ export function EditableDataTable<T extends { [key: string]: any }>({
         )}
       </AnimatePresence>
 
-      <div
-        className={cn(
-          effectiveLayoutMode === 'cards' ? 'hidden' : effectiveLayoutMode === 'responsive' ? 'hidden xl:block' : 'block',
-          'w-full min-w-0 max-w-full rounded-2xl border border-border/50 bg-card/30 backdrop-blur-sm'
-        )}
-        data-table-viewport="true"
-        onMouseEnter={() => { pointerInsideTable.current = true; }}
-        onMouseLeave={() => { pointerInsideTable.current = false; }}
-      >
-        {showHorizontalControls && effectiveLayoutMode !== 'cards' && (
-          <div className="flex items-center justify-between gap-3 border-b border-border/40 bg-muted/10 px-3 py-2">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Desplazamiento horizontal</span>
-            <div className="flex items-center gap-1">
-              <Button type="button" variant="outline" size="icon" className="size-8 rounded-lg" onClick={() => scrollTable('left')} aria-label="Desplazar tabla a la izquierda"><ChevronLeft className="size-4" /></Button>
-              <Button type="button" variant="outline" size="icon" className="size-8 rounded-lg" onClick={() => scrollTable('right')} aria-label="Desplazar tabla a la derecha"><ChevronRight className="size-4" /></Button>
-            </div>
-          </div>
-        )}
+      {effectiveLayoutMode !== 'cards' && (
         <div
-          ref={tableScrollRef}
-          data-table-viewport-scroll="true"
-          tabIndex={0}
-          onKeyDownCapture={handleTableKeyDown}
-          onMouseDown={() => tableScrollRef.current?.focus({ preventScroll: true })}
-          aria-label="Tabla navegable. Usa las flechas para moverte entre filas y columnas."
-          style={verticalScroll ? { overscrollBehaviorY: 'auto' } : undefined}
           className={cn(
-            'w-full min-w-0 max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-            verticalScroll
-              ? 'min-h-[36rem] max-h-[44rem] overflow-y-auto overscroll-y-auto scrollbar-overlay'
-              : 'overflow-y-clip',
+            effectiveLayoutMode === 'responsive' ? 'hidden xl:block' : 'block',
+            'w-full min-w-0 max-w-full rounded-2xl border border-border/50 bg-card/30 backdrop-blur-sm'
           )}
+          data-table-viewport="true"
+          onMouseEnter={() => { pointerInsideTable.current = true; }}
+          onMouseLeave={() => { pointerInsideTable.current = false; }}
         >
-        <ViewportManagedTable
-          columnOrderPreferenceKey={preferenceKey}
-          defaultColumnOrder={defaultColumnOrder}
-          responsiveCards={!isSalesTable && !keepTable}
-          containerClassName={
-            verticalScroll
-              ? 'min-w-0 max-w-none overflow-visible'
-              : fitContent
-                ? 'w-full min-w-0 max-w-none overflow-visible'
-                : undefined
-          }
-          containerStyle={tableMinWidth
-            ? { width: `max(100%, ${tableMinWidth}px)`, maxWidth: 'none', ...(verticalScroll ? { overflow: 'visible' } : {}) }
-            : verticalScroll ? { overflow: 'visible' } : undefined}
-          style={tableMinWidth ? { width: '100%', minWidth: `${tableMinWidth}px`, maxWidth: 'none' } : undefined}
-          className={cn(fitContent ? 'w-full min-w-full' : 'w-full min-w-max', 'table-fixed')}
-        >
-          {renderTableColumnGroup()}
-          {renderTableHeader()}
-          <TableBody>
-            {data.map((row, rowIndex) => {
-              const rowId = row[idField];
-              const isDraft = draftRows.has(rowId);
-              const isSelected = selectedIds.has(rowId);
-              const isRowSelectableValue = isRowSelectable?.(row) ?? true;
-              const isHighlighted = highlightedRowId != null && String(highlightedRowId) === String(rowId);
-              const isOpening = openingRowId != null && String(openingRowId) === String(rowId);
+          {showHorizontalControls && (
+            <div className="flex items-center justify-between gap-3 border-b border-border/40 bg-muted/10 px-3 py-2">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Desplazamiento horizontal</span>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="icon" className="size-8 rounded-lg" onClick={() => scrollTable('left')} aria-label="Desplazar tabla a la izquierda"><ChevronLeft className="size-4" /></Button>
+                <Button type="button" variant="outline" size="icon" className="size-8 rounded-lg" onClick={() => scrollTable('right')} aria-label="Desplazar tabla a la derecha"><ChevronRight className="size-4" /></Button>
+              </div>
+            </div>
+          )}
+          <div
+            ref={tableScrollRef}
+            data-table-viewport-scroll="true"
+            tabIndex={0}
+            onKeyDownCapture={handleTableKeyDown}
+            onMouseDown={() => tableScrollRef.current?.focus({ preventScroll: true })}
+            aria-label="Tabla navegable. Usa las flechas para moverte entre filas y columnas."
+            style={verticalScroll ? { overscrollBehaviorY: 'auto' } : undefined}
+            className={cn(
+              'w-full min-w-0 max-w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+              verticalScroll
+                ? 'min-h-[36rem] max-h-[44rem] overflow-y-auto overscroll-y-auto scrollbar-overlay'
+                : 'overflow-y-clip',
+            )}
+          >
+          <ViewportManagedTable
+            columnOrderPreferenceKey={preferenceKey}
+            defaultColumnOrder={defaultColumnOrder}
+            responsiveCards={!isSalesTable && !keepTable}
+            containerClassName={
+              verticalScroll
+                ? 'min-w-0 max-w-none overflow-visible'
+                : fitContent
+                  ? 'w-full min-w-0 max-w-none overflow-visible'
+                  : undefined
+            }
+            containerStyle={tableMinWidth
+              ? { width: `max(100%, ${tableMinWidth}px)`, maxWidth: 'none', ...(verticalScroll ? { overflow: 'visible' } : {}) }
+              : verticalScroll ? { overflow: 'visible' } : undefined}
+            style={tableMinWidth ? { width: '100%', minWidth: `${tableMinWidth}px`, maxWidth: 'none' } : undefined}
+            className={cn(fitContent ? 'w-full min-w-full' : 'w-full min-w-max', 'table-fixed')}
+          >
+            {renderTableColumnGroup()}
+            {renderTableHeader()}
+            <TableBody>
+              {data.map((row, rowIndex) => {
+                const rowId = row[idField];
+                const isDraft = draftRows.has(rowId);
+                const isSelected = selectedIds.has(rowId);
+                const isRowSelectableValue = isRowSelectable?.(row) ?? true;
+                const isHighlighted = highlightedRowId != null && String(highlightedRowId) === String(rowId);
 
-              return (
-                <TableRow 
-                  key={rowId} 
-                  onClick={(event) => handleRowInteraction(event, row)}
-                  onDoubleClick={(event) => handleRowInteraction(event, row, true)}
-                  className={cn(
-                    "group/row h-14 transition-colors duration-150",
-                    (onRowClick || onRowDoubleClick) && "cursor-pointer",
-                    isHighlighted
-                      ? "bg-primary/10 hover:bg-primary/15 border-l-2 border-l-primary ring-1 ring-inset ring-primary/50"
-                      : isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-2 border-l-primary" : "hover:bg-muted/20"
-                  )}
-                  aria-busy={isOpening || undefined}
-                  data-detail-opening={isOpening ? 'true' : undefined}
-                >
-                  {showSelection && (
-                    <TableCell className="text-center">
-                      <Checkbox 
-                        checked={isSelected} 
+                return (
+                  <TableRow 
+                    key={rowId} 
+                    onClick={(event) => handleRowInteraction(event, row)}
+                    onDoubleClick={(event) => handleRowInteraction(event, row, true)}
+                    className={cn(
+                      "group/row h-14 transition-colors duration-150",
+                      (onRowClick || onRowDoubleClick) && "cursor-pointer",
+                      isHighlighted
+                        ? "bg-primary/10 hover:bg-primary/15 border-l-2 border-l-primary ring-1 ring-inset ring-primary/50"
+                        : isSelected ? "bg-primary/5 hover:bg-primary/10 border-l-2 border-l-primary" : "hover:bg-muted/20"
+                    )}
+                  >
+                    {showSelection && (
+                      <TableCell className="text-center">
+                        <Checkbox 
+                          checked={isSelected} 
+                          disabled={!isRowSelectableValue}
+                          aria-label={isRowSelectableValue ? `Seleccionar fila ${String(rowId)}` : 'Registro protegido; no se puede seleccionar'}
+                          title={isRowSelectableValue ? undefined : 'Registro aprobado o aplicado; no se puede seleccionar'}
+                          onCheckedChange={() => toggleSelectRow(rowId)}
+                        />
+                      </TableCell>
+                    )}
+                    {displayColumns.map((col, colIndex) => {
+                      const colKey = col.key as string;
+                      const value = row[colKey];
+                      const isEditing = editingCell?.rowId === rowId && editingCell?.colKey === colKey;
+                      const displayedValue = col.render ? col.render(value, row) : (
+                        <span className={cn(
+                          "text-[13px] transition-colors",
+                          isDraft ? "text-primary flex items-center gap-1.5" : "text-foreground font-normal"
+                        )}>
+                          {isDraft && <span title="Borrador">📝</span>}
+                          {value}
+                        </span>
+                      );
+                      const copyValue = isEditing ? null : getCopyValue(col, row, displayedValue);
+
+                      return (
+                        <TableCell 
+                          key={colKey}
+                          data-copy-value={copyValue ?? undefined}
+                          data-copy-label={col.header}
+                          data-copyable={copyValue === null ? 'false' : undefined}
+                          data-row-click-exempt={isCellEditable(row, col) ? 'true' : undefined}
+                          tabIndex={focusedCell.rowIndex === rowIndex && focusedCell.colIndex === colIndex ? 0 : -1}
+                          data-grid-row-index={rowIndex}
+                          data-grid-col-index={colIndex}
+                          onFocus={() => setFocusedCell({ rowIndex, colIndex })}
+                          onClick={() => {
+                            focusGridCell(rowIndex, colIndex);
+                            handleCellClick(rowId, colKey, value, isCellEditable(row, col));
+                          }}
+                          className={cn(
+                            "relative group/cell h-14 min-w-0",
+                            isCellEditable(row, col) ? "cursor-cell" : "cursor-default",
+                            isCellEditable(row, col) && "hover:bg-primary/5 transition-colors",
+                            isEditing && "p-0",
+                            // El recuadro solo cuando la celda tiene el foco del teclado: antes la primera celda de cada tabla salía marcada sin que nadie la tocara.
+                            !isEditing && "outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/50"
+                          )}
+                        >
+                          {isEditing ? (
+                            <div
+                              className="absolute inset-0 z-10 flex items-center bg-background border-2 border-primary p-1 shadow-xl"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {col.type === 'select' ? (
+                                <Select
+                                  value={toRadixSelectValue(editValue)}
+                                  onValueChange={(nextValue) => {
+                                    const newVal = fromRadixSelectValue(nextValue);
+                                    setEditValue(newVal);
+                                    // For select, we often want to save immediately
+                                    handleSave(rowId, colKey, newVal);
+                                  }}
+                                >
+                                  <SelectTrigger size="sm" onBlur={() => handleSave(rowId, colKey)} className="h-full w-full rounded-none border-none bg-transparent px-2 text-[13px] font-medium shadow-none focus-visible:ring-0">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {col.options?.map(opt => (
+                                      <SelectItem key={opt.value} value={toRadixSelectValue(opt.value)}>{opt.label}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Input
+                                  ref={inputRef}
+                                  type={col.type === 'datetime-local' ? 'datetime-local' : col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'}
+                                  value={editValue ?? ''}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onBlur={(event) => handleSave(rowId, colKey, event.currentTarget.value)}
+                                  onKeyDown={(e) => handleKeyDown(e, rowId, colKey)}
+                                  className="h-full w-full border-none focus-visible:ring-0 text-[13px] font-medium px-2"
+                                />
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex min-w-0 items-center gap-1 px-2">
+                              <div className="min-w-0 flex-1 overflow-hidden">
+                                {displayedValue}
+                              </div>
+                              {isCellEditable(row, col) && <Pencil className="ml-auto size-3 opacity-0 transition-opacity group-hover:opacity-30 text-primary" />}
+                            </div>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell
+                      data-actions-column="true"
+                      className={cn(
+                        'h-14 min-w-0 max-w-full overflow-hidden whitespace-nowrap pr-2 text-right align-middle transition-colors pointer-events-auto',
+                        actionsWidth,
+                      )}
+                      style={{ width: `${actionColumnWidth}px`, minWidth: `${actionColumnWidth}px` }}
+                    >
+                      <div data-action-group="true" className="relative z-30 flex min-w-max flex-nowrap items-center justify-end gap-1 overflow-visible whitespace-nowrap transition-all pointer-events-auto">
+                        {canOpenRowEditor(row) && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            title="Editar registro"
+                            aria-label={`Editar registro ${cardHeading(row).title}`}
+                            className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                            onClick={(event) => { event.stopPropagation(); openRowEditor(row); }}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                        )}
+                        {actions?.(row)}
+                        {onRowDelete && (canDeleteRow?.(row) ?? true) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Eliminar registro"
+                            aria-label="Eliminar registro"
+                            className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"
+                            onClick={() => setConfirmDeleteId(rowId)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+              
+              {/* Empty State */}
+              {data.length === 0 && !isLoading && (
+                <TableRow>
+                  <TableCell colSpan={displayColumns.length + (showSelection ? 2 : 1)} className="h-32 text-center text-muted-foreground/50 text-sm">
+                     No hay registros disponibles.
+                  </TableCell>
+                </TableRow>
+              )}
+
+              {/* Loading skeleton placeholder could go here */}
+            </TableBody>
+          </ViewportManagedTable>
+          </div>
+        </div>
+      )}
+
+      {effectiveLayoutMode === 'cards' && (
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]">
+          {data.map((row) => {
+            const rowId = row[idField];
+            const isSelected = selectedIds.has(rowId);
+            const isRowSelectableValue = isRowSelectable?.(row) ?? true;
+            const isHighlighted = highlightedRowId != null && String(highlightedRowId) === String(rowId);
+            return (
+              <motion.article
+                key={rowId}
+                onClick={(event) => handleRowInteraction(event, row)}
+                onDoubleClick={(event) => handleRowInteraction(event, row, true)}
+                className={cn(
+                  'min-w-0 overflow-hidden rounded-2xl border border-border/50 bg-card/70 shadow-sm',
+                  (onRowClick || onRowDoubleClick) && 'cursor-pointer',
+                  isHighlighted ? 'border-primary bg-primary/10 ring-2 ring-primary/40' : isSelected && 'border-primary/50 bg-primary/5'
+                )}
+              >
+                <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border/40 p-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {showSelection && (
+                      <Checkbox
+                        className="mt-0.5 shrink-0"
+                        checked={isSelected}
                         disabled={!isRowSelectableValue}
-                        aria-label={isRowSelectableValue ? `Seleccionar fila ${String(rowId)}` : 'Registro protegido; no se puede seleccionar'}
+                        aria-label={isRowSelectableValue ? `Seleccionar registro ${String(rowId)}` : 'Registro protegido; no se puede seleccionar'}
                         title={isRowSelectableValue ? undefined : 'Registro aprobado o aplicado; no se puede seleccionar'}
                         onCheckedChange={() => toggleSelectRow(rowId)}
                       />
-                    </TableCell>
-                  )}
-                  {displayColumns.map((col, colIndex) => {
+                    )}
+                    <div className="min-w-0">
+                      <p className={cn('text-sm font-black text-foreground', useSalesCards ? '[overflow-wrap:anywhere]' : 'truncate')}>
+                        {cardHeading(row).title}
+                      </p>
+                      <p className="empty:hidden mt-0.5 break-words text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                        {cardHeading(row).subtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-3 p-4 sm:grid-cols-2" data-sales-card-fields={effectiveLayoutMode === 'cards' || undefined}>
+                  {displayColumns.map((col) => {
                     const colKey = col.key as string;
-                    const value = row[colKey];
+                    const value = row[col.key as string];
                     const isEditing = editingCell?.rowId === rowId && editingCell?.colKey === colKey;
-                    const displayedValue = col.render ? col.render(value, row) : (
-                      <span className={cn(
-                        "text-[13px] transition-colors",
-                        isDraft ? "text-primary flex items-center gap-1.5" : "text-foreground font-normal"
-                      )}>
-                        {isDraft && <span title="Borrador">📝</span>}
-                        {value}
-                      </span>
-                    );
+                    const displayedValue = isEditing
+                      ? null
+                      : col.render
+                        ? col.render(value, row)
+                        : String(value ?? '—');
                     const copyValue = isEditing ? null : getCopyValue(col, row, displayedValue);
-
                     return (
-                      <TableCell 
+                      <div
                         key={colKey}
-                        data-copy-value={copyValue ?? undefined}
-                        data-copy-label={col.header}
-                        data-copyable={copyValue === null ? 'false' : undefined}
-                        data-row-click-exempt={isCellEditable(row, col) ? 'true' : undefined}
-                        tabIndex={focusedCell.rowIndex === rowIndex && focusedCell.colIndex === colIndex ? 0 : -1}
-                        data-grid-row-index={rowIndex}
-                        data-grid-col-index={colIndex}
-                        onFocus={() => setFocusedCell({ rowIndex, colIndex })}
-                        onClick={() => {
-                          focusGridCell(rowIndex, colIndex);
+                        className={cn('min-w-0 rounded-xl', isCellEditable(row, col) && 'transition-colors hover:bg-primary/5')}
+                        onClick={(event) => {
+                          if (!isCellEditable(row, col)) return;
+                          event.stopPropagation();
                           handleCellClick(rowId, colKey, value, isCellEditable(row, col));
                         }}
-                        className={cn(
-                          "relative group/cell h-14 min-w-0",
-                          isCellEditable(row, col) ? "cursor-cell" : "cursor-default",
-                          isCellEditable(row, col) && "hover:bg-primary/5 transition-colors",
-                          isEditing && "p-0",
-                          // El recuadro solo cuando la celda tiene el foco del teclado: antes la primera celda de cada tabla salía marcada sin que nadie la tocara.
-                          !isEditing && "outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/50"
-                        )}
                       >
+                        <div className="mb-1 flex items-center justify-between gap-2">
+                          <p className="min-w-0 text-[9px] font-black uppercase tracking-widest text-muted-foreground/60">
+                            {col.header}
+                          </p>
+                          {isCellEditable(row, col) && !isEditing && (
+                            <button
+                              type="button"
+                              title={`Editar ${col.header}`}
+                              aria-label={`Editar ${col.header}`}
+                              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-primary hover:bg-primary/10"
+                              onPointerDown={(event) => event.stopPropagation()}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                handleCellClick(rowId, colKey, value, isCellEditable(row, col));
+                              }}
+                            >
+                              <Pencil className="size-3" />
+                            </button>
+                          )}
+                        </div>
                         {isEditing ? (
-                          <div
-                            className="absolute inset-0 z-10 flex items-center bg-background border-2 border-primary p-1 shadow-xl"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            {col.type === 'select' ? (
-                              <Select
-                                value={toRadixSelectValue(editValue)}
-                                onValueChange={(nextValue) => {
-                                  const newVal = fromRadixSelectValue(nextValue);
-                                  setEditValue(newVal);
-                                  // For select, we often want to save immediately
-                                  handleSave(rowId, colKey, newVal);
-                                }}
-                              >
-                                <SelectTrigger size="sm" onBlur={() => handleSave(rowId, colKey)} className="h-full w-full rounded-none border-none bg-transparent px-2 text-[13px] font-medium shadow-none focus-visible:ring-0">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {col.options?.map(opt => (
-                                    <SelectItem key={opt.value} value={toRadixSelectValue(opt.value)}>{opt.label}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Input
-                                ref={inputRef}
-                                type={col.type === 'datetime-local' ? 'datetime-local' : col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'}
-                                value={editValue ?? ''}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onBlur={(event) => handleSave(rowId, colKey, event.currentTarget.value)}
-                                onKeyDown={(e) => handleKeyDown(e, rowId, colKey)}
-                                className="h-full w-full border-none focus-visible:ring-0 text-[13px] font-medium px-2"
-                              />
-                            )}
-                          </div>
+                          col.type === 'select' ? (
+                            <Select
+                              value={toRadixSelectValue(editValue)}
+                              onValueChange={(nextValue) => {
+                                const newValue = fromRadixSelectValue(nextValue);
+                                setEditValue(newValue);
+                                void handleSave(rowId, colKey, newValue);
+                              }}
+                            >
+                              <SelectTrigger size="sm" onBlur={() => void handleSave(rowId, colKey)} onClick={(event) => event.stopPropagation()} className="h-9 w-full rounded-lg border-primary bg-background px-2 text-sm font-medium text-foreground">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {col.options?.map((option) => (
+                                  <SelectItem key={option.value} value={toRadixSelectValue(option.value)}>{option.label}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <Input
+                              ref={inputRef}
+                              type={col.type === 'datetime-local' ? 'datetime-local' : col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'}
+                              value={editValue ?? ''}
+                              onChange={(event) => setEditValue(event.target.value)}
+                              onBlur={(event) => void handleSave(rowId, colKey, event.currentTarget.value)}
+                              onKeyDown={(event) => handleKeyDown(event, rowId, colKey)}
+                              onClick={(event) => event.stopPropagation()}
+                              className="h-9 w-full min-w-0 rounded-lg border-primary text-sm font-medium"
+                            />
+                          )
                         ) : (
-                          <div className="flex min-w-0 items-center gap-1 px-2">
-                            <div className="min-w-0 flex-1 overflow-hidden">
+                          <div className="flex min-w-0 items-start gap-2">
+                            <div className="min-w-0 flex-1 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
                               {displayedValue}
                             </div>
-                            {isCellEditable(row, col) && <Pencil className="ml-auto size-3 opacity-0 transition-opacity group-hover:opacity-30 text-primary" />}
+                            {renderCopyAction(col, copyValue)}
                           </div>
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                  <TableCell
-                    data-actions-column="true"
-                    className={cn(
-                      'h-14 min-w-0 max-w-full overflow-hidden whitespace-nowrap pr-2 text-right align-middle transition-colors pointer-events-auto',
-                      actionsWidth,
-                    )}
-                    style={{ width: `${actionColumnWidth}px`, minWidth: `${actionColumnWidth}px` }}
-                  >
-                    <div data-action-group="true" className="relative z-30 flex min-w-max flex-nowrap items-center justify-end gap-1 overflow-visible whitespace-nowrap transition-all pointer-events-auto">
-                      {isOpening && <span role="status" className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-primary" title="Abriendo detalle">
-                        <Loader2 className="size-3 animate-spin" /> <span className="hidden 2xl:inline">Abriendo…</span>
-                      </span>}
-                      {canOpenRowEditor(row) && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          title="Editar registro"
-                          aria-label={`Editar registro ${cardHeading(row).title}`}
-                          className="size-8 shrink-0 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary"
-                          onClick={(event) => { event.stopPropagation(); openRowEditor(row); }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                      )}
-                      {actions?.(row)}
-                      {onRowDelete && (canDeleteRow?.(row) ?? true) && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Eliminar registro"
-                          aria-label="Eliminar registro"
-                          className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"
-                          onClick={() => setConfirmDeleteId(rowId)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            
-            {/* Empty State */}
-            {data.length === 0 && !isLoading && (
-              <TableRow>
-                <TableCell colSpan={displayColumns.length + (showSelection ? 2 : 1)} className="h-32 text-center text-muted-foreground/50 text-sm">
-                   No hay registros disponibles.
-                </TableCell>
-              </TableRow>
-            )}
-
-            {/* Loading skeleton placeholder could go here */}
-          </TableBody>
-        </ViewportManagedTable>
-        </div>
-      </div>
-
-      <div className={cn(effectiveLayoutMode === 'table' ? 'hidden' : 'grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))]', effectiveLayoutMode === 'responsive' && 'xl:hidden')}>
-        {data.map((row) => {
-          const rowId = row[idField];
-          const isSelected = selectedIds.has(rowId);
-          const isRowSelectableValue = isRowSelectable?.(row) ?? true;
-          const isHighlighted = highlightedRowId != null && String(highlightedRowId) === String(rowId);
-          const isOpening = openingRowId != null && String(openingRowId) === String(rowId);
-          return (
-            <motion.article
-              key={rowId}
-              layout
-              onClick={(event) => handleRowInteraction(event, row)}
-              onDoubleClick={(event) => handleRowInteraction(event, row, true)}
-              className={cn(
-                'min-w-0 overflow-hidden rounded-2xl border border-border/50 bg-card/70 shadow-sm',
-                (onRowClick || onRowDoubleClick) && 'cursor-pointer',
-                isHighlighted ? 'border-primary bg-primary/10 ring-2 ring-primary/40' : isSelected && 'border-primary/50 bg-primary/5'
-              )}
-              aria-busy={isOpening || undefined}
-              data-detail-opening={isOpening ? 'true' : undefined}
-            >
-              <div className="flex min-w-0 items-start justify-between gap-3 border-b border-border/40 p-4">
-                <div className="flex min-w-0 items-start gap-3">
-                  {showSelection && (
-                    <Checkbox
-                      className="mt-0.5 shrink-0"
-                      checked={isSelected}
-                      disabled={!isRowSelectableValue}
-                      aria-label={isRowSelectableValue ? `Seleccionar registro ${String(rowId)}` : 'Registro protegido; no se puede seleccionar'}
-                      title={isRowSelectableValue ? undefined : 'Registro aprobado o aplicado; no se puede seleccionar'}
-                      onCheckedChange={() => toggleSelectRow(rowId)}
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className={cn('text-sm font-black text-foreground', useSalesCards ? '[overflow-wrap:anywhere]' : 'truncate')}>
-                      {cardHeading(row).title}
-                    </p>
-                    <p className="empty:hidden mt-0.5 break-words text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                      {cardHeading(row).subtitle}
-                    </p>
-                  </div>
-                  {isOpening && <span role="status" className="inline-flex max-w-full shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-[9px] font-black uppercase tracking-wider text-primary">
-                    <Loader2 className="size-3 animate-spin" /> Abriendo…
-                  </span>}
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-x-4 gap-y-3 p-4 sm:grid-cols-2" data-sales-card-fields={effectiveLayoutMode === 'cards' || undefined}>
-                {displayColumns.map((col) => {
-                  const colKey = col.key as string;
-                  const value = row[col.key as string];
-                  const isEditing = editingCell?.rowId === rowId && editingCell?.colKey === colKey;
-                  const displayedValue = isEditing
-                    ? null
-                    : col.render
-                      ? col.render(value, row)
-                      : String(value ?? '—');
-                  const copyValue = isEditing ? null : getCopyValue(col, row, displayedValue);
-                  return (
-                    <div
-                      key={colKey}
-                      className={cn('min-w-0 rounded-xl', isCellEditable(row, col) && 'transition-colors hover:bg-primary/5')}
-                      onClick={(event) => {
-                        if (!isCellEditable(row, col)) return;
-                        event.stopPropagation();
-                        handleCellClick(rowId, colKey, value, isCellEditable(row, col));
-                      }}
-                    >
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <p className="min-w-0 text-[9px] font-black uppercase tracking-widest text-muted-foreground/60">
-                          {col.header}
-                        </p>
-                        {isCellEditable(row, col) && !isEditing && (
-                          <button
-                            type="button"
-                            title={`Editar ${col.header}`}
-                            aria-label={`Editar ${col.header}`}
-                            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-primary hover:bg-primary/10"
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onClick={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              handleCellClick(rowId, colKey, value, isCellEditable(row, col));
-                            }}
-                          >
-                            <Pencil className="size-3" />
-                          </button>
                         )}
                       </div>
-                      {isEditing ? (
-                        col.type === 'select' ? (
-                          <Select
-                            value={toRadixSelectValue(editValue)}
-                            onValueChange={(nextValue) => {
-                              const newValue = fromRadixSelectValue(nextValue);
-                              setEditValue(newValue);
-                              void handleSave(rowId, colKey, newValue);
-                            }}
-                          >
-                            <SelectTrigger size="sm" onBlur={() => void handleSave(rowId, colKey)} onClick={(event) => event.stopPropagation()} className="h-9 w-full rounded-lg border-primary bg-background px-2 text-sm font-medium text-foreground">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {col.options?.map((option) => (
-                                <SelectItem key={option.value} value={toRadixSelectValue(option.value)}>{option.label}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Input
-                            ref={inputRef}
-                            type={col.type === 'datetime-local' ? 'datetime-local' : col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'}
-                            value={editValue ?? ''}
-                            onChange={(event) => setEditValue(event.target.value)}
-                            onBlur={(event) => void handleSave(rowId, colKey, event.currentTarget.value)}
-                            onKeyDown={(event) => handleKeyDown(event, rowId, colKey)}
-                            onClick={(event) => event.stopPropagation()}
-                            className="h-9 w-full min-w-0 rounded-lg border-primary text-sm font-medium"
-                          />
-                        )
-                      ) : (
-                        <div className="flex min-w-0 items-start gap-2">
-                          <div className="min-w-0 flex-1 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-                            {displayedValue}
-                          </div>
-                          {renderCopyAction(col, copyValue)}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {(actions || onRowDelete || canOpenRowEditor(row)) && (
-                <div data-action-group="true" className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 bg-muted/10 p-3">
-                  {canOpenRowEditor(row) && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-10 rounded-xl px-4 text-xs font-black uppercase tracking-widest"
-                      onClick={(event) => { event.stopPropagation(); openRowEditor(row); }}
-                    >
-                      <Pencil className="mr-2 size-4" /> Editar
-                    </Button>
-                  )}
-                  {actions?.(row)}
-                  {onRowDelete && (canDeleteRow?.(row) ?? true) && (
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      className="h-10 rounded-xl px-4 text-xs font-black uppercase tracking-widest"
-                      onClick={() => setConfirmDeleteId(rowId)}
-                    >
-                      <Trash2 className="mr-2 size-4" /> Eliminar
-                    </Button>
-                  )}
+                    );
+                  })}
                 </div>
-              )}
-            </motion.article>
-          );
-        })}
-        {data.length === 0 && !isLoading && (
-          <div className="rounded-2xl border border-dashed border-border/50 px-4 py-12 text-center text-sm italic text-muted-foreground">
-            No hay registros disponibles.
-          </div>
-        )}
-      </div>
+                {(actions || onRowDelete || canOpenRowEditor(row)) && (
+                  <div data-action-group="true" className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 bg-muted/10 p-3">
+                    {canOpenRowEditor(row) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 rounded-xl px-4 text-xs font-black uppercase tracking-widest"
+                        onClick={(event) => { event.stopPropagation(); openRowEditor(row); }}
+                      >
+                        <Pencil className="mr-2 size-4" /> Editar
+                      </Button>
+                    )}
+                    {actions?.(row)}
+                    {onRowDelete && (canDeleteRow?.(row) ?? true) && (
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        className="h-10 rounded-xl px-4 text-xs font-black uppercase tracking-widest"
+                        onClick={() => setConfirmDeleteId(rowId)}
+                      >
+                        <Trash2 className="mr-2 size-4" /> Eliminar
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </motion.article>
+            );
+          })}
+          {data.length === 0 && !isLoading && (
+            <div className="rounded-2xl border border-dashed border-border/50 px-4 py-12 text-center text-sm italic text-muted-foreground">
+              No hay registros disponibles.
+            </div>
+          )}
+        </div>
+      )}
 
       {pagination && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/40 pt-3 text-xs text-muted-foreground" data-tour="sales-list-pagination">
@@ -1247,7 +1229,7 @@ export function EditableDataTable<T extends { [key: string]: any }>({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
-                {(pagination.pageSize >= 200 ? [200, 400, 500] : [50, 100, 200, 400, 500]).map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
+                {PAGE_SIZE_OPTIONS.map((size) => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}
               </SelectContent>
             </Select>
             <span>por página</span>

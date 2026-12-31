@@ -12,6 +12,9 @@ import { Input } from '../ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import type { ManagerInventoryView } from './manager-inventory.types';
 import { useDetailOpeningFeedback } from '../../hooks/useDetailOpeningFeedback';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { managerStatusLabel } from '../../utils/managerLabels';
 import { ExportMenu } from '../ui/ExportMenu';
 import { exportManagerReportExcel, exportManagerReportPdf } from '../../utils/managerReportExport';
@@ -92,6 +95,7 @@ export function ManagerInventoryAdjustmentsView({ groupId, businessUnitId, branc
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('manager.inventory.adjustments');
   const [pendingApproval, setPendingApproval] = useState<ManagerInventoryAdjustmentsResponse['data'][number] | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -104,8 +108,8 @@ export function ManagerInventoryAdjustmentsView({ groupId, businessUnitId, branc
   }), [branchId, businessUnitId, warehouses]);
 
   const query = useTenantQuery(
-    ['manager-inventory-adjustments', refreshKey, groupId, businessUnitId || 'all', branchId || 'all', warehouseId || 'all', status || 'all', reason || 'all', search, dateFrom, dateTo, page],
-    (signal) => enterpriseGroupsService.getAdjustments(groupId, { businessUnitId, branchId, warehouseId, status, reason, search, dateFrom, dateTo, page, pageSize: 25 }, signal),
+    ['manager-inventory-adjustments', refreshKey, groupId, businessUnitId || 'all', branchId || 'all', warehouseId || 'all', status || 'all', reason || 'all', search, dateFrom, dateTo, page, pageSize],
+    (signal) => enterpriseGroupsService.getAdjustments(groupId, { businessUnitId, branchId, warehouseId, status, reason, search, dateFrom, dateTo, page, pageSize }, signal),
     { enabled: Boolean(groupId) },
   );
   const response = query.data;
@@ -219,7 +223,7 @@ export function ManagerInventoryAdjustmentsView({ groupId, businessUnitId, branc
           {query.isError && <div className="p-10 text-center text-sm text-destructive">No se pudieron cargar los ajustes. {query.error.message}</div>}
           {!query.isLoading && !query.isError && !rows.length && <div className="p-10 text-center text-sm text-muted-foreground">No hay ajustes para los filtros seleccionados.</div>}
           {!query.isLoading && !query.isError && rows.length > 0 && <div className="sales-responsive-table min-w-0"><Table className="w-full xl:min-w-[1200px]"><TableHeader><TableRow><TableHead>Sucursal</TableHead><TableHead>Ajuste</TableHead><TableHead>Fecha</TableHead><TableHead>Rubro</TableHead><TableHead>Almacén / bodega</TableHead><TableHead>Motivo</TableHead><TableHead>Productos</TableHead><TableHead>Variación</TableHead>{canViewInventoryCost && <TableHead>Impacto</TableHead>}<TableHead className="!min-w-[7rem] !whitespace-nowrap">Estado</TableHead><TableHead data-actions-column="true" className="text-right">Acciones</TableHead></TableRow></TableHeader><TableBody>{rows.map((row) => { const isOpening = String(openingId) === String(row.id); return <TableRow key={row.id} aria-busy={isOpening || undefined} data-detail-opening={isOpening ? 'true' : undefined}><TableCell className="font-semibold text-primary">{row.branchName || '—'}</TableCell><TableCell className="font-bold"><div className="flex flex-col items-start gap-1"><span className="inline-flex items-center gap-2">{row.number}{isOpening && <span role="status" className="inline-flex items-center gap-1 font-sans text-[9px] font-black uppercase tracking-wider text-primary"><Loader2 className="size-3 animate-spin" /> Abriendo…</span>}</span>{row.auditGenerated && <Badge variant="outline" className="border-warning bg-warning/10 text-[9px] font-bold text-warning">Auditoría {row.auditNumber || 'vinculada'}</Badge>}</div></TableCell><TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(row.date)}</TableCell><TableCell>{row.businessUnitName || 'Sin rubro'}</TableCell><TableCell>{row.warehouseName || '—'}</TableCell><TableCell>{reasonLabel(row.reason)}</TableCell><TableCell>{formatNumber(row.itemCount)}</TableCell><TableCell><span className={row.differenceUnits < 0 ? 'font-bold text-destructive' : row.differenceUnits > 0 ? 'font-bold text-success' : 'text-muted-foreground'}>{row.differenceUnits > 0 ? '+' : ''}{formatNumber(row.differenceUnits)}</span></TableCell>{canViewInventoryCost && <TableCell className="whitespace-nowrap">{formatCurrency(row.impactAmount, row.currency || 'NIO')}</TableCell>}<TableCell className="!min-w-[7rem] !whitespace-nowrap"><Badge variant={statusVariant(String(row.status))}>{statusLabel(row.status)}</Badge></TableCell><TableCell data-actions-column="true" className="text-right"><div data-action-group="true" className="flex flex-wrap justify-end gap-2">{canApproveAdjustments && row.auditGenerated && String(row.status).toUpperCase() === 'DRAFT' && <Button type="button" size="sm" className="shrink-0 gap-1.5 rounded-lg whitespace-nowrap" onClick={() => setPendingApproval(row)} disabled={Boolean(approvingId)}><CheckCircle2 className="size-4" />Aprobar</Button>}<Button type="button" variant="ghost" size="sm" className="shrink-0 rounded-lg whitespace-nowrap" onClick={() => openDetail(row)} disabled={isOpening}><Eye className="mr-1.5 size-4" />{isOpening ? 'Abriendo…' : 'Ver detalle'}</Button></div></TableCell></TableRow>; })}</TableBody></Table></div>}
-          {meta && meta.totalPages > 1 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4 text-sm"><span className="text-muted-foreground">Página {meta.page} de {meta.totalPages}</span><div className="flex gap-2"><Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={meta.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</Button><Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={meta.page >= meta.totalPages} onClick={() => setPage((current) => Math.min(meta.totalPages, current + 1))}>Siguiente</Button></div></div>}
+          {meta && (meta.totalPages > 1 || Number(meta.total) > DEFAULT_PAGE_SIZE) && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-5 py-4 text-sm"><span className="text-muted-foreground">Página {meta.page} de {meta.totalPages}</span><div className="flex flex-wrap items-center gap-2"><PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} /><Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={meta.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</Button><Button type="button" variant="outline" size="sm" className="rounded-lg" disabled={meta.page >= meta.totalPages} onClick={() => setPage((current) => Math.min(meta.totalPages, current + 1))}>Siguiente</Button></div></div>}
         </CardContent>
       </Card>
 

@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { useEffect, useState } from 'react';
 import { Ban, ChevronLeft, ChevronRight, Eye, History, Pencil, RotateCcw, Save } from 'lucide-react';
 import { Badge } from '../ui/badge';
@@ -29,7 +31,7 @@ const STATE_LABEL: Record<NumberState, string> = {
 };
 
 const SELECT = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
-const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+const VETO_PAGE_SIZES = [20, 50, 100] as const;
 const CANCELLED_DOCUMENT_STATUSES = new Set(['CANCELLED', 'CANCELED', 'VOIDED', 'ANNULLED']);
 
 export function ConsecutivosView() {
@@ -54,7 +56,7 @@ export function ConsecutivosView() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('sales.numbering-census');
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [listMinimum, setListMinimum] = useState('');
   const [minimumSaving, setMinimumSaving] = useState(false);
@@ -126,6 +128,7 @@ export function ConsecutivosView() {
       setResult({ key, error: filtersError });
       return () => { active = false; };
     }
+    if (!pageSizeReady) return () => { active = false; };
     const timer = setTimeout(() => {
       numberingService.census({
         type, prefix, filter: 'ALL', state: stateFilter, search: search || undefined,
@@ -140,7 +143,7 @@ export function ConsecutivosView() {
         .catch((err) => { if (active) setResult({ key, error: getApiErrorMessage(err, 'No se pudieron cargar los consecutivos.') }); });
     }, search ? 300 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [key, type, prefix, search, stateFilter, numberFrom, numberTo, dateFrom, dateTo, page, pageSize, refreshVersion, filtersError]);
+  }, [key, type, prefix, search, stateFilter, numberFrom, numberTo, dateFrom, dateTo, page, pageSize, pageSizeReady, refreshVersion, filtersError]);
 
 
   useEffect(() => {
@@ -484,7 +487,7 @@ export function ConsecutivosView() {
                 {!data.rows.length && <p className="col-span-full rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">No hay números para esta búsqueda y rango.</p>}
               </div>
 
-              <div className="sticky bottom-0 z-10 flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-border/70 bg-card/95 p-3 text-sm shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.5)] backdrop-blur">
+              <div className="sticky bottom-0 z-10 flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-border/70 bg-card/95 p-3 text-sm shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.5)]">
                 <span className="mr-auto text-muted-foreground">{data.total.toLocaleString('es-NI')} códigos · página {page} de {pages}</span>
                 <label className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">Por página
                   <select className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} aria-label="Códigos por página">
@@ -673,11 +676,11 @@ export function ConsecutivosView() {
             </div>
           )}
           {!vetoLoading && vetoTab !== 'bulk' && !vetoError && (
-            <div className="sticky bottom-0 z-10 flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-border/70 bg-background/95 p-3 text-sm shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.5)] backdrop-blur">
+            <div className="sticky bottom-0 z-10 flex min-w-0 flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-border/70 bg-background/95 p-3 text-sm shadow-[0_-4px_12px_-8px_rgba(0,0,0,0.5)]">
               <span className="mr-auto text-muted-foreground">{vetoTab === 'corrections' ? `Correcciones · página ${vetoPage}${correctionNextCursor ? ' · hay más resultados' : ''}` : `${vetoTotal.toLocaleString('es-NI')} ${vetoTab === 'active' ? 'vetos' : 'movimientos'} · página ${vetoPage} de ${vetoPages}`}</span>
               <label className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground">Por página
                 <select className="h-9 w-20 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={vetoPageSize} onChange={(event) => { setVetoPageSize(Number(event.target.value)); setVetoPage(1); setCorrectionCursors([undefined]); }} aria-label={vetoTab === 'corrections' ? 'Correcciones por página' : 'Vetos por página'}>
-                  {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
+                  {VETO_PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
                 </select>
               </label>
               <Button variant="outline" size="icon" aria-label="Página anterior" title="Página anterior" disabled={vetoPage <= 1} onClick={() => setVetoPage(vetoPage - 1)}><ChevronLeft className="size-4" /></Button>

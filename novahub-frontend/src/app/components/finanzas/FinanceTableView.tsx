@@ -18,6 +18,8 @@ import {
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { RequiredReasonField } from '../ui/RequiredReasonField';
 import { useCurrency } from '../../contexts/CurrencyContext';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { cn } from '../ui/utils';
@@ -170,9 +172,8 @@ export function FinanceTableView({
   }, [targetItemId, data, canEdit, onClearTargetItem]);
 
   // Pagination State
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize(`finance.table.${auditEntity || title || 'default'}`);
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 
   const [prevData, setPrevData] = useState(data);
   if (prevData !== data) {

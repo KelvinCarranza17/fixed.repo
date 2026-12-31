@@ -601,7 +601,7 @@ export function VendedoresView({ historicalOnly = false, employeeMode = false, o
 
       <Sheet open={Boolean(sellerDetailId)} onOpenChange={(open) => { if (!open) setSellerDetailId(''); }}>
         <SheetContent side="right" className="erp-detail-panel erp-detail-panel--wide flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
-          <SheetHeader className="sticky top-0 z-10 space-y-2 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 backdrop-blur-md sm:px-6">
+          <SheetHeader className="sticky top-0 z-10 space-y-2 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 sm:px-6">
             <SheetTitle className="break-words text-lg font-black tracking-tight">{sellerForDetail?.name || (employeeMode ? 'Detalle del empleado vendedor' : 'Detalle del vendedor')}</SheetTitle>
             <SheetDescription className="break-words">{sellerForDetail ? `${sellerForDetail.code}${sellerForDetail.email ? ` · ${sellerForDetail.email}` : ''}` : 'Ventas registradas para el vendedor seleccionado.'}</SheetDescription>
           </SheetHeader>
@@ -625,7 +625,7 @@ export function VendedoresView({ historicalOnly = false, employeeMode = false, o
 
       <Sheet open={Boolean(selectedCommissionDetailId)} onOpenChange={(open) => { if (!open) setSelectedCommissionDetailId(''); }}>
         <SheetContent side="right" className="erp-detail-panel erp-detail-panel--wide flex w-full min-w-0 flex-col gap-0 overflow-hidden border-l border-border/50 bg-background p-0">
-          <SheetHeader className="sticky top-0 z-10 space-y-2 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 backdrop-blur-md sm:px-6"><SheetTitle className="text-lg font-black tracking-tight">Detalle de comisión</SheetTitle><SheetDescription>Comisión asociada al documento y los datos de la venta.</SheetDescription></SheetHeader>
+          <SheetHeader className="sticky top-0 z-10 space-y-2 border-b border-border/50 bg-background/95 px-5 py-5 pr-12 sm:px-6"><SheetTitle className="text-lg font-black tracking-tight">Detalle de comisión</SheetTitle><SheetDescription>Comisión asociada al documento y los datos de la venta.</SheetDescription></SheetHeader>
           <div className="min-w-0 space-y-4 p-4 sm:p-6">
           {commissionDetailsQuery.isPending ? <p className="py-8 text-center text-sm text-muted-foreground">Cargando detalle…</p>
             : commissionDetailsQuery.isError ? <p className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">No se pudo cargar el detalle de la comisión.</p>

@@ -37,7 +37,7 @@ const SheetOverlay = React.forwardRef<
     data-slot="sheet-overlay"
     data-overlay-system="novahub"
     className={cn(
-      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]",
+      "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/55 data-[state=open]:duration-200 data-[state=closed]:duration-150",
       className,
     )}
     {...props}
@@ -60,7 +60,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-overlay-surface="novahub-panel"
         className={cn(
-          "bg-background/95 data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex min-h-0 min-w-0 max-w-[100vw] flex-col gap-4 overflow-hidden overscroll-contain border-border/60 shadow-2xl backdrop-blur-xl transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500",
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed z-50 flex min-h-0 min-w-0 max-w-[100vw] flex-col gap-4 overflow-hidden overscroll-contain border-border/60 shadow-2xl transition ease-out data-[state=closed]:duration-150 data-[state=open]:duration-200",
           side === "right" &&
             "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right inset-y-0 right-0 h-dvh w-[min(100vw,28rem)] max-w-full overflow-hidden border-l sm:max-w-sm",
           side === "left" &&
@@ -81,7 +81,7 @@ function SheetContent({
         >
           {children}
         </div>
-        <SheetPrimitive.Close aria-label="Cerrar panel" title="Cerrar" className="text-muted-foreground hover:bg-muted hover:text-foreground ring-offset-background focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground absolute top-3 right-3 z-20 inline-flex size-9 touch-manipulation items-center justify-center rounded-lg bg-background/80 opacity-90 backdrop-blur-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none sm:top-4 sm:right-4">
+        <SheetPrimitive.Close aria-label="Cerrar panel" title="Cerrar" className="text-muted-foreground hover:bg-muted hover:text-foreground ring-offset-background focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-foreground absolute top-3 right-3 z-20 inline-flex size-9 touch-manipulation items-center justify-center rounded-lg bg-background opacity-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none sm:top-4 sm:right-4">
           <XIcon className="size-4" />
           <span className="sr-only">Cerrar panel</span>
         </SheetPrimitive.Close>

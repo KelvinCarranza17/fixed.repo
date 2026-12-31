@@ -1,3 +1,5 @@
+import { useSectionPageSize } from '../../hooks/useSectionPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
 import { useMemo, useState } from 'react';
 import { Banknote, CalendarClock, Search, Wallet, AlertTriangle, ChevronLeft, ChevronRight, Plus, Eye, CheckCircle2, CircleDollarSign, Ban } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -63,7 +65,7 @@ export function CustomerLoansView({ enabled, selectedBranchId, onRefresh }: { en
   const [customerSearchDebounced] = useDebouncedValue(customerSearch, 250);
   const [createCustomer, setCreateCustomer] = useState<Customer | null>(null);
   const isCreatingLoan = createCustomerOpen || Boolean(createCustomer);
-  const pageSize = 25;
+  const [pageSize, setPageSize, pageSizeReady] = useSectionPageSize('sales.customer-loans');
   const normalizedSearch = String(debouncedSearch ?? '').trim();
   const canRead = canPerform('SALES_CUSTOMER_LOANS', 'view');
   const hasDedicatedLoanPermission = Boolean(user?.permissions?.some((permission: any) => String(permission?.module || '').toUpperCase() === 'SALES_CUSTOMER_LOANS'));
@@ -90,7 +92,7 @@ export function CustomerLoansView({ enabled, selectedBranchId, onRefresh }: { en
       page,
       pageSize,
     }, signal),
-    { enabled: Boolean(!isCreatingLoan && enabled && canRead && tenantId), onError: (error) => toast.error(error.message || 'No se pudieron cargar los préstamos.') },
+    { enabled: Boolean(!isCreatingLoan && enabled && canRead && tenantId && pageSizeReady), onError: (error) => toast.error(error.message || 'No se pudieron cargar los préstamos.') },
   );
   const loanData = loansQuery.data || {};
   const loans = readList(loanData) as CustomerLoan[];
@@ -254,7 +256,7 @@ export function CustomerLoansView({ enabled, selectedBranchId, onRefresh }: { en
           })}</TableBody>
         </Table>
       </div>}
-      {!loansQuery.isPending && !loansQuery.isError && totalPages > 1 && <div className="flex items-center justify-between gap-3 border-t border-border/50 px-4 py-3"><p className="text-xs text-muted-foreground">Página {page} de {totalPages}</p><div className="flex gap-2"><Button type="button" variant="outline" size="sm" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1 || loansQuery.isFetching}><ChevronLeft className="size-4" /> Anterior</Button><Button type="button" variant="outline" size="sm" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages || loansQuery.isFetching}>Siguiente <ChevronRight className="size-4" /></Button></div></div>}
+      {!loansQuery.isPending && !loansQuery.isError && loans.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-4 py-3"><p className="text-xs text-muted-foreground">Página {page} de {totalPages}</p><div className="flex flex-wrap items-center gap-2"><PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} /><Button type="button" variant="outline" size="sm" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1 || loansQuery.isFetching}><ChevronLeft className="size-4" /> Anterior</Button><Button type="button" variant="outline" size="sm" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages || loansQuery.isFetching}>Siguiente <ChevronRight className="size-4" /></Button></div></div>}
     </Card>
 
     <Sheet open={Boolean(selectedLoanRow)} onOpenChange={(open) => !open && setSelectedLoanRow(null)}>

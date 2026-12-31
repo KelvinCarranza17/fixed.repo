@@ -12,6 +12,9 @@ import { DateField } from '../ui/DateField';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Combobox } from '../ui/Combobox';
 import { useTenantQuery, asList, invalidateTenantQueries } from '../../hooks/useTenantQuery';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PageSizeSelect } from '../ui/PageSizeSelect';
+import { DEFAULT_PAGE_SIZE } from '../../utils/pageSize';
 import { suppliersService } from '../../services/compras.service';
 import {
   projectsService,
@@ -230,15 +233,16 @@ export function ProyectoCostosPanel({ projectId }: PanelsProps) {
   const [status, setStatus] = useState('ALL');
   const [source, setSource] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useStoredPageSize('projects.costs');
   const [dialog, setDialog] = useState<{ open: boolean; editing?: ProjectCost | null }>({ open: false, editing: null });
   const [costToDelete, setCostToDelete] = useState<ProjectCost | null>(null);
 
-  const costsQuery = useTenantQuery<any>(['projects', 'costs', projectId, status, source, page], (s) => projectsService.costs(projectId, { status: status === 'ALL' ? undefined : status, source: source === 'ALL' ? undefined : source, page, pageSize: 20 }, s), { enabled: true });
+  const costsQuery = useTenantQuery<any>(['projects', 'costs', projectId, status, source, page, pageSize], (s) => projectsService.costs(projectId, { status: status === 'ALL' ? undefined : status, source: source === 'ALL' ? undefined : source, page, pageSize }, s), { enabled: true });
   const suppliersQuery = useTenantQuery<any[]>(['projects', 'suppliers'], (s) => suppliersService.getAllLookup(undefined, s), { enabled: dialog.open });
 
   const rows = asList(costsQuery.data) as ProjectCost[];
   const total = Number(costsQuery.data?.total ?? 0);
-  const totalPages = Math.max(1, Math.ceil(total / 20));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const suppliers = asList(suppliersQuery.data);
 
   const canCreate = canPerform('PROJECTS_EXPENSES', 'create');
@@ -354,10 +358,11 @@ export function ProyectoCostosPanel({ projectId }: PanelsProps) {
         </CardContent>
       </Card>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+      {(totalPages > 1 || total > DEFAULT_PAGE_SIZE) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">{total} costos</p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PageSizeSelect value={pageSize} onChange={(size) => { setPageSize(size); setPage(1); }} />
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
             <span className="text-xs text-muted-foreground">Página {page} de {totalPages}</span>
             <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Siguiente</Button>

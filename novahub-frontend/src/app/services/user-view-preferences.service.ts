@@ -7,6 +7,8 @@ export interface UserViewPreferenceValues {
   layoutMode?: SavedLayoutMode;
   visibleColumnKeys?: string[];
   visibleKpiKeys?: string[];
+  /** Registros por página elegidos en la vista. */
+  pageSize?: number;
   columnOrders?: Record<string, string[]>;
   accountOrders?: Record<string, string[]>;
   itemPositions?: Record<string, string>;

@@ -48,6 +48,8 @@ import { usePurchaseGeneralSettings } from '../hooks/usePurchaseGeneralSettings'
 import { SupplierLoansView }       from './finanzas/SupplierLoansView';
 import type { PurchaseAlertDetail, PurchaseAlertItem } from './compras/PurchaseAlertsButton';
 import { normalizePurchaseOrderStatus, PURCHASE_ORDER_ACTIONABLE_STATUSES } from '../utils/purchaseOrderStatus';
+import { useSectionPageSize } from '../hooks/useSectionPageSize';
+import { DEFAULT_PAGE_SIZE } from '../utils/pageSize';
 
 const COMPRAS_SECTIONS = [
   { id: 'solicitudes',   label: 'Solicitudes',         icon: ClipboardPen,   description: 'Solicitudes de compra', requiredModules: ['PURCHASES_REQUESTS', 'PURCHASES'] },
@@ -80,6 +82,19 @@ type ComprasData = {
   pagos:         PaymentMade[];
   creditos:      SupplierInvoice[];
   solicitudes:   PurchaseRequest[];
+};
+
+/** Vista cuya preferencia de «registros por página» usa cada sección con lista. */
+const PAGE_SIZE_VIEW_KEYS: Record<string, string> = {
+  proveedores: 'purchases.suppliers',
+  gastos: 'purchases.expenses',
+  'gastos-rec': 'purchases.recurring-expenses',
+  ordenes: 'purchases.orders',
+  recepciones: 'purchases.receipts',
+  'facturas-rec': 'purchases.recurring-invoices',
+  pagos: 'purchases.payments',
+  creditos: 'purchases.invoices',
+  solicitudes: 'purchases.requests',
 };
 
 export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarCollapsed}: ComprasPageProps) {
@@ -129,7 +144,8 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const [searchState, setSearchState] = useState<Record<string, string>>({});
   const [debouncedSearchState, setDebouncedSearchState] = useState<Record<string, string>>({});
   const [statusState, setStatusState] = useState<Record<string, string>>({});
-  const [paginationState, setPaginationState] = useState<Record<string, { page: number; pageSize: SalesPageSize }>>({});
+  const [paginationState, setPaginationState] = useState<Record<string, { page: number }>>({});
+  const [activePageSize, setActivePageSize, pageSizeReady] = useSectionPageSize(PAGE_SIZE_VIEW_KEYS[activeSection] ?? 'purchases.suppliers');
 
   const [ordersPrefilter, setOrdersPrefilter] = useState<string | undefined>(undefined);
   const [targetRecord, setTargetRecord] = useState<{ section: string; id: string } | null>(null);
@@ -138,15 +154,19 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
     setExpenseDateFilter((current) => (current.from === from && current.to === to) ? current : { from, to });
   }, []);
 
-  const pageFor = (section: string) => paginationState[section] || { page: 1, pageSize: 50 as SalesPageSize };
+  const pageFor = (section: string) => ({
+    page: paginationState[section]?.page || 1,
+    pageSize: section === activeSection ? activePageSize : DEFAULT_PAGE_SIZE,
+  });
   const updatePage = (section: string, page: number) => setPaginationState((current) => ({
     ...current,
-    [section]: { ...pageFor(section), page: Math.max(1, page) },
+    [section]: { page: Math.max(1, page) },
   }));
-  const updatePageSize = (section: string, pageSize: SalesPageSize) => setPaginationState((current) => ({
-    ...current,
-    [section]: { page: 1, pageSize },
-  }));
+  // Solo la sección visible pinta su selector, así que la preferencia activa es la suya.
+  const updatePageSize = (section: string, pageSize: SalesPageSize) => {
+    setActivePageSize(pageSize);
+    updatePage(section, 1);
+  };
   const updateSearch = (section: string, value: string) => {
     setSearchState((current) => ({ ...current, [section]: value }));
     updatePage(section, 1);
@@ -236,7 +256,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const suppliersQuery = useQuery({
     queryKey: ['purchases', 'suppliers', tenantKey, suppliersPage.page, suppliersPage.pageSize, searchFor('proveedores')],
     queryFn: ({ signal }) => suppliersService.getAll({ page: suppliersPage.page, pageSize: suppliersPage.pageSize, search: searchFor('proveedores') }, signal),
-    enabled: canViewPurchasesSection('proveedores') && activeSection === 'proveedores',
+    enabled: canViewPurchasesSection('proveedores') && activeSection === 'proveedores' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -321,7 +341,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const expensesQuery = useQuery({
     queryKey: ['purchases', 'expenses', tenantKey, expensesPage.page, expensesPage.pageSize, searchFor('gastos'), expenseDateFilter.from, expenseDateFilter.to],
     queryFn: ({ signal }) => expensesService.getAll({ page: expensesPage.page, pageSize: expensesPage.pageSize, search: searchFor('gastos'), dateFrom: expenseDateFilter.from, dateTo: expenseDateFilter.to }, signal),
-    enabled: canViewPurchasesSection('gastos') && activeSection === 'gastos',
+    enabled: canViewPurchasesSection('gastos') && activeSection === 'gastos' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -340,7 +360,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const recurringExpensesQuery = useQuery({
     queryKey: ['purchases', 'recurring-expenses', tenantKey, recurringExpensesPage.page, recurringExpensesPage.pageSize, searchFor('gastos-rec')],
     queryFn: ({ signal }) => recurringExpensesService.getAll({ page: recurringExpensesPage.page, pageSize: recurringExpensesPage.pageSize, search: searchFor('gastos-rec') }, signal),
-    enabled: canViewPurchasesSection('gastos-rec') && activeSection === 'gastos-rec',
+    enabled: canViewPurchasesSection('gastos-rec') && activeSection === 'gastos-rec' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -355,7 +375,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const ordersQuery = useQuery({
     queryKey: ['purchases', 'orders', tenantKey, ordersPage.page, ordersPage.pageSize, searchFor('ordenes'), statusFor('ordenes'), selectedBranchId],
     queryFn: ({ signal }) => purchaseOrdersService.getAll({ page: ordersPage.page, pageSize: ordersPage.pageSize, search: searchFor('ordenes'), status: statusFor('ordenes'), branchId: selectedBranchId || undefined }, signal),
-    enabled: canViewPurchasesSection('ordenes') && activeSection === 'ordenes',
+    enabled: canViewPurchasesSection('ordenes') && activeSection === 'ordenes' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -363,7 +383,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const receiptsQuery = useQuery({
     queryKey: ['purchases', 'receipts', tenantKey, receiptsPage.page, receiptsPage.pageSize, searchFor('recepciones'), selectedBranchId],
     queryFn: ({ signal }) => purchaseReceiptsService.getAll({ page: receiptsPage.page, pageSize: receiptsPage.pageSize, search: searchFor('recepciones'), branchId: selectedBranchId || undefined }, signal),
-    enabled: canViewPurchasesSection('recepciones') && activeSection === 'recepciones',
+    enabled: canViewPurchasesSection('recepciones') && activeSection === 'recepciones' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -387,7 +407,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const recurringInvoicesQuery = useQuery({
     queryKey: ['purchases', 'recurring-invoices', tenantKey, recurringInvoicesPage.page, recurringInvoicesPage.pageSize, searchFor('facturas-rec')],
     queryFn: ({ signal }) => recurringSupplierInvoicesService.getAll({ page: recurringInvoicesPage.page, pageSize: recurringInvoicesPage.pageSize, search: searchFor('facturas-rec') }, signal),
-    enabled: canViewPurchasesSection('facturas-rec') && activeSection === 'facturas-rec',
+    enabled: canViewPurchasesSection('facturas-rec') && activeSection === 'facturas-rec' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -402,7 +422,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const paymentsQuery = useQuery({
     queryKey: ['purchases', 'payments', tenantKey, paymentsPage.page, paymentsPage.pageSize, searchFor('pagos'), selectedBranchId],
     queryFn: ({ signal }) => paymentsMadeService.getAll({ page: paymentsPage.page, pageSize: paymentsPage.pageSize, search: searchFor('pagos'), branchId: selectedBranchId || undefined }, signal),
-    enabled: canViewPurchasesSection('pagos') && activeSection === 'pagos',
+    enabled: canViewPurchasesSection('pagos') && activeSection === 'pagos' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -421,7 +441,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
       status: statusFor('creditos') === 'PENDING' ? 'OPEN' : statusFor('creditos'),
       branchId: selectedBranchId || undefined,
     }, signal),
-    enabled: canViewPurchasesSection('creditos') && activeSection === 'creditos',
+    enabled: canViewPurchasesSection('creditos') && activeSection === 'creditos' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -437,7 +457,7 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const requestsQuery = useQuery({
     queryKey: ['purchases', 'requests', tenantKey, requestsPage.page, requestsPage.pageSize, searchFor('solicitudes'), statusFor('solicitudes'), selectedBranchId],
     queryFn: ({ signal }) => purchaseRequestsService.getAll({ page: requestsPage.page, pageSize: requestsPage.pageSize, search: searchFor('solicitudes'), status: statusFor('solicitudes'), branchId: selectedBranchId || undefined }, signal),
-    enabled: canViewPurchasesSection('solicitudes') && activeSection === 'solicitudes',
+    enabled: canViewPurchasesSection('solicitudes') && activeSection === 'solicitudes' && pageSizeReady,
     placeholderData: keepPreviousData,
     staleTime: purchasesStaleTime,
   });
@@ -473,7 +493,8 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
   const needsSupplierCatalog = activeSection !== 'proveedores'
     && ['solicitudes', 'gastos', 'gastos-rec', 'ordenes', 'recepciones', 'facturas-rec', 'pagos', 'creditos'].includes(activeSection);
   const needsCatalog = activeSection === 'pagos';
-  const loading = activeQuery.isLoading
+  const loading = !pageSizeReady
+    || activeQuery.isLoading
     || (needsSupplierCatalog && suppliersCatalogQuery.isLoading)
     || (needsCatalog && invoicesCatalogQuery.isLoading);
   const fetchData = useCallback(() => {

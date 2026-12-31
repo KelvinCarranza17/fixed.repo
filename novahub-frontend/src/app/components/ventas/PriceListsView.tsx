@@ -2,7 +2,7 @@ import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as XLSX from 'xlsx';
-import { AlertTriangle, Check, CheckCircle2, ChevronLeft, ChevronRight, CircleDollarSign, CircleHelp, Download, FileSpreadsheet, History, Layers, ListChecks, Loader2, Package, Pencil, Plus, Search, Settings2, Square, SquareCheckBig, Tag, Upload, Users, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, CircleDollarSign, CircleHelp, Download, FileSpreadsheet, History, Layers, ListChecks, Loader2, Package, Pencil, Plus, Search, Settings2, Square, SquareCheckBig, Tag, Upload, Users, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -20,6 +20,8 @@ import { ImportReviewSummary } from '../ui/ImportReviewSummary';
 import { ImportPreviewField, ImportPreviewMobileCard, importPreviewFieldClass } from '../ui/ImportPreviewMobile';
 import { useImportPreviewLayout } from '../../hooks/useImportPreviewLayout';
 import { useUserViewPreferences } from '../../hooks/useUserViewPreferences';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { ListPager } from '../ui/ListPager';
 import { formatSalesAmount } from '../../utils/salesPriceList';
 import { filterAllowedPriceLists } from '../../utils/permissions';
 import { formatExchangeRate } from '../../utils/currency';
@@ -290,7 +292,7 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
   }, [activeItemType, serviceMatrixQuery.data, matrixQuery.data, visibleAccessListIds]);
   const [paginationEnabled, setPaginationEnabled] = useState(true);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useStoredPageSize('sales.price-lists');
   const [productSearch, setProductSearch] = useState('');
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
   const [missingSelectedIds, setMissingSelectedIds] = useState<Set<string>>(new Set());
@@ -1156,7 +1158,7 @@ export function PriceListsView({ products = [], onRefresh, isSidebarCollapsed = 
             );
           })}
         </div>
-        {paginationEnabled && <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Mostrando {displayedProducts.length} de {filteredCatalogProducts.length} {itemLabel.toLowerCase()}</span><div className="flex items-center gap-2"><Button variant="outline" size="sm" className="h-8" onClick={() => setPage(Math.max(1, currentPage - 1))} disabled={currentPage <= 1}><ChevronLeft className="size-4" /><span className="sr-only">Página anterior</span></Button><span>Página {currentPage} de {totalPages}</span><Button variant="outline" size="sm" className="h-8" onClick={() => setPage(Math.min(totalPages, currentPage + 1))} disabled={currentPage >= totalPages}><ChevronRight className="size-4" /><span className="sr-only">Página siguiente</span></Button></div></div>}
+        {paginationEnabled && <div className="mt-3"><ListPager page={currentPage} pageSize={pageSize} shown={displayedProducts.length} total={filteredCatalogProducts.length} itemLabel={itemLabel.toLowerCase()} onPageChange={setPage} onPageSizeChange={setPageSize} /></div>}
         {!catalogProducts.length && <p className="py-8 text-center text-sm text-muted-foreground">No hay {itemLabel.toLowerCase()} disponibles.{activeItemType === 'SERVICE' && ' Cree uno en Productos con tipo «Servicio» (por ejemplo, un flete) y aquí podrá ponerle precio por lista.'}</p>}
         {catalogProducts.length > 0 && !filteredCatalogProducts.length && <div className="space-y-3 py-8 text-center text-sm text-muted-foreground">
           <p>Ningún {itemLabelSingular} coincide con «{productSearch}». Esta búsqueda solo filtra {itemLabel.toLowerCase()} por código, nombre o categoría, no por cliente.</p>

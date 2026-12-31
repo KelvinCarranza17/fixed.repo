@@ -3889,7 +3889,6 @@ main.module-notificaciones:has([data-message-scroll-layout="contained"]) {
    intentional width of each workflow. */
 [data-overlay-system="novahub"] {
   background-color: rgb(2 6 23 / 0.58) !important;
-  backdrop-filter: blur(2px);
 }
 
 [data-overlay-surface="novahub-modal"],
@@ -4035,7 +4034,6 @@ main.module-notificaciones:has([data-message-scroll-layout="contained"]) {
 
 .nh-modal-backdrop {
   background-color: rgb(2 6 23 / 0.58) !important;
-  backdrop-filter: blur(2px);
 }
 
 .nh-modal-backdrop.nh-modal-media-backdrop {

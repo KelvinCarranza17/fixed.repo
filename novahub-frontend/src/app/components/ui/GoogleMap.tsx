@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MapPin, ExternalLink, Loader2 } from 'lucide-react';
 
 const MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
@@ -17,6 +17,13 @@ interface GoogleMapProps {
 
 export function GoogleMap({ query, label, height = 220, className = '', zoom = 15 }: GoogleMapProps) {
   const [loaded, setLoaded] = useState(false);
+  // El iframe se monta después de la animación de apertura de los paneles (~200 ms)
+  // para no trabarla; el espacio reservado no cambia.
+  const [mountFrame, setMountFrame] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMountFrame(true), 300);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   if (!query?.trim()) {
     return (
@@ -42,16 +49,18 @@ export function GoogleMap({ query, label, height = 220, className = '', zoom = 1
           <span className="text-xs font-bold text-muted-foreground">Cargando mapa…</span>
         </div>
       )}
-      <iframe
-        title={label || 'Mapa de ubicación'}
-        src={embedUrl}
-        className="h-full w-full border-0"
-        style={{ filter: 'grayscale(0.15) contrast(1.02)' }}
-        loading="lazy"
-        allowFullScreen
-        referrerPolicy="no-referrer-when-downgrade"
-        onLoad={() => setLoaded(true)}
-      />
+      {mountFrame && (
+        <iframe
+          title={label || 'Mapa de ubicación'}
+          src={embedUrl}
+          className="h-full w-full border-0"
+          style={{ filter: 'grayscale(0.15) contrast(1.02)' }}
+          loading="lazy"
+          allowFullScreen
+          referrerPolicy="no-referrer-when-downgrade"
+          onLoad={() => setLoaded(true)}
+        />
+      )}
       <a
         href={openUrl}
         target="_blank"

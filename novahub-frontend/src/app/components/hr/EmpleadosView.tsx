@@ -13,6 +13,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Label } from '../ui/label';
 import { toast } from '@/app/services/toast';
 import { hrService } from '../../services/hr.service';
+import { useStoredPageSize } from '../../hooks/useStoredPageSize';
+import { PAGE_SIZE_OPTIONS } from '../../utils/pageSize';
 import { CurrencyValuationAmount } from '../ui/CurrencyValuation';
 import { useAuth } from '../../contexts/AuthContext';
 import { Badge } from '../ui/badge';
@@ -187,9 +189,8 @@ export function EmpleadosView({ employees, departments, positions, onRefresh, is
     { value: 'TERMINATED', label: 'Baja', count: filteredEmployees.filter((e: any) => String(e.employmentStatus || '') === 'TERMINATED').length },
   ];
 
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useStoredPageSize('hr.employees');
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE_OPTIONS = [10, 15, 25, 30, 35, 40, 45, 50];
 
   React.useEffect(() => {
     setCurrentPage(1);
