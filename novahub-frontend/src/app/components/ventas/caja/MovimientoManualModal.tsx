@@ -17,8 +17,8 @@ interface MovimientoManualModalProps {
 
 export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: MovimientoManualModalProps) {
   const [type, setType] = useState<'ENTRY' | 'EXIT'>('ENTRY');
-  const [amountNIO, setAmountNIO] = useState('');
-  const [amountUSD, setAmountUSD] = useState('');
+  const [currency, setCurrency] = useState<'NIO' | 'USD'>('NIO');
+  const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'TRANSFER' | 'CHECK' | 'CARD'>('CASH');
   const [description, setDescription] = useState('');
   const [reference, setReference] = useState('');
@@ -30,8 +30,8 @@ export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: Mov
 
   const resetForm = () => {
     setType('ENTRY');
-    setAmountNIO('');
-    setAmountUSD('');
+    setCurrency('NIO');
+    setAmount('');
     setPaymentMethod('CASH');
     setDescription('');
     setReference('');
@@ -52,10 +52,9 @@ export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: Mov
       toast.error(`Seleccione una opción de «${category.name}»`);
       return;
     }
-    const nio = parseFloat(amountNIO) || 0;
-    const usd = parseFloat(amountUSD) || 0;
-    if (nio === 0 && usd === 0) {
-      toast.error('Debe ingresar al menos un monto');
+    const value = parseFloat(amount) || 0;
+    if (value <= 0) {
+      toast.error('Debe ingresar un monto');
       return;
     }
 
@@ -63,8 +62,8 @@ export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: Mov
       setSubmitting(true);
       await onAddMovement({
         type,
-        amountNIO: nio,
-        amountUSD: usd,
+        amountNIO: currency === 'NIO' ? value : 0,
+        amountUSD: currency === 'USD' ? value : 0,
         paymentMethod,
         description,
         reference,
@@ -83,7 +82,7 @@ export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: Mov
 
   return (
     <Dialog open={open} onOpenChange={(val) => { onOpenChange(val); if(!val) resetForm(); }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Movimiento de Caja</DialogTitle>
           <DialogDescription>Registre ingresos extra o salidas de dinero operativo.</DialogDescription>
@@ -107,30 +106,21 @@ export function MovimientoManualModal({ open, onOpenChange, onAddMovement }: Mov
             </Button>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Monto Córdobas (C$)</Label>
-              <Input type="number" min="0" step="0.01" value={amountNIO} onChange={e => setAmountNIO(e.target.value)} placeholder="0.00" currencyPrecision />
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="min-w-0 space-y-2">
+              <Label>Moneda</Label>
+              <Select value={currency} onValueChange={(value) => setCurrency(value as 'NIO' | 'USD')}>
+                <SelectTrigger aria-label="Moneda del movimiento"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NIO">Córdobas (C$)</SelectItem>
+                  <SelectItem value="USD">Dólares ($)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div className="space-y-2">
-              <Label>Monto Dólares ($)</Label>
-              <Input type="number" min="0" step="0.01" value={amountUSD} onChange={e => setAmountUSD(e.target.value)} placeholder="0.00" currencyPrecision />
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="manual-cash-movement-amount" required>Monto {currency === 'NIO' ? '(C$)' : '($)'}</Label>
+              <Input id="manual-cash-movement-amount" type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0.00" currencyPrecision />
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Forma de Pago</Label>
-            <Select value={paymentMethod} onValueChange={(v: any) => { setPaymentMethod(v); if (!requiresPaymentReference(v)) setReference(''); }}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="CASH">Efectivo</SelectItem>
-                <SelectItem value="TRANSFER">Transferencia / Depósito</SelectItem>
-                <SelectItem value="CHECK">Cheque</SelectItem>
-                <SelectItem value="CARD">Tarjeta</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           {categories.length > 0 && <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
