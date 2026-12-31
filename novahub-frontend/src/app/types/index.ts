@@ -1042,6 +1042,7 @@ export interface PurchaseOrder {
 export type PurchaseOrderStatus = 'draft' | 'in_process' | 'approved' | 'rejected' | 'DRAFT' | 'IN_PROCESS' | 'APPROVED' | 'REJECTED' | 'pending' | 'PENDING' | 'cancelled' | 'CANCELLED';
 
 export interface PurchaseOrderItem {
+  purchaseDetails?: import('../components/compras/PurchaseBoxFields').PurchaseLineDetails | null;
   id: string;
   purchaseOrderId: string;
   productId?: string;
