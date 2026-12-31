@@ -86,6 +86,13 @@ export function CategoriasMovimientoPanel({ canConfigure }: { canConfigure: bool
         <Switch id="pos-cash-movement" className="shrink-0" checked={posOptions.data?.posCashMovement === true} disabled={!canConfigure || savingPos || !posOptions.isSuccess} onCheckedChange={(value) => void togglePosMovement(value)} />
       </div>
 
+      {posOptions.isError && (
+        <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-destructive">
+          {getApiErrorMessage(posOptions.error, 'No se pudo cargar el ajuste de Facturación por Caja')}
+          <Button type="button" variant="outline" size="sm" onClick={() => void posOptions.refetch()}>Reintentar</Button>
+        </div>
+      )}
+
       <div className="mt-3 space-y-2.5">
         {query.isPending && <div className="flex justify-center py-4"><Loader2 className="size-5 animate-spin text-primary" /></div>}
         {query.isError && (

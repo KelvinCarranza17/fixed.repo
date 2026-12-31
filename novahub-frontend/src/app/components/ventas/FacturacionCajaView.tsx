@@ -84,6 +84,7 @@ import { UnifiedItemPicker, type UnifiedPickSelection } from './UnifiedItemPicke
 import { useSalesPricingDefaults, useUnifiedSalesForm } from '../../hooks/useUnifiedSalesForm';
 import { usePosCashOptions } from '../../hooks/usePosCashOptions';
 import { MovimientoManualModal } from './caja/MovimientoManualModal';
+import { HistorialFacturasCajaDialog } from './caja/HistorialFacturasCajaDialog';
 import { getAvailableSalesStock, getSalesStockOptionLabel } from '../../utils/sales-stock';
 import type { SalesCatalogItem } from './SalesProductPicker';
 import { getCustomerFavorAmount, getMaximumCustomerFavorToApply } from '../../utils/customerBalance';
@@ -2375,25 +2376,50 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
     && hasOpenCashSession
     && !isAutoClosePending;
 
-  const renderInvoiceHistory = (listClassName: string) => recentInvoices.length === 0 ? (
+  const getHistoryRowParts = (inv: PosInvoice) => {
+    const statusLabel = inv.status === 'PAID' ? 'PAGADA' : inv.status === 'DRAFT' ? 'BORRADOR' : inv.status === 'VOIDED' ? 'ANULADA' : inv.status === 'CANCELLED' ? 'CANCELADA' : inv.status;
+    const isExportingThis = exportingInvoiceId === inv.id;
+    const cancellationRequested = cancellationRequestedIds.includes(inv.id)
+      || Boolean((inv as PosInvoice & { cancellationRequests?: { status?: string }[] }).cancellationRequests?.some((request) => ['PENDING', 'PROCESSING', 'FAILED'].includes(String(request.status || '').toUpperCase())));
+    const canCancelThis = canRequestInvoiceCancellation && !cancellationRequested && ['PAID', 'PARTIAL', 'PENDING', 'CREDIT', 'OVERDUE'].includes(String(inv.status || '').toUpperCase());
+    return {
+      status: (
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge className={cn('border-none text-[9px]', getSalesInvoiceStatusColor(inv.status))}>{statusLabel}</Badge>
+          {cancellationRequested && <Badge variant="outline" className="text-[9px]">Anulación solicitada</Badge>}
+        </div>
+      ),
+      actions: (
+        <>
+          <PdfDownloadButton
+            size="sm"
+            className="h-7 px-2 text-[10px]"
+            label=""
+            disabled={isExportingThis}
+            includePageSizes
+            includeRoll
+            onDownload={(format) => void handleExportInvoicePDF(inv, format)}
+          />
+          {canCancelThis && <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-destructive hover:bg-destructive/10" aria-label={`Solicitar anulación de ${inv.number}`} title="Solicitar anulación" onClick={() => { setHistoryOpen(false); setCancelInvoiceTarget(inv); setCancelInvoiceReason(''); setCancelInvoiceReasonAttempted(false); }}><Ban className="size-4" /></Button>}
+        </>
+      ),
+    };
+  };
+
+  const renderInvoiceHistory = () => recentInvoices.length === 0 ? (
     <p className="text-xs text-muted-foreground text-center py-4">
       No hay facturas emitidas en esta sesión.
     </p>
   ) : (
-    <div className={cn('space-y-2 overflow-y-auto', listClassName)}>
+    <div className="space-y-2 max-h-60 overflow-y-auto">
       {recentInvoices.map((inv) => {
-        const statusLabel = inv.status === 'PAID' ? 'PAGADA' : inv.status === 'DRAFT' ? 'BORRADOR' : inv.status === 'VOIDED' ? 'ANULADA' : inv.status === 'CANCELLED' ? 'CANCELADA' : inv.status;
-        const isExportingThis = exportingInvoiceId === inv.id;
-        const cancellationRequested = cancellationRequestedIds.includes(inv.id)
-          || Boolean((inv as PosInvoice & { cancellationRequests?: { status?: string }[] }).cancellationRequests?.some((request) => ['PENDING', 'PROCESSING', 'FAILED'].includes(String(request.status || '').toUpperCase())));
-        const canCancelThis = canRequestInvoiceCancellation && !cancellationRequested && ['PAID', 'PARTIAL', 'PENDING', 'CREDIT', 'OVERDUE'].includes(String(inv.status || '').toUpperCase());
+        const row = getHistoryRowParts(inv);
         return (
           <div key={inv.id} className="rounded-xl border border-border/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
             <div className="basis-full min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="whitespace-nowrap font-mono text-[10px] text-muted-foreground">{inv.number}</span>
-                <Badge className={cn('border-none text-[9px]', getSalesInvoiceStatusColor(inv.status))}>{statusLabel}</Badge>
-                {cancellationRequested && <Badge variant="outline" className="text-[9px]">Anulación solicitada</Badge>}
+                {row.status}
               </div>
               <p className="text-[10px] text-muted-foreground truncate">
                 {getInvoiceCustomerName(inv)} &middot; {formatInvoiceDate(inv.date, inv.createdAt)}
@@ -2401,19 +2427,10 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
             </div>
             <div className="flex w-full items-center gap-2">
               <span className="mr-auto text-xs font-black font-mono">{formatCurrency(inv.total)}</span>
-              <PdfDownloadButton
-                size="sm"
-                className="h-7 px-2 text-[10px]"
-                label=""
-                disabled={isExportingThis}
-                includePageSizes
-                includeRoll
-                onDownload={(format) => void handleExportInvoicePDF(inv, format)}
-              />
-              {canCancelThis && <Button type="button" variant="ghost" size="icon" className="size-7 rounded-lg text-destructive hover:bg-destructive/10" aria-label={`Solicitar anulación de ${inv.number}`} title="Solicitar anulación" onClick={() => { setHistoryOpen(false); setCancelInvoiceTarget(inv); setCancelInvoiceReason(''); setCancelInvoiceReasonAttempted(false); }}><Ban className="size-4" /></Button>}
+              {row.actions}
             </div>
           </div>
-        )
+        );
       })}
     </div>
   );
@@ -2628,9 +2645,11 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
           <ArrowLeftRight className="size-4" /> Movimiento
         </Button>
                   )}
+                  {unifiedDesign && (
         <Button type="button" variant="outline" className="h-10 shrink-0 gap-2 rounded-xl border-primary/30 text-xs font-bold normal-case tracking-normal text-primary" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" title="Ver, descargar o anular las facturas de esta caja">
           <Clock className="size-4" /> Historial
         </Button>
+                  )}
                   {onNavigateToControlCaja && canPerform('RETAIL_CASH_CONTROL', 'view') && (
         <Button type="button" variant="outline" className="h-10 shrink-0 gap-2 rounded-xl border-primary/30 text-xs font-bold normal-case tracking-normal text-primary" onClick={() => onNavigateToControlCaja(selectedRegisterId || undefined)} title="Ir a Control de Caja para hacer el arqueo">
           <Calculator className="size-4" /> Arqueo
@@ -3465,21 +3484,25 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
                 <h3 className="text-sm font-black uppercase tracking-tight flex items-center gap-2 mb-3">
                   <Clock className="size-4 text-primary" /> Historial Reciente por Caja
                 </h3>
-                {renderInvoiceHistory('max-h-60')}
+                {renderInvoiceHistory()}
               </CardContent>
             </Card>}
 </div>
           </div>
         )}
-      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
-          <DialogTitle className="flex items-center gap-2 text-sm font-black uppercase tracking-tight">
-            <Clock className="size-4 text-primary" /> Historial Reciente por Caja
-          </DialogTitle>
-          <DialogDescription>Facturas emitidas en la caja seleccionada: descárgalas para verlas o solicita su anulación.</DialogDescription>
-          {renderInvoiceHistory('max-h-[60dvh]')}
-        </DialogContent>
-      </Dialog>
+      {historyOpen && (
+        <HistorialFacturasCajaDialog
+          registerId={selectedRegisterId || undefined}
+          onClose={() => setHistoryOpen(false)}
+          renderRow={(inv) => ({
+            ...getHistoryRowParts(inv),
+            number: inv.number,
+            customer: getInvoiceCustomerName(inv),
+            date: formatInvoiceDate(inv.date, inv.createdAt),
+            total: formatCurrency(inv.total),
+          })}
+        />
+      )}
       <MovimientoManualModal
         open={movementOpen}
         onOpenChange={setMovementOpen}
