@@ -28,6 +28,7 @@ import { Combobox } from '../ui/Combobox';
 import { useCurrency } from '../../contexts/CurrencyContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { getCustomerDisplayName, getCustomerPickerDescription } from '../../utils/customer-display';
 import { generateEstimatePDF, previewSalesTransactionPDF } from '../../utils/pdfGenerator';
 import { buildSalesPdfFileName } from '../../utils/exportFileNames';
@@ -1096,18 +1097,17 @@ export function EstimacionesView({ data, summaryData, summaryLoading, summaryErr
                   <div>
                     <p className="text-[10px] text-muted-foreground mb-1">Moneda de la cotización</p>
                     <Select value={localDoc?.currency || 'NIO'} onValueChange={(currency) => {
+                      if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                       const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                      const previousCurrency = localDoc?.currency || 'NIO';
-                      const previousRate = previousCurrency === 'NIO' ? 1 : Number(localDoc?.exchangeRate || globalRate || 1);
-                      const convertedItems = (localDoc?.items || []).map((item: any) => {
-                        const basePrice = previousCurrency === 'USD' ? Number(item.unitPrice || 0) * previousRate : Number(item.unitPrice || 0);
-                        return { ...item, unitPrice: currency === 'USD' ? basePrice / exchangeRate : basePrice };
-                      });
+                      const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
                       const recalculated = pricingMode === 'individual'
-                        ? recalcIndividualTotals(convertedItems)
-                        : recalcGlobalTotals(convertedItems, localRates.dRate, localRates.tRate, localRates.irRate);
-                      setLocalDoc({ ...localDoc, currency, exchangeRate, ...recalculated } as any);
-                      void handleUpdate(localDoc!.id, { currency, exchangeRate, ...recalculated } as any);
+                        ? recalcIndividualTotals(converted.items)
+                        : recalcGlobalTotals(converted.items, localRates.dRate, localRates.tRate, localRates.irRate);
+                      // Los recálculos suman los cargos anteriores: se cambian por los ya convertidos.
+                      const total = recalculated.total - additionalChargesTotal(localDoc) + additionalChargesTotal(converted);
+                      const updates = { ...converted, ...recalculated, total, currency, exchangeRate };
+                      setLocalDoc({ ...localDoc, ...updates } as any);
+                      void handleUpdate(localDoc.id, updates as any);
                     }}>
                       <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>
                       <SelectContent><SelectItem value="NIO">Córdobas (C$)</SelectItem><SelectItem value="USD">Dólares ($)</SelectItem></SelectContent>

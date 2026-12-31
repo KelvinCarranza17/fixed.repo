@@ -3,6 +3,7 @@ import { useDocumentNumberAvailability } from '../../hooks/useDocumentNumberAvai
 import { api } from '../../services/api';
 import { useEnabledTenantFeatures } from '../../hooks/useEnabledTenantFeatures';
 import { useSalesGeneralSettings } from '../../hooks/useSalesGeneralSettings';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { isPartiallyPaidInvoice } from '../../utils/invoicePartialStatus';
 import { DinicoFormButton } from './dinico/DinicoFormButton';
 import { receiptFormData } from './dinico/formData';
@@ -3574,9 +3575,18 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
                   <div className="order-2">
                     <p className="text-[10px] text-muted-foreground mb-1">Moneda de la transacción</p>
                      <Select disabled={isInvoiceLocked} value={localDoc?.currency || 'NIO'} onValueChange={(currency) => {
+                      if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                       const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                      setLocalDoc({ ...localDoc, currency, exchangeRate } as any);
-                      void handleUpdate(localDoc!.id, { currency, exchangeRate } as any);
+                      const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
+                      const nextDoc = { ...localDoc, ...converted, currency, exchangeRate };
+                      const calc = recalcTotals(converted.items, localRates.dRate, localRates.tRate);
+                      // recalcTotals suma los cargos del documento anterior: se cambian por los ya convertidos.
+                      const total = calc.total - additionalChargesTotal(localDoc) + additionalChargesTotal(nextDoc);
+                      setLocalDoc({ ...nextDoc, ...calc, total } as any);
+                      // Una factura sin guardar todavía no tiene id: se guarda completa al crearla.
+                      if (!isCreating && localDoc.id) {
+                        void handleUpdate(localDoc.id, { ...calc, total, currency, exchangeRate, extraCharges: getExtraChargesPayload(nextDoc), extraCostDescription: converted.extraCostDescription, extraCostAmount: converted.extraCostAmount, deliveryAmount: converted.deliveryAmount } as any);
+                      }
                     }}>
                       <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>
                       <SelectContent><SelectItem value="NIO">Córdobas (C$)</SelectItem><SelectItem value="USD">Dólares ($)</SelectItem></SelectContent>
