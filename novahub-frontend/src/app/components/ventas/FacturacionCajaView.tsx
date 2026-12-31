@@ -467,7 +467,7 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
   const allowCreditWithoutCustomerLimit = salesGeneralSettingsQuery.data?.allowCreditWithoutCustomerLimit === true;
   const salesAccountingRequired = salesIntegrationQuery.data?.accountingRequired ?? true;
   const salesFinanceEnabled = salesIntegrationQuery.data?.financeEnabled ?? true;
-  const quickVoiceEnabled = Boolean(user?.isPlatformAdmin || user?.enabledModules?.includes('SALES_VOICE_QUICK'));
+  const voiceDictationEnabled = salesGeneralSettingsQuery.data?.voiceDictationEnabled === true;
   const loggedInSellerId = getLoggedInSellerEmployeeId(user);
   const canCreatePosInvoice = canPerform('RETAIL_POS', 'create');
   const canImportPosInvoices = canPerform('RETAIL_POS', 'read') && canPerform('RETAIL_POS', 'import');
@@ -2635,7 +2635,8 @@ export function FacturacionCajaView({ onNavigateToControlCaja, branchId, employe
             <VoiceSaleComposer
               products={products}
               disabled={isRegisterDisabled}
-              featureEnabled={quickVoiceEnabled}
+              featureEnabled={voiceDictationEnabled}
+              compact
               onApply={(lines, metadata) => {
                 if (metadata.customerText) {
                   const matchedCustomer = customers.find((customer) => customerMatchesSearch(customer, metadata.customerText || ''));

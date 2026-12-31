@@ -387,6 +387,8 @@ export interface SalesGeneralSettings {
   statementRouteFilterEnabled?: boolean;
   /** Un abono parcial deja el saldo en la factura, sin generar un crédito. Apagado por defecto. */
   partialPaymentKeepsInvoiceBalance?: boolean;
+  /** Muestra el micrófono de dictado en factura y caja. Apagado por defecto. */
+  voiceDictationEnabled?: boolean;
   allowCreditWithoutCustomerLimit: boolean;
   /** Habilita las retenciones del cliente (DGI / IMI) en los formularios de cobro. Apagado por defecto. */
   paymentWithholdingsEnabled: boolean;

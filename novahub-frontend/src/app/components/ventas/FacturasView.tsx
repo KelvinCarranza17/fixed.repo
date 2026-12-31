@@ -265,7 +265,7 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
   const allowCreditWithoutCustomerLimit = salesGeneralSettingsQuery.data?.allowCreditWithoutCustomerLimit === true;
   const salesAccountingRequired = salesIntegrationQuery.data?.accountingRequired ?? true;
   const salesFinanceEnabled = salesIntegrationQuery.data?.financeEnabled ?? true;
-  const quickVoiceEnabled = Boolean(user?.isPlatformAdmin || user?.enabledModules?.includes('SALES_VOICE_QUICK'));
+  const voiceDictationEnabled = salesGeneralSettingsQuery.data?.voiceDictationEnabled === true;
   const { themeConfig } = useTheme();
   const salesDraftStorageKey = getSalesEditorDraftKey('invoice', user?.tenantId, user?.id);
   const [searchTerm, setSearchTerm] = useState(() => {
@@ -3405,9 +3405,9 @@ export function FacturasView({ data, summaryData, summaryLoading, summaryError, 
          <VoiceSaleComposer
            products={products}
            disabled={isInvoiceLocked || productsLoading}
-           featureEnabled={quickVoiceEnabled}
+           featureEnabled={voiceDictationEnabled}
+           compact
            title="Agregar productos por voz"
-           description="Dictá varias líneas y revisá el borrador. La factura nunca se guarda automáticamente."
            onApply={applyVoiceLinesToInvoice}
          />
 
