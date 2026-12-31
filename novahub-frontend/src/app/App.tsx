@@ -31,6 +31,7 @@ import { AppUpdateBanner, AppUpdateWatcher } from './components/ui/AppUpdateBann
 import { reportChunkLoadIncident } from './utils/chunk-telemetry';
 import { readPersistedDarkMode } from './utils/theme-mode';
 import { useResponsiveNativeTables } from './hooks/useResponsiveNativeTables';
+import { useRepaintOnResume } from './hooks/useRepaintOnResume';
 import { HIDDEN_DEFERRED_SALES_VIEW_IDS, SIDEBAR_SUBMENU_MODULE_REQUIREMENTS, SIDEBAR_SUBMENU_PERMISSION_MODULES } from './utils/sidebarPermissions';
 import { GUIDED_TOUR_REQUEST_EVENT, type GuidedTourRequestResult } from './services/guided-tour.service';
 import { ForceSalesTrackingRuntime } from './components/ForceSalesTrackingRuntime';
@@ -369,6 +370,8 @@ function DashboardLayout() {
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  useRepaintOnResume(shellRef);
   const mainScrollStorageKey = `erp-scroll-position:${user?.id || 'anonymous'}:${activeModule}:${activeSubModule || ''}`;
 
   useEffect(() => {
@@ -667,7 +670,7 @@ function DashboardLayout() {
   };
 
   return (
-    <div className="fixed inset-0 flex h-dvh w-full min-w-0 overflow-hidden bg-background">
+    <div ref={shellRef} className="fixed inset-0 flex h-dvh w-full min-w-0 overflow-hidden bg-background">
       <Sidebar
         activeModule={currentModule}
         activeSubModule={activeSubModule}
