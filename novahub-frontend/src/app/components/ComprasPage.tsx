@@ -305,9 +305,9 @@ export function ComprasPage({ activeSubModule, onSubModuleChange, isSidebarColla
     staleTime: 30_000,
   });
   const productCatalogQuery = useQuery({
-    queryKey: ['purchases', 'products-catalog', tenantKey, 1, 200],
-    queryFn: ({ signal }) => inventoryService.getProductLookup({ page: 1, pageSize: 200, purpose: 'PURCHASES' }, signal),
-    enabled: canViewPurchasesSection(activeSection) && ['ordenes', 'recepciones', 'creditos', 'facturas-rec'].includes(activeSection),
+    queryKey: ['purchases', 'products-catalog', tenantKey, 'all'],
+    queryFn: ({ signal }) => inventoryService.getAllProductLookupPages({ purpose: 'PURCHASES' }, signal),
+    enabled: canViewPurchasesSection(activeSection) && ['solicitudes', 'ordenes', 'recepciones', 'creditos', 'facturas-rec'].includes(activeSection),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
