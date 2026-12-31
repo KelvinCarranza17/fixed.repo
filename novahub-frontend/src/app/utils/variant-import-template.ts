@@ -22,6 +22,7 @@ export const getCanonicalProductImportHeaders = (
   ...priceLists.map((list) => `Precio ${list.name}`),
   ...(canViewInventoryCost ? ['Costo'] : []),
   'Serie/IMEI',
+  'IVA %',
 ];
 
 export type CanonicalImportLocation = {
@@ -149,7 +150,10 @@ export const createCanonicalVariantImportWorkbook = (
     : [];
   const inventoryHeaders = mode === 'PURCHASE_ORDER'
     ? ['Código producto', 'SKU / variante', ...purchaseOrderLineHeaders]
-    : ['Código producto', 'SKU variante', 'Bodega', 'Stock inicial', 'Stock mínimo', 'Stock máximo', 'Costo entrada', 'Moneda costo', 'Tasa costo'];
+    : [
+      'Código producto', 'SKU variante', 'Bodega', 'Stock inicial', 'Stock mínimo', 'Stock máximo', 'Costo entrada', 'Moneda costo', 'Tasa costo',
+      ...(mode === 'INVENTORY' ? ['Lote', 'Fecha de vencimiento'] : []),
+    ];
   const priceHeaders = mode === 'PURCHASE_ORDER'
     ? ['Alcance', 'Código producto', 'SKU variante', ...priceLists.map((list) => `Precio ${list.name}`)]
     : ['Alcance', 'Código producto', 'SKU variante', 'Lista', 'Precio'];
@@ -182,9 +186,9 @@ export const createCanonicalVariantImportWorkbook = (
       [secondVariableCode, 'Samsung Galaxy S24', 'Teléfono inteligente Samsung Galaxy S24.', 'Equipo desbloqueado · Garantía 12 meses', variableProductCategory, 'unidad', 'Samsung', ...secondVariablePrices, 'NO'],
     ]
     : [
-      [exampleSimpleCode, 'Logitech MX Keys', 'Teclado inalámbrico Logitech MX Keys.', 'Garantía 12 meses', simpleProductCategory, 'unidad', 'Logitech', 'NO', currency, ...examplePrices.simple, ...(canViewInventoryCost ? [currency === 'USD' ? 75 : 15000] : []), 'NO'],
-      [exampleVariableCode, 'Apple iPhone 15', 'Teléfono inteligente Apple iPhone 15 desbloqueado.', 'Equipo desbloqueado · Garantía 12 meses', variableProductCategory, 'unidad', 'Apple', 'SI', currency, ...examplePrices.variable, ...(canViewInventoryCost ? [currency === 'USD' ? 880 : 17600] : []), 'NO'],
-      [secondVariableCode, 'Samsung Galaxy S24', 'Teléfono inteligente Samsung Galaxy S24.', 'Equipo desbloqueado · Garantía 12 meses', variableProductCategory, 'unidad', 'Samsung', 'SI', currency, ...secondVariablePrices, ...(canViewInventoryCost ? [currency === 'USD' ? 390 : 7800] : []), 'NO'],
+      [exampleSimpleCode, 'Logitech MX Keys', 'Teclado inalámbrico Logitech MX Keys.', 'Garantía 12 meses', simpleProductCategory, 'unidad', 'Logitech', 'NO', currency, ...examplePrices.simple, ...(canViewInventoryCost ? [currency === 'USD' ? 75 : 15000] : []), 'NO', 15],
+      [exampleVariableCode, 'Apple iPhone 15', 'Teléfono inteligente Apple iPhone 15 desbloqueado.', 'Equipo desbloqueado · Garantía 12 meses', variableProductCategory, 'unidad', 'Apple', 'SI', currency, ...examplePrices.variable, ...(canViewInventoryCost ? [currency === 'USD' ? 880 : 17600] : []), 'NO', 15],
+      [secondVariableCode, 'Samsung Galaxy S24', 'Teléfono inteligente Samsung Galaxy S24.', 'Equipo desbloqueado · Garantía 12 meses', variableProductCategory, 'unidad', 'Samsung', 'SI', currency, ...secondVariablePrices, ...(canViewInventoryCost ? [currency === 'USD' ? 390 : 7800] : []), 'NO', 15],
     ];
   const allVariableExamples = [...exampleVariants, ...secondVariableVariants];
   const exampleVariantRows = mode === 'PURCHASE_ORDER'
@@ -207,7 +211,7 @@ export const createCanonicalVariantImportWorkbook = (
       ...secondVariableVariants.map(([sku], index) => [secondVariableCode, sku, 2 + index, currency === 'USD' ? 390 : 7800, 'GRAVADO', '', 15, '', '0', '', '', '']),
     ]
     : [
-      [exampleSimpleCode, exampleSimpleCode, exampleWarehouse, 10, 2, '', currency === 'USD' ? 75 : 15000, currency, currency === 'USD' ? exchangeRate : 1],
+      [exampleSimpleCode, exampleSimpleCode, exampleWarehouse, 10, 2, '', currency === 'USD' ? 75 : 15000, currency, currency === 'USD' ? exchangeRate : 1, ...(mode === 'INVENTORY' ? ['LOTE-EJEMPLO', '2028-12-31'] : [])],
       ...exampleVariants.map(([sku], index) => [exampleVariableCode, sku, exampleWarehouse, 2 + index, 1, '', currency === 'USD' ? 880 : 17600, currency, currency === 'USD' ? exchangeRate : 1]),
       ...secondVariableVariants.map(([sku], index) => [secondVariableCode, sku, exampleWarehouse, 2 + index, 1, '', currency === 'USD' ? 390 : 7800, currency, currency === 'USD' ? exchangeRate : 1]),
     ];
@@ -272,7 +276,7 @@ export const createCanonicalVariantImportWorkbook = (
       : 'Las hojas Productos, Variantes, Atributos, Precios e Inventario se leen como una sola carga relacionada por código de producto y SKU de variante.'],
     ['Productos', mode === 'PURCHASE_ORDER'
       ? `Una fila por producto padre. Código/Sku, nombre, descripción, nota comercial, categoría, unidad y marca identifican el producto que se creará al recepcionar. Las columnas ${priceLists.map((list) => `Precio ${list.name}`).join(', ')} son el precio de venta del producto padre registrado en esta hoja Productos. Si el producto no tiene variantes, Caja utilizará directamente estos precios y no es necesario repetirlos en la hoja Precios. Si tiene variantes, cada variante que no tenga un precio propio en Precios heredará automáticamente el precio del padre. Serie/IMEI activa el control de series cuando corresponda.`
-      : 'Una fila por producto padre. Usa los mismos datos de la creación: código/Sku, nombre, descripción, nota comercial, categoría, unidad, marca, indicador de variable, moneda, tres precios de venta, costo y serie/IMEI.'],
+      : 'Una fila por producto padre. Usa los mismos datos de la creación: código/Sku, nombre, descripción, nota comercial, categoría, unidad, marca, indicador de variable, moneda, tres precios de venta, costo, serie/IMEI e IVA % (15 para gravado, 0 para exento; si se deja vacío se aplica 15).'],
     ['Variantes', mode === 'PURCHASE_ORDER'
       ? 'Una fila por presentación vendible. El SKU variante debe ser único y sus atributos se relacionan desde la hoja Atributos. El precio de compra se informa en Inventario, no aquí.'
       : 'Una fila por presentación vendible. El SKU variante debe ser único; el costo variante vacío hereda el costo del padre y un costo informado es propio de esa variante.'],
@@ -287,6 +291,9 @@ export const createCanonicalVariantImportWorkbook = (
       : mode === 'MANAGER'
         ? 'Una fila por SKU variante y ubicación destino. La ubicación debe existir, estar activa y pertenecer al alcance permitido. El producto padre no recibe stock propio cuando tiene variantes.'
         : 'Una fila por SKU variante + bodega. La bodega debe existir, estar activa y pertenecer al alcance permitido. El producto padre no recibe stock propio cuando tiene variantes.'],
+    ...(mode === 'INVENTORY'
+      ? [['Lote y vencimiento', 'Opcionales, en la hoja Inventario. Con fecha de vencimiento (DD/MM/AAAA) y existencia, el Lote es obligatorio; el producto queda con control de lotes. En filas con existencia 0 no se guardan. Para varios lotes de un producto, repite la fila cambiando lote y cantidad.']]
+      : []),
     ...(mode === 'PURCHASE_ORDER'
       ? [['Bodega en la orden', 'No agregues una columna Bodega ni valores de bodega en este archivo. Si el archivo intenta distribuir por bodega, se rechazará; se respetará únicamente la bodega destino del formulario de la orden.']]
       : [['Bodegas inválidas', 'La fila se rechaza hasta seleccionar una bodega activa existente en la previsualización. La importación no crea bodegas automáticamente.']]),
