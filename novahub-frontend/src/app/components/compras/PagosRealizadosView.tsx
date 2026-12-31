@@ -414,6 +414,13 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
 
   const linkedInvoiceForPayment = (payment: PaymentMade) =>
     payment.supplierInvoice || (payment.supplierInvoiceId ? availableInvoices.get(payment.supplierInvoiceId) : null) || null;
+  /** A qué se aplicó el pago. `bills` no trae todas las facturas, así que manda la que viene con el pago. */
+  const paymentDestination = (payment: PaymentMade, generalLabel = 'Abono al saldo general') => {
+    if (payment.balanceApplicationType === 'GENERAL_BALANCE') return generalLabel;
+    const number = linkedInvoiceForPayment(payment)?.number;
+    if (number) return `Factura ${number}`;
+    return payment.supplierInvoiceId ? 'Factura' : 'Anticipo';
+  };
   const pickedInvoice: any = localDoc?.supplierInvoiceId
     ? availableInvoices.get(localDoc.supplierInvoiceId) || (localDoc as any).supplierInvoice || null
     : null;
@@ -602,11 +609,10 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
     { key: 'reference', header: 'N° Pago / Referencia', width: '175px',
       render: (_value, row) => <span className="text-xs font-mono text-muted-foreground">{row.displayReference || paymentReferenceLabel(row)}</span> },
     { key: 'supplierInvoiceId', header: 'Destino', width: '120px',
-      render: (val, row) => {
-        const invoice = bills.find((bill) => bill.id === val);
+      render: (_val, row) => {
         const orderCode = orderCodeOf((row.supplierInvoice as any)?.purchaseReceipt?.purchaseOrder?.supplierOrderCode);
         return <div className="flex min-w-0 flex-col">
-          <span className="break-words text-xs font-bold text-primary">{invoice?.number || (row.balanceApplicationType === 'GENERAL_BALANCE' ? 'Saldo general' : 'Anticipo')}</span>
+          <span className="break-words text-xs font-bold text-primary">{paymentDestination(row, 'Saldo general')}</span>
           {orderCode && !(row.supplierInvoice as any)?.groupId && <span className="break-words text-[10px] text-muted-foreground">Pedido {orderCode}</span>}
         </div>;
       } },
@@ -850,7 +856,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           status: payment.isActive === false ? 'Anulado' : 'Pagado',
           supplier: payment.supplier?.name || 'Sin proveedor',
           fields: [
-            { label: 'Destino', value: linkedInvoiceForPayment(payment)?.number || (payment.balanceApplicationType === 'GENERAL_BALANCE' ? 'Abono al saldo general' : 'Anticipo') },
+            { label: 'Destino', value: paymentDestination(payment) },
             { label: 'Tipo', value: payment.paymentLabel || 'Pago único' },
             { label: 'Referencia', value: payment.displayReference || paymentReferenceLabel(payment) },
           ],
@@ -1314,7 +1320,7 @@ export function PagosRealizadosView({ data, summaryData, summaryLoading, summary
           sourceCurrency: detailPayment.currency || displayCurrency,
           sourceExchangeRate: detailPayment.exchangeRate,
           summaryDetails: [{ label: 'Tipo', value: detailPayment.paymentLabel || 'Pago único' }, { label: 'Método', value: getMethodLabel(detailPayment.method) }],
-          metadata: [{ label: 'Fecha', value: detailPayment.date ? formatDateEs(detailPayment.date) : 'No disponible' }, { label: 'Destino', value: linkedInvoiceForPayment(detailPayment)?.number || (detailPayment.balanceApplicationType === 'GENERAL_BALANCE' ? 'Abono al saldo general' : 'Anticipo') }, { label: 'Referencia', value: detailPayment.displayReference || paymentReferenceLabel(detailPayment) }],
+          metadata: [{ label: 'Fecha', value: detailPayment.date ? formatDateEs(detailPayment.date) : 'No disponible' }, { label: 'Destino', value: paymentDestination(detailPayment) }, { label: 'Referencia', value: detailPayment.displayReference || paymentReferenceLabel(detailPayment) }],
           lines: (detailPayment.payments?.length ? detailPayment.payments : [detailPayment]).map((payment, index) => ({ id: String(payment.id || index), description: getMethodLabel(payment.method), quantity: 1, unitPriceLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), totalLabel: formatConvertedAmount(Number(payment.amount || 0), payment.currency || displayCurrency, payment.exchangeRate || detailPayment.exchangeRate), secondaryLabel: `${(detailPayment.supplierInvoice as any)?.groupId ? `${purchaseLabel((payment.supplierInvoice as any)?.purchaseReceipt?.purchaseOrder?.supplierOrderCode, (payment.supplierInvoice as any)?.purchaseReceipt?.number) || 'Recepción'} · ` : ''}Referencia: ${paymentReferenceLabel(payment)}${payment.bankAccountId ? ` · Banco: ${payment.bankAccountId}` : ''}` })),
           notes: detailPayment.notes,
         } : null}
