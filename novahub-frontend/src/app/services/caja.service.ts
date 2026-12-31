@@ -735,6 +735,12 @@ export const cajaService = {
     return res?.data !== undefined ? res.data : res;
   },
 
+  getInvoiceHistory: async (registerId: string | undefined, page: number, pageSize: number): Promise<{ invoices: PosInvoice[]; total: number }> => {
+    const res = await api.get<any>('/caja/invoices/recent', { params: { ...(registerId ? { registerId } : {}), page, pageSize } });
+    const data = res?.data !== undefined ? res.data : res;
+    return Array.isArray(data) ? { invoices: data, total: data.length } : { invoices: data?.invoices || [], total: Number(data?.total || 0) };
+  },
+
   getInvoiceCashQueue: (filters?: { status?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api.get<InvoiceCashQueueResponse>('/caja/invoice-cash-queue', { params: filters as any, signal }),
 
