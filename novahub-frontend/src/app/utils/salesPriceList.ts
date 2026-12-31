@@ -1,5 +1,5 @@
 import type { ProductVariant } from '../types/variants';
-import { getCurrencyDecimalPlaces } from './currency';
+import { getCurrencyDecimalPlaces, roundCurrencyNumber } from './currency';
 
 export interface SalesPriceListMatrix {
   lists: any[];
@@ -128,17 +128,18 @@ export function getCatalogUnitPrice(product: any, currency: unknown = 'NIO', exc
   const docCurrency = String(currency || 'NIO').toUpperCase();
   const productCurrency = String(product?.priceCurrency || 'NIO').toUpperCase();
   const original = Number(product?.salePriceOriginal);
-  if (docCurrency === 'USD' && productCurrency === 'USD' && Number.isFinite(original) && original > 0) return original;
+  if (docCurrency === 'USD' && productCurrency === 'USD' && Number.isFinite(original) && original > 0) return roundCurrencyNumber(original);
   const rawBase = Number(product?.salePrice ?? product?.price ?? 0);
   const base = Number.isFinite(rawBase) ? rawBase : 0;
-  return docCurrency === 'USD' ? base / Math.max(Number(exchangeRate) || 1, 0.000001) : base;
+  // Un precio convertido se cobra con los decimales de la moneda: es el mismo número que se ve.
+  return roundCurrencyNumber(docCurrency === 'USD' ? base / Math.max(Number(exchangeRate) || 1, 0.000001) : base);
 }
 
 /** Devuelve el precio expresado en la moneda del documento. */
 export function getSalesUnitPrice(item: any, currency = 'NIO', exchangeRate = 1): number | undefined {
   // Si el precio se registró en dólares y el documento es en dólares, se respeta tal cual (sin ida y vuelta por córdobas).
   const ownPrice = Number(item?.price);
-  if (String(currency).toUpperCase() === 'USD' && String(item?.currency || 'NIO').toUpperCase() === 'USD' && Number.isFinite(ownPrice) && ownPrice > 0) return ownPrice;
+  if (String(currency).toUpperCase() === 'USD' && String(item?.currency || 'NIO').toUpperCase() === 'USD' && Number.isFinite(ownPrice) && ownPrice > 0) return roundCurrencyNumber(ownPrice);
   let basePrice = Number(item?.basePrice);
   if (!(basePrice > 0) && Number(item?.price) > 0) {
     const listCurrency = String(item?.currency || 'NIO').toUpperCase();
@@ -146,9 +147,9 @@ export function getSalesUnitPrice(item: any, currency = 'NIO', exchangeRate = 1)
     basePrice = listCurrency === 'USD' ? Number(item.price) * listExchangeRate : Number(item.price);
   }
   if (!Number.isFinite(basePrice) || basePrice < 0) return undefined;
-  return String(currency).toUpperCase() === 'USD'
+  return roundCurrencyNumber(String(currency).toUpperCase() === 'USD'
     ? basePrice / Math.max(Number(exchangeRate) || 1, 0.000001)
-    : basePrice;
+    : basePrice);
 }
 
 /**

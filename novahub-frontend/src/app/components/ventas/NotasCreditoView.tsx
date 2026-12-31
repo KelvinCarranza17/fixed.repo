@@ -1132,7 +1132,7 @@ export function NotasCreditoView({ data, summaryData, summaryLoading, summaryErr
     };
     const convertedItems = (localDoc.items || []).map((item: any) => {
       const basePrice = previousCurrency === 'USD' ? Number(item.unitPrice || 0) * previousRate : Number(item.unitPrice || 0);
-      const unitPrice = currency === 'USD' ? basePrice / exchangeRate : basePrice;
+      const unitPrice = Number((currency === 'USD' ? basePrice / exchangeRate : basePrice).toFixed(getCurrencyDecimalPlaces()));
       return { ...item, unitPrice };
     });
     const nextDoc = {

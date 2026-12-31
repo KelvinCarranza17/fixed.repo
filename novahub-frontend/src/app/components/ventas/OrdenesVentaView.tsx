@@ -16,6 +16,7 @@ import { EditableDataTable, ColumnDef } from '../ui/EditableDataTable';
 import { ViewLayoutSelect } from '../ui/ViewLayoutSelect';
 import { salesOrdersService, type SalesOrderKpiSummary } from '../../services/ventas.service';
 import { toast } from '@/app/services/toast';
+import { convertSalesDocumentAmounts } from '../../utils/documentCurrency';
 import { toastInsufficientStock } from '../../utils/stockAlert';
 import { cn } from '../ui/utils';
 import type { SalesOrder, Customer, Product, Employee, SalesPaginationControls } from '../../types';
@@ -854,7 +855,6 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
 
 
   const formatNumber2 = (value: number) => formatSalesAmount(value);
-  const priceInCurrency = (basePrice: number, currency: string, rate: number) => currency === 'USD' ? basePrice / (rate || 1) : basePrice;
 
   useEffect(() => {
     if (!draftHydrated) return;
@@ -1160,19 +1160,17 @@ export function OrdenesVentaView({ data, summaryData, summaryLoading, summaryErr
                   <Select
                     value={localDoc?.currency || 'NIO'}
                     onValueChange={(currency) => {
+                      if (!localDoc || currency === (localDoc.currency || 'NIO')) return;
                       const exchangeRate = currency === 'NIO' ? 1 : Number(globalRate || 1);
-                      const previousCurrency = localDoc?.currency || 'NIO';
-                      const previousRate = previousCurrency === 'NIO' ? 1 : Number(localDoc?.exchangeRate || globalRate || 1);
-                      const convertedItems = (localDoc?.items || []).map((line: any) => {
-                        const basePrice = previousCurrency === 'USD' ? Number(line.unitPrice || 0) * previousRate : Number(line.unitPrice || 0);
-                        const unitPrice = priceInCurrency(basePrice, currency, exchangeRate);
-                        return { ...line, unitPrice, total: Number(line.quantity || 0) * unitPrice };
-                      });
+                      const converted = convertSalesDocumentAmounts(localDoc, currency, globalRate);
                       const recalculated = pricingMode === 'individual'
-                        ? recalculateIndividualPricing(convertedItems)
-                        : recalculateGlobalPricing(convertedItems);
-                      setLocalDoc({ ...localDoc, currency, exchangeRate, ...recalculated } as any);
-                      void handleUpdate(localDoc!.id, { currency, exchangeRate, ...recalculated } as any);
+                        ? recalculateIndividualPricing(converted.items)
+                        : recalculateGlobalPricing(converted.items);
+                      // Los recálculos suman los cargos anteriores: se cambian por los ya convertidos.
+                      const total = recalculated.total - additionalChargesTotal(localDoc) + additionalChargesTotal(converted);
+                      const updates = { ...converted, ...recalculated, total, currency, exchangeRate };
+                      setLocalDoc({ ...localDoc, ...updates } as any);
+                      void handleUpdate(localDoc.id, updates as any);
                     }}
                   >
                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Seleccionar moneda" /></SelectTrigger>

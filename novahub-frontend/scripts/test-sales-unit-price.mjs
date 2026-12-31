@@ -47,4 +47,11 @@ for (let rate = 30; rate <= 45; rate += 0.0137) {
   assert.equal(getCatalogUnitPrice(usdProduct, 'USD', rate), 100);
   assert.equal(getSalesUnitPrice(usdEntry, 'USD', rate), 518.78);
 }
+// Un precio convertido sale con los decimales de la moneda (diésel C$159.30 con tasa 36.6243 → $4.35).
+assert.equal(getCatalogUnitPrice({ salePrice: 159.3 }, 'USD', 36.6243), 4.35);
+assert.equal(getSalesUnitPrice({ basePrice: 159.3 }, 'USD', 36.6243), 4.35);
+
+// Producto registrado en dólares usado en córdobas: su equivalente guardado tampoco arrastra decimales.
+assert.equal(getCatalogUnitPrice({ salePrice: 159.315705, salePriceOriginal: 4.35, priceCurrency: 'USD' }, 'NIO', 36.6243), 159.32);
+
 console.log('test-sales-unit-price OK');
