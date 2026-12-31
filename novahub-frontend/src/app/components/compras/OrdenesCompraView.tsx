@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { usePharmacyFlowEnabled } from '../../hooks/usePharmacyFlowEnabled';
+import { PurchaseBoxFields, purchaseDetailsProblem } from './PurchaseBoxFields';
 import { useQuery } from '@tanstack/react-query';
 import { usePurchaseGeneralSettings } from '../../hooks/usePurchaseGeneralSettings';
 import { supplierPriceListsService } from '../../services/supplier-price-lists.service';
@@ -2608,6 +2609,13 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
       return toast.error('Selecciona una bodega destino de la sucursal activa.');
     }
 
+    if (pharmacyFlow) {
+      for (const [index, line] of (localDoc.items || []).entries()) {
+        const problem = purchaseDetailsProblem((line as any).purchaseDetails);
+        if (problem) return toast.error(`Producto ${index + 1}: ${problem}`);
+      }
+    }
+
     const normalizedItems = (localDoc.items || []).map((it: any) => {
       const quantity = normalizePurchaseOrderQuantity(it.quantity, purchaseItemAllowsFractions(it));
       const unitPrice = Math.max(0, Number(it.unitPrice || 0));
@@ -3390,6 +3398,22 @@ export function OrdenesCompraView({ data, summarySearch, loading, onRefresh, sup
                       )}
                     </div>
                   </div>
+
+                  {pharmacyFlow && item.stockApplies !== false && (
+                    <PurchaseBoxFields
+                      item={item}
+                      salePrice={Number(products.find((p: any) => String(p.id) === String(item.productId))?.salePrice || 0)}
+                      currency={localDoc.currency || 'NIO'}
+                      disabled={!canEditOrderItems}
+                      onChange={(details, totals) => {
+                        handleItemChange(idx, 'purchaseDetails', details);
+                        if (totals) {
+                          handleItemChange(idx, 'quantity', totals.quantity);
+                          handleItemChange(idx, 'unitPrice', totals.unitPrice);
+                        }
+                      }}
+                    />
+                  )}
 
                   {/* Fields grid */}
                   <div className={cn("purchase-item-fields grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2", item.productId ? "xl:grid-cols-5" : "xl:grid-cols-12")}>
